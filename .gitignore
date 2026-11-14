@@ -150,3 +150,7 @@ pili_release.json
 dist
 
 test*
+
+# fabric 运行态缓存（会话拓扑，机器相关）
+.pi/fabric/
+/*.apk
