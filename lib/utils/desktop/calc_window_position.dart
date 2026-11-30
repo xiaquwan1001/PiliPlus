@@ -56,6 +56,22 @@ nativeapi.Rectangle calcWindowBounds() {
 
   final workArea = currentDisplay.workArea;
 
+  // 旋转跨方向恢复：windowSize 是上次会话方向下存的（如竖屏 634x966 在横屏
+  // workArea 1013x634 上），先按旧纵横比建窗再 maximize 会让启动首帧按错误
+  // 方向布局（侧栏/底栏槽位翻转、内容压进面板），且每次随机。纵横比明显
+  // 不符时直接给 workArea 全尺寸（配合 main.dart 近全屏→maximize 路径）。
+  final windowAspect =
+      windowSize.width / (windowSize.height == 0 ? 1 : windowSize.height);
+  final workAspect = workArea.width / (workArea.height == 0 ? 1 : workArea.height);
+  if (workAspect > 0 && ((windowAspect - workAspect) / workAspect).abs() > 0.25) {
+    return (
+      dx: workArea.x.toDouble(),
+      dy: workArea.y.toDouble(),
+      width: workArea.width.toDouble(),
+      height: workArea.height.toDouble(),
+    );
+  }
+
   final windowPosition = Pref.windowPosition;
   if (windowPosition != null) {
     try {
