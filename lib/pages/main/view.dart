@@ -71,9 +71,11 @@ class _MainAppState extends PopScopeState<MainApp>
         );
       }
     }
-    if (!_mainController.useSideBar) {
-      _mainController.useBottomNav = MediaQuery.isPortraitOf(context);
-    }
+    // 无条件重算：useBottomNav 初始值为 true，若只在 !useSideBar 分支里赋值，
+    // useSideBar=true（横屏侧栏模式）时它永远是 true，侧栏（含搜索入口）
+    // 永远渲染不出来，横屏主页没有任何搜索入口。
+    _mainController.useBottomNav =
+        !_mainController.useSideBar && MediaQuery.isPortraitOf(context);
   }
 
   @override
