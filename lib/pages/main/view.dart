@@ -240,7 +240,9 @@ class _MainAppState extends PopScopeState<MainApp>
     if (_mainController.navigationBars.length > 1) {
       if (MediaQuery.isTabletOf(context) && _mainController.optTabletNav) {
         return Padding(
-          padding: const .only(top: 25),
+          // phosh 状态栏是 layer-shell 独占区，GDK 拿不到高度，须用 viewPadding
+          // 手工让出，否则侧栏 leading（头像/铃铛/搜索）被压在状态栏下面。
+          padding: .only(top: 25 + _padding.top, left: _padding.left),
           child: MediaQuery.removePadding(
             context: context,
             removeRight: true,
@@ -289,8 +291,10 @@ class _MainAppState extends PopScopeState<MainApp>
           ),
         );
       }
-      return Obx(
-        () => NavigationRail(
+      return Padding(
+        padding: .only(top: 12 + _padding.top, left: _padding.left),
+        child: Obx(
+          () => NavigationRail(
           groupAlignment: 0.5,
           labelType: _mainController.hideSideBarLabel ? .none : .selected,
           leading: userAndSearchVertical(),
@@ -306,6 +310,7 @@ class _MainAppState extends PopScopeState<MainApp>
                 ),
               )
               .toList(),
+          ),
         ),
       );
     }
