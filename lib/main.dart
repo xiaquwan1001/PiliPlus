@@ -237,6 +237,20 @@ void main() async {
               bounds.height >= size.height * 0.99) {
             window.maximize();
           }
+          // 软键盘避让：phosh/phoc 的 IME 不上报 viewInsets，靠把窗口缩到
+          // 键盘上方来避让（实测 1013x540 → 1013x299）。若最小高度大于可用
+          // 高度，合成器只能整体上移窗口 ⇒ 输入框落在键盘下面。
+          // 因此按屏高把最小尺寸压到键盘最大占比之内（键盘实测约 38%）。
+          if (size.height < DeviceUtils.desktopMinSize.height) {
+            window.minimumSize = nativeapi.Size(
+              width: size.width < DeviceUtils.desktopMinSize.width
+                  ? size.width
+                  : DeviceUtils.desktopMinSize.width,
+              height: size.height * 0.55 < 320
+                  ? 320
+                  : size.height * 0.55,
+            );
+          }
         }
       }
       if (Pref.isWindowMaximized) window.maximize();
