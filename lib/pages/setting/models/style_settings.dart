@@ -32,6 +32,7 @@ import 'package:PiliPlus/pages/setting/widgets/ordered_multi_select_dialog.dart'
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
+import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/file_ext.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
@@ -77,20 +78,21 @@ List<SettingsModel> get styleSettings => [
     defaultVal: Pref.horizontalScreen,
     onChanged: _onHorizontalScreenChanged,
   ),
-  const SwitchModel(
+  SwitchModel(
     title: '改用侧边栏',
     subtitle: '开启后底栏与顶栏被替换，且相关设置失效',
-    leading: Icon(Icons.chrome_reader_mode_outlined),
+    leading: const Icon(Icons.chrome_reader_mode_outlined),
     setKey: SettingBoxKey.useSideBar,
-    defaultVal: false,
+    // 非 const：默认值依赖运行期尺寸/DPR
+    defaultVal: DeviceUtils.isLinuxTablet,
     needReboot: true,
   ),
-  const SwitchModel(
+  SwitchModel(
     title: '隐藏侧边栏文字',
     subtitle: '仅显示图标，减少侧边栏占用宽度',
-    leading: Icon(Icons.label_off_outlined),
+    leading: const Icon(Icons.label_off_outlined),
     setKey: SettingBoxKey.hideSideBarLabel,
-    defaultVal: false,
+    defaultVal: DeviceUtils.isLinuxTablet,
     needReboot: true,
   ),
   NormalModel(

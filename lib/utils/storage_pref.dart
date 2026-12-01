@@ -698,8 +698,10 @@ abstract final class Pref {
   static double get defaultTextScale =>
       _setting.get(SettingBoxKey.defaultTextScale, defaultValue: 1.0);
 
-  static double get uiScale =>
-      _setting.get(SettingBoxKey.uiScale, defaultValue: 1.0);
+  static double get uiScale => _setting.get(
+    SettingBoxKey.uiScale,
+    defaultValue: DeviceUtils.defaultUiScale,
+  );
 
   static bool get dynamicsWaterfallFlow => _setting.get(
     SettingBoxKey.dynamicsWaterfallFlow,
@@ -725,11 +727,15 @@ abstract final class Pref {
   static bool get enableSearchWord =>
       _setting.get(SettingBoxKey.enableSearchWord, defaultValue: false);
 
-  static bool get useSideBar =>
-      _setting.get(SettingBoxKey.useSideBar, defaultValue: false);
+  static bool get useSideBar => _setting.get(
+    SettingBoxKey.useSideBar,
+    defaultValue: DeviceUtils.isLinuxTablet,
+  );
 
-  static bool get hideSideBarLabel =>
-      _setting.get(SettingBoxKey.hideSideBarLabel, defaultValue: false);
+  static bool get hideSideBarLabel => _setting.get(
+    SettingBoxKey.hideSideBarLabel,
+    defaultValue: DeviceUtils.isLinuxTablet,
+  );
 
   static bool get dynamicsShowAllFollowedUp => _setting.get(
     SettingBoxKey.dynamicsShowAllFollowedUp,

@@ -15,6 +15,23 @@ abstract final class DeviceUtils {
     return size.shortestSide >= 600;
   }
 
+  /// 桌面端（Linux 触摸平板）是否按平板布局取默认值。
+  /// 上游没有「输入模态」维度，Flutter 也没有可靠的触摸屏 API，这里用两个
+  /// 已有信号近似：窗口 shortestSide>=600（与 MediaQuery.isTablet 同口径）
+  /// 表示平板尺寸，devicePixelRatio>=2 表示合成器按移动面板密度缩放，
+  /// 据此排除 DPR=1 的桌面显示器，避免 1080p 笔记本也吃到平板默认值。
+  static bool get isLinuxTablet =>
+      Platform.isLinux && isTablet && _devicePixelRatio >= 2;
+
+  static double get _devicePixelRatio =>
+      WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio;
+
+  /// 平板默认界面缩放：1904x3040@scale3 的面板上 1dp≈0.187mm（407ppi÷3），
+  /// 8.8 寸面板在平板视距下 14sp 正文只有≈2.6mm；1.2 拉到≈3.1mm、48dp
+  /// 触摸靶 9.0→10.8mm，内容仍有≈844dp 宽（侧栏 108dp 占 12.8%）。
+  /// 桌面（DPR=1）保持 1.0。
+  static double get defaultUiScale => isLinuxTablet ? 1.2 : 1.0;
+
   static Size get size {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
     return view.physicalSize / view.devicePixelRatio;
