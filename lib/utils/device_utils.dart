@@ -20,6 +20,15 @@ abstract final class DeviceUtils {
     return view.physicalSize / view.devicePixelRatio;
   }
 
+  /// 文本输入是否由屏幕内软键盘承担（即需要为软键盘让位）。
+  ///
+  /// 与 [PlatformUtils.isMobile] 的唯一区别在 Linux：接物理键盘的桌面 Linux
+  /// 不需要键盘避让；短边 ≥ 600 的 Linux 平板跑 phosh 一类移动合成器，软键盘
+  /// 会盖住窗口底部，必须按移动端处理。只在需要键盘的路径上用它，不要替代
+  /// isMobile（媒体通知、权限、文件路径等仍按 OS 区分）。
+  static bool get usesOnScreenKeyboard =>
+      PlatformUtils.isMobile || (Platform.isLinux && isTablet);
+
   static String get platformName => PlatformUtils.isDesktop
       ? 'desktop'
       : isTablet

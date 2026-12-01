@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' show max;
 
 import 'package:PiliPlus/models/common/publish_panel_type.dart';
+import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:chat_bottom_container/chat_bottom_container.dart';
 import 'package:get/get.dart';
@@ -41,7 +41,10 @@ abstract class CommonPublishPageState<T extends CommonPublishPage>
   bool hasPub = false;
   void initPubState();
 
-  bool get handleKeyboard => Platform.isAndroid && widget.autofocus;
+  // 软键盘弹起时 Activity 会 suspend；只有需要软键盘的平台（Linux 平板含在内）
+  // 才要在 resume 后恢复输入框焦点。判据见 DeviceUtils.usesOnScreenKeyboard。
+  bool get handleKeyboard =>
+      DeviceUtils.usesOnScreenKeyboard && widget.autofocus;
 
   late ThemeData theme;
 
