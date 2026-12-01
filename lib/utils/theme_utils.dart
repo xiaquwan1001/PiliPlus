@@ -1,7 +1,6 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
-import 'package:PiliPlus/utils/platform_font.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoThemeData;
 import 'package:flutter/foundation.dart' show PlatformDispatcher;
@@ -34,7 +33,9 @@ abstract final class ThemeUtils {
     bool isDark = false,
   }) {
     final fontWeight = Pref.appFontWeight;
-    final fontFamily = FontUtils.fontFamily ?? bundledCjkPrimary;
+    // 3.49 起官方 arm64 Linux 引擎链了 libfontconfig（flutter#180235），
+    // 系统 CJK 字体回退可用，不再需要随包字体兜底。
+    final fontFamily = FontUtils.fontFamily;
 
     TextTheme? textTheme;
     if (fontWeight != .normal) {
