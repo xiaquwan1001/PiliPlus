@@ -62,8 +62,10 @@ nativeapi.Rectangle calcWindowBounds() {
   // 不符时直接给 workArea 全尺寸（配合 main.dart 近全屏→maximize 路径）。
   final windowAspect =
       windowSize.width / (windowSize.height == 0 ? 1 : windowSize.height);
-  final workAspect = workArea.width / (workArea.height == 0 ? 1 : workArea.height);
-  if (workAspect > 0 && ((windowAspect - workAspect) / workAspect).abs() > 0.25) {
+  final workAspect =
+      workArea.width / (workArea.height == 0 ? 1 : workArea.height);
+  if (workAspect > 0 &&
+      ((windowAspect - workAspect) / workAspect).abs() > 0.25) {
     return (
       dx: workArea.x.toDouble(),
       dy: workArea.y.toDouble(),

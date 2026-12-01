@@ -246,9 +246,7 @@ void main() async {
               width: size.width < DeviceUtils.desktopMinSize.width
                   ? size.width
                   : DeviceUtils.desktopMinSize.width,
-              height: size.height * 0.55 < 320
-                  ? 320
-                  : size.height * 0.55,
+              height: size.height * 0.55 < 320 ? 320 : size.height * 0.55,
             );
           }
         }
