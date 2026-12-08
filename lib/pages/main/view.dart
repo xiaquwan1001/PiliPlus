@@ -71,9 +71,10 @@ class _MainAppState extends PopScopeState<MainApp>
         );
       }
     }
-    if (!_mainController.useSideBar) {
-      _mainController.useBottomNav = MediaQuery.isPortraitOf(context);
-    }
+    // 竖屏一律用底栏：底栏布局才有顶栏搜索入口；useSideBar 是宽屏（横屏）
+    // 布局开关，不能把竖屏也切成 80dp 侧栏。无条件重算，避免 useBottomNav
+    // 停留在初始值 true 而实际渲染出侧栏（曾导致主页既无侧栏也无搜索入口）。
+    _mainController.useBottomNav = MediaQuery.isPortraitOf(context);
   }
 
   @override
@@ -316,12 +317,17 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   Widget build(BuildContext context) {
+    // 首帧/旋转过程中 didChangeDependencies 可能晚于 build，这里再同步一次，
+    // 保证布局与 useBottomNav 永远一致。
+    final useBottomNav = _mainController.useBottomNav = MediaQuery.isPortraitOf(
+      context,
+    );
     Widget child;
     if (_mainController.mainTabBarView) {
       child = TabBarView(
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
-        scrollDirection: _mainController.useBottomNav ? .horizontal : .vertical,
+        scrollDirection: useBottomNav ? .horizontal : .vertical,
         children: _mainController.navigationBars.map((i) => i.page).toList(),
       );
     } else {
@@ -335,7 +341,7 @@ class _MainAppState extends PopScopeState<MainApp>
     Widget? sideBar;
     Widget? bottomNav;
     final EdgeInsets padding;
-    if (_mainController.useBottomNav) {
+    if (useBottomNav) {
       bottomNav = _bottomNav;
       if (bottomNav != null) {
         bottomNav = MediaQuery.removePadding(

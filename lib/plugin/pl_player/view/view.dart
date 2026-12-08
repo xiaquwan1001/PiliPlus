@@ -1122,6 +1122,15 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   void _onTapUp(TapUpDetails details) {
+    // 控制条已收起时，第一次点击只负责把它（含顶栏返回/回主页）叫回来，
+    // 不兼做播放/暂停：否则触摸设备上“点一下”会被当成播放暂停，
+    // 控制条永远不回来，只能靠转屏重建页面。
+    if (!plPlayerController.showControls.value) {
+      if (_suspendedDm == null) {
+        plPlayerController.controls = true;
+        return;
+      }
+    }
     switch (details.kind) {
       case ui.PointerDeviceKind.mouse when PlatformUtils.isDesktop:
         plPlayerController.onDoubleTapCenter();
@@ -1320,6 +1329,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   Widget build(BuildContext context) {
     maxWidth = widget.maxWidth;
     maxHeight = widget.maxHeight;
+    _scheduleVideoOutputSizeSync();
     final isFullScreen = this.isFullScreen;
     final primary = isFullScreen && colorScheme.isLight
         ? colorScheme.inversePrimary
@@ -1988,11 +1998,68 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     return child;
   }
 
+  Size? _lastVideoOutputSize;
+  VideoController? _lastSyncedVideoController;
+
+  /// 把原生视频输出（纹理/FBO）的尺寸钉到视频真实宽高比。
+  ///
+  /// Linux/桌面端 media_kit 会把纹理尺寸交给 mpv 当渲染目标，而 mpv 是
+  /// 把画面铺满渲染目标的（不保留宽高比）。于是宽高比与窗格不一致时画面
+  /// 会被拉伸；全屏后窗格变成竖屏时又表现为画面“不居中/黑边不均”。
+  /// 这里把渲染目标按 video 宽高比取窗格内的 contain 矩形，纹理本身就
+  /// 是正确比例，再由外层 FittedBox(contain)+center 做黑边/居中。
+  void _scheduleVideoOutputSizeSync() {
+    if (!PlatformUtils.isDesktop) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncVideoOutputSize();
+    });
+  }
+
+  void _syncVideoOutputSize() {
+    final videoController = plPlayerController.videoController;
+    if (videoController == null) return;
+    final aspect = plPlayerController.videoAspectRatio;
+    final paneWidth = maxWidth;
+    final paneHeight = maxHeight;
+    if (aspect <= 0 || paneWidth <= 0 || paneHeight <= 0) return;
+    final double width;
+    final double height;
+    if (paneWidth / paneHeight > aspect) {
+      height = paneHeight;
+      width = height * aspect;
+    } else {
+      width = paneWidth;
+      height = width / aspect;
+    }
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final size = Size(
+      (width * dpr).roundToDouble(),
+      (height * dpr).roundToDouble(),
+    );
+    if (size.width < 1 || size.height < 1) return;
+    if (size == _lastVideoOutputSize &&
+        identical(videoController, _lastSyncedVideoController)) {
+      return;
+    }
+    _lastVideoOutputSize = size;
+    _lastSyncedVideoController = videoController;
+    try {
+      videoController
+          .setSize(width: size.width.toInt(), height: size.height.toInt())
+          ?.then((_) {}, onError: (_) {});
+    } catch (_) {
+      // 某些平台实现不支持固定尺寸，保持旧行为即可。
+      _lastVideoOutputSize = null;
+    }
+  }
+
   Widget get _videoWidget {
+    // 用父约束（视频窗格）而不是 maxWidth/maxHeight 布局：后者在窗口/
+    // 全屏切换的那一帧可能与实际窗格尺寸不一致，Container 溢出后
+    // FittedBox 会以更大的盒子居中，表现为画面靠下、上方黑边过大。
     return Container(
       clipBehavior: .none,
-      width: maxWidth,
-      height: maxHeight,
       color: widget.fill,
       child: Obx(
         () => MouseInteractiveViewer(
@@ -2033,7 +2100,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     child: SimpleVideo(
                       controller: plPlayerController.videoController!,
                       fill: widget.fill,
-                      aspectRatio: videoFit.aspectRatio,
+                      // contain 类适配显式用视频真实宽高比定形，
+                      // 不依赖原生 rect（切换窗口后可能滞后）。
+                      aspectRatio:
+                          videoFit.aspectRatio ??
+                          plPlayerController.videoAspectRatio,
                     ),
                   ),
                 );

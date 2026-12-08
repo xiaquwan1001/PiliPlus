@@ -172,6 +172,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// [videoPlayerController] instance of Player
   Player? get videoPlayerController => _videoPlayerController;
 
+  /// 视频画面的真实宽高比（取自解码器状态）。
+  ///
+  /// [VideoController.rect] 是原生渲染目标的尺寸，窗口/全屏切换后它可能
+  /// 与视频宽高比短暂不一致；FittedBox 直接用它定形会出现画面偏下、
+  /// 上下黑边不均。contain 类适配一律用这个值显式定形。
+  double get videoAspectRatio {
+    final state = _videoPlayerController?.state;
+    final width = state?.width ?? 0;
+    final height = state?.height ?? 0;
+    if (width > 0 && height > 0) {
+      return width / height;
+    }
+    return 16 / 9;
+  }
+
   /// [videoController] instance of Player
   VideoController? get videoController => _videoController;
 
@@ -1249,7 +1264,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void hideTaskControls() {
     _timer?.cancel();
     _timer = Timer(showControlDuration, () {
-      if (!isSeeking.value && !tripling && hoverDx == null) {
+      // 暂停时收起控制条会连带把顶栏返回/回主页一起滑走（触摸设备没有
+      // hover 可以唤回，只能靠再次点击），这里暂停期间保持控制条可见。
+      if (!isSeeking.value &&
+          !tripling &&
+          hoverDx == null &&
+          playerStatus.isPlaying) {
         controls = false;
       }
       _timer = null;
@@ -1453,6 +1473,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void _setFullScreen(bool val) {
     isFullScreen.value = val;
     updateSubtitleStyle();
+    // 进出全屏后把控制条重新展开：全屏切换会重建视频页，若此时
+    // showControls 已是 false，顶栏返回/回主页会被滑出屏幕，触摸设备
+    // 没有 hover 唤回，表现为“导航消失，转屏才回来”。
+    controls = true;
   }
 
   double screenRatio = 0.0;

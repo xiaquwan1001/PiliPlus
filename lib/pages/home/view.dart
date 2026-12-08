@@ -76,8 +76,10 @@ class _HomePageState extends CommonPageState<HomePage>
     }
     return Column(
       children: [
-        if (!_mainController.useSideBar && MediaQuery.isPortraitOf(context))
-          customAppBar(),
+        // 竖屏一律是底栏布局，必须保留顶栏搜索入口；横屏由侧栏 rail 提供搜索，
+        // 不再用 useSideBar 决定顶栏是否渲染（否则 useSideBar 误开时竖屏既无侧栏
+        // 也无顶栏 ⇒ 主页只剩刷新按钮，没有任何搜索入口）。
+        if (MediaQuery.isPortraitOf(context)) customAppBar(),
         tabBar,
         Expanded(
           child: onBuild(

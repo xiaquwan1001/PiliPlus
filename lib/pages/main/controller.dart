@@ -86,8 +86,10 @@ class MainController extends GetxController
           )
         : PageController(initialPage: selectedIndex.value);
 
-    hideBottomBar =
-        !useSideBar && navigationBars.length > 1 && Pref.hideBottomBar;
+    // 底栏收起只取决于“当前是否用底栏”（竖屏），与侧栏开关无关：
+    // useSideBar 误开时底栏依旧渲染，但 hideBottomBar 若跟着变 false
+    // 会顺带关掉滑动收起。
+    hideBottomBar = navigationBars.length > 1 && Pref.hideBottomBar;
     if (hideBottomBar) {
       switch (barHideType) {
         case .instant:
