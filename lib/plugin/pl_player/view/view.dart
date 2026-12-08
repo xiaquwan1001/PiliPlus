@@ -2019,7 +2019,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void _syncVideoOutputSize() {
     final videoController = plPlayerController.videoController;
     if (videoController == null) return;
-    final aspect = plPlayerController.videoAspectRatio;
+    // 与画面定形用同一个比例来源，避免两处算出不同的宽高比。
+    final aspect = _videoAspectRatio;
     final paneWidth = maxWidth;
     final paneHeight = maxHeight;
     if (aspect <= 0 || paneWidth <= 0 || paneHeight <= 0) return;
@@ -2054,10 +2055,59 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     }
   }
 
+  /// 视频画面的真实宽高比。
+  ///
+  /// 桌面端 mpv 把画面铺满原生渲染目标，而该目标尺寸跟着窗格走
+  /// （`PlayerState.width/height` 是 mpv 的 `dw/dh`，即窗格比例），所以
+  /// contain 类适配必须用播放信息里的编码宽高定形，否则非 16:9 的视频
+  /// 会被横向拉伸；`SimpleVideo` 内部按 `rect.height * aspect` 定宽，
+  /// 比例算错时画面既会被拉宽也会偏心。
+  double get _videoAspectRatio {
+    // 优先用播放信息里这条流的编码宽高；mpv 的 video-params.aspect 在
+    // 桌面端不一定可靠（随渲染目标变化），只当兜底。
+    try {
+      final firstVideo = widget.videoDetailController?.firstVideo;
+      final width = firstVideo?.width;
+      final height = firstVideo?.height;
+      // 播放信息未就绪时这里是占位的 1x1（controller 里 `?? 1`），
+      // 当成 1:1 会把画面压成近方形，必须跳过。
+      if (width != null && height != null && width > 16 && height > 16) {
+        return width / height;
+      }
+    } catch (_) {}
+    if (_aspectFromPlayerParams() case final aspect?) {
+      return aspect;
+    }
+    return 16 / 9;
+  }
+
+  /// mpv `video-out-params` 里的显示比例，拿不到返回 null。
+  double? _aspectFromPlayerParams() {
+    try {
+      final params =
+          plPlayerController.videoPlayerController?.state.videoParams;
+      if (params == null) return null;
+      var aspect = params.aspect ?? 0;
+      if (aspect <= 0) {
+        final width = params.w ?? 0;
+        final height = params.h ?? 0;
+        if (width > 16 && height > 16) {
+          aspect = width / height;
+        }
+      }
+      if (aspect <= 0) return null;
+      final rotate = params.rotate ?? 0;
+      aspect = rotate == 90 || rotate == 270 ? 1 / aspect : aspect;
+      // 桌面端这个值可能随渲染目标漂移，离谱的直接丢掉。
+      return aspect >= 0.2 && aspect <= 5 ? aspect : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Widget get _videoWidget {
-    // 用父约束（视频窗格）而不是 maxWidth/maxHeight 布局：后者在窗口/
-    // 全屏切换的那一帧可能与实际窗格尺寸不一致，Container 溢出后
-    // FittedBox 会以更大的盒子居中，表现为画面靠下、上方黑边过大。
+    // 尺寸取父约束（视频窗格）：maxWidth/maxHeight 在窗口/全屏切换的那
+    // 一帧可能与实际窗格不一致。
     return Container(
       clipBehavior: .none,
       color: widget.fill,
@@ -2094,17 +2144,20 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 return Transform.flip(
                   flipX: plPlayerController.flipX.value,
                   flipY: plPlayerController.flipY.value,
-                  child: FittedBox(
-                    fit: videoFit.boxFit,
-                    alignment: widget.alignment,
-                    child: SimpleVideo(
-                      controller: plPlayerController.videoController!,
-                      fill: widget.fill,
-                      // contain 类适配显式用视频真实宽高比定形，
-                      // 不依赖原生 rect（切换窗口后可能滞后）。
-                      aspectRatio:
-                          videoFit.aspectRatio ??
-                          plPlayerController.videoAspectRatio,
+                  // 必须撑满视频窗格：外层 Stack 给的是松约束，FittedBox
+                  // 会按子节点自然尺寸布局，随后被放到窗格左上角，
+                  // contain 既不放大也不居中（画面贴左上、黑边全堆在右下）。
+                  child: SizedBox.expand(
+                    child: FittedBox(
+                      fit: videoFit.boxFit,
+                      alignment: widget.alignment,
+                      child: SimpleVideo(
+                        controller: plPlayerController.videoController!,
+                        fill: widget.fill,
+                        // contain 类适配用视频真实宽高比定形，不用原生
+                        // rect（那是 mpv 的 dw/dh，跟着窗格走）。
+                        aspectRatio: videoFit.aspectRatio ?? _videoAspectRatio,
+                      ),
                     ),
                   ),
                 );
