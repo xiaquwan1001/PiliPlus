@@ -1248,9 +1248,9 @@ packages:
     dependency: "direct main"
     description:
       path: media_kit_video
-      ref: native
-      resolved-ref: "85f0a69ea66b100882b27a3375c72e5155375343"
-      url: "https://github.com/bggRGjQaUbCoE/media-kit.git"
+      ref: "vendor/1466-egl"
+      resolved-ref: "867a1d02b0463542aa39e80a4e63d14b223917c4"
+      url: "https://github.com/xiaquwan1001/media-kit.git"
     source: git
     version: "1.2.5"
   meta:

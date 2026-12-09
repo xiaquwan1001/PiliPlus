@@ -222,9 +222,12 @@ dependency_overrides:
       ref: native
   media_kit_video:
     git:
-      url: https://github.com/bggRGjQaUbCoE/media-kit.git
+      # vendor media-kit PR #1466 (isolated EGL display) on top of Starfallan/native
+      # 34610daf: Flutter 3.50 只在 raster 线程持有 EGL context，平台线程拿到
+      # EGL_NO_DISPLAY 会退 S/W 渲染。分支基于 native，仅改 media_kit_video/linux/。
+      url: https://github.com/xiaquwan1001/media-kit.git
       path: media_kit_video
-      ref: native
+      ref: vendor/1466-egl
 
 dev_dependencies:
   flutter_test:
