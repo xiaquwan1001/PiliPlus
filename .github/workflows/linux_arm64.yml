@@ -26,12 +26,46 @@ jobs:
           sudo apt-get install -y libgtk-3-dev webkit2gtk-4.1 libasound2-dev libmpv-dev elfutils
         shell: bash
 
+      # arm64 的 Linux desktop artifacts 不在官方 manifest 里，flutter-action
+      # 拿不到，只能按 pubspec.yaml 里 pin 的版本 clone 源码；SDK 整个缓存。
+      - name: Read Flutter version
+        id: flutter
+        run: |
+          version=$(awk '/^environment:/{f=1;next} f&&/^[^[:space:]]/{exit} f&&/^[[:space:]]*flutter:/{sub(/^[[:space:]]*flutter:[[:space:]]*/,"");print;exit}' pubspec.yaml \
+            | tr -d "\"'[:space:]")
+          if [ -z "$version" ]; then
+            echo "pubspec.yaml 里没有 environment.flutter" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "FLUTTER_VERSION=$version" >> "$GITHUB_ENV"
+          echo "Flutter version: $version"
+        shell: bash
+
+      - name: Cache Flutter SDK
+        id: flutter-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/flutter
+          key: linux-arm64-${{ steps.flutter.outputs.version }}
+
       - name: Setup flutter
         run: |
-          git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$HOME/flutter"
+          if [ -x "$HOME/flutter/bin/flutter" ]; then
+            echo "Flutter SDK 缓存命中"
+          else
+            echo "Flutter SDK 缓存未命中，clone $FLUTTER_VERSION"
+            git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$HOME/flutter"
+          fi
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
           echo "FLUTTER_ROOT=$HOME/flutter" >> "$GITHUB_ENV"
           "$HOME/flutter/bin/flutter" --version
+          installed=$("$HOME/flutter/bin/flutter" --version | sed -nE 's/^Flutter ([^ ]+).*/\1/p' | head -1)
+          if [ "$installed" != "$FLUTTER_VERSION" ]; then
+            echo "SDK 版本不符：$installed != $FLUTTER_VERSION" >&2
+            exit 1
+          fi
+        shell: bash
 
       - name: Set and Extract version
         shell: pwsh
