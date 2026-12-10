@@ -896,14 +896,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   PlPlayerController get plPlayerController => widget.plPlayerController;
 
-  /// 浮层/错误占位上的重试入口：有 refetch 回调就重新解析地址（manual 视为
-  /// 新恢复会话），否则退化为重开当前 media。
+  /// 浮层/错误占位上的重试入口：统一走 [PlPlayerController.refetchAndPlay]
+  /// （manual 视为新恢复会话，会重置重试预算）；没有 refetch 回调时
+  /// （如直播页）它退化为重开当前 media。
   void _retryFromUi() {
-    if (plPlayerController.refetchDataSource != null) {
-      plPlayerController.refetchAndPlay(manual: true);
-    } else {
-      plPlayerController.refreshPlayer();
-    }
+    plPlayerController.refetchAndPlay(manual: true);
   }
 
   bool get isFullScreen => plPlayerController.isFullScreen.value;

@@ -30,7 +30,9 @@ import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/load_stats.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/play_candidates.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/serial_gate.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
@@ -720,6 +722,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool _processing = false;
   bool get processing => _processing;
 
+  /// setDataSource 的互斥闸：release 下 assert 失效，两次交错会双 open /
+  /// 订阅覆盖。后来的调用排队等前一个结束（不丢弃，避免画面与页面脱节）。
+  final _setDataSourceGate = SerialGate();
+
+  /// `Player.create` 时实际下发给 mpv 的 `--http-proxy`（空串 = 直连）。
+  /// 代理只在建 Player 时生效，设置变更后靠 [_warnProxyChanged] 提示用户。
+  String? _appliedProxy;
+
   // offline
   bool get isFileSource => dataSource is FileSource;
 
@@ -750,6 +760,58 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool autoFullScreenFlag = false,
     int? rotate,
   }) async {
+    final ticket = await _setDataSourceGate.acquire();
+    try {
+      _warnProxyChanged();
+      await _openDataSource(
+        dataSource,
+        isLive: isLive,
+        autoplay: autoplay,
+        seekTo: seekTo,
+        speed: speed,
+        width: width,
+        height: height,
+        duration: duration,
+        isVertical: isVertical,
+        aid: aid,
+        bvid: bvid,
+        cid: cid,
+        epid: epid,
+        seasonId: seasonId,
+        pgcType: pgcType,
+        videoType: videoType,
+        onInit: onInit,
+        volume: volume,
+        autoFullScreenFlag: autoFullScreenFlag,
+        rotate: rotate,
+      );
+    } finally {
+      ticket.release();
+    }
+  }
+
+  Future<void> _openDataSource(
+    DataSource dataSource, {
+    required bool isLive,
+    required bool autoplay,
+    required Duration? seekTo,
+    required double speed,
+    required int? width,
+    required int? height,
+    required Duration? duration,
+    required bool? isVertical,
+    required int? aid,
+    required String? bvid,
+    required int? cid,
+    required int? epid,
+    required int? seasonId,
+    required int? pgcType,
+    required VideoType? videoType,
+    required VoidCallback? onInit,
+    required Volume? volume,
+    required bool autoFullScreenFlag,
+    required int? rotate,
+  }) async {
     try {
       _processing = true;
       this.isLive = isLive;
@@ -758,6 +820,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       this.height = height;
       this.dataSource = dataSource;
       _autoPlay = autoplay;
+      // 备用地址随 DataSource 一起换；新媒体才清零轮换计数（refetch /
+      // 轮换后重开是同一会话的恢复动作）。
+      _candidates = dataSource is NetworkSource
+          ? dataSource.backups
+          : const <String>[];
+      if (!_refetching) {
+        _candidateRotations = 0;
+      }
       // 初始化数据加载状态
       dataStatus.value = DataStatus.loading;
       _stopWatchdog();
@@ -877,11 +947,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   Future<Player> _initPlayer() async {
     assert(_videoPlayerController == null);
+    final proxyOptions = VideoUtils.mpvProxyOptions();
     final opt = {
       'video-sync': Pref.videoSync,
       if (Platform.isAndroid) 'ao': Pref.audioOutput,
-      ...VideoUtils.mpvProxyOptions(),
+      ...proxyOptions,
     };
+    _appliedProxy = proxyOptions['http-proxy'] ?? '';
     final autosync = Pref.autosync;
     if (autosync != '0') {
       opt['autosync'] = autosync;
@@ -1008,6 +1080,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   bool _refetching = false;
 
+  /// 当前媒体的备用地址列表（playurl `backup_url`）与已轮换次数。
+  List<String> _candidates = const <String>[];
+  int _candidateRotations = 0;
+
+  /// 每个媒体会话最多轮换一次备用地址：轮换是「重取也救不回来」的
+  /// 最后一道手段，放开了会在候选间反复摇头。
+  static const int maxCandidateRotations = 1;
+
   /// 重新获取播放地址后重开：[refetchDataSource] 由页面注入；
   /// 未注入时退化为 [refreshPlayer]（重开同一地址）。
   ///
@@ -1031,11 +1111,71 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       lastPlayerError.value = null;
       await _applyDataSource(source, seekTo: seekTo);
     } catch (err) {
-      lastPlayerError.value = '重新获取播放地址失败';
       if (kDebugMode) debugPrint('refetchAndPlay failed: $err');
+      // 重取也拿不到新地址：退化到 playurl 给的 backup_url 候选，
+      // 而不是直接把用户丢进错误占位。
+      if (!await _rotateCandidate()) {
+        lastPlayerError.value = '重新获取播放地址失败';
+      }
     } finally {
       _refetching = false;
     }
+  }
+
+  /// 在 [NetworkSource.backups] 里换一个地址重开（每个媒体最多一次）。
+  ///
+  /// 返回 true 表示已切到新地址并重开。
+  Future<bool> _rotateCandidate() async {
+    final source = dataSource;
+    if (source is! NetworkSource || _rotateInProgress) {
+      return false;
+    }
+    if (_candidateRotations >= maxCandidateRotations) return false;
+    final next = PlayCandidates.nextCandidate(source.videoSource, _candidates);
+    if (next == null) return false;
+
+    _candidateRotations += 1;
+    final rotated = NetworkSource(
+      videoSource: next,
+      audioSource: source.audioSource,
+      backups: source.backups,
+    );
+    if (kDebugMode) {
+      debugPrint('rotate candidate -> ${Uri.tryParse(next)?.host}');
+    }
+    final seekTo = isLive ? null : _videoPlayerController?.state.position;
+    // 视为恢复动作：不清预算、不清轮换计数。
+    final wasRefetching = _refetching;
+    _refetching = true;
+    _rotateInProgress = true;
+    try {
+      lastPlayerError.value = null;
+      await _applyDataSource(rotated, seekTo: seekTo);
+      return true;
+    } catch (err) {
+      if (kDebugMode) debugPrint('rotate candidate failed: $err');
+      return false;
+    } finally {
+      _rotateInProgress = false;
+      _refetching = wasRefetching;
+    }
+  }
+
+  bool _rotateInProgress = false;
+
+  /// mpv 的 `--http-proxy` 只在 `Player.create` 时生效。设置页改了 host/port
+  /// 之后不重建 Player 会静默沿用旧代理（表现为「改了设置还是连不上/绕不过去」），
+  /// 这里在每次起播时比对一次并提示「需重新进入播放页」。
+  /// 设置页回调不在本 lane（`lib/pages/setting/`），见 LANE-P.md 待办。
+  void _warnProxyChanged() {
+    final applied = _appliedProxy;
+    if (applied == null) return;
+    final current = VideoUtils.mpvProxyOptions()['http-proxy'] ?? '';
+    if (current == applied) return;
+    SmartDialog.showToast(
+      '代理设置已修改，重新进入播放页后生效',
+      displayTime: const Duration(seconds: 3),
+    );
   }
 
   /// 用新的 [DataSource] 走完整 [setDataSource] 流程，保留当前播放位置与元数据。
@@ -1219,14 +1359,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             event.startsWith("Failed to open file")) {
           return;
         }
-        if (isLive) {
-          if (event.startsWith('tcp: ffurl_read returned ') ||
-              event.startsWith("Failed to open https://") ||
-              event.startsWith("Can not open external file https://")) {
-            Timer(const Duration(milliseconds: 3000), refreshPlayer);
-          }
-          return;
-        }
+        // 直播与点播共用同一套分类 + 预算 + 可取消重试：
+        // 之前直播只认 3 个前缀（3s 后无上限 refreshPlayer、Timer 不可取消），
+        // 其余（含 403）直接 return ⇒ 永久「加载中」。
         _handlePlayerError(event, player);
       }),
     ];
@@ -1238,7 +1373,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   int _watchdogBuffered = -1;
   final _recovery = RecoveryBudget();
 
-  /// stream.error 分类行动（见 [PlayerErrorPolicy]）。
+  /// stream.error 分类行动（见 [PlayerErrorPolicy]），点播/直播共用。
+  ///
+  /// 去抖：[_retryTimer] 非空表示已排了重试，同一批错误事件不再叠加。
+  /// 上限：[RecoveryBudget] 的 urlInvalid/transient 计数；用尽后只置错误态。
   void _handlePlayerError(String event, Player player) {
     final kind = PlayerErrorPolicy.classifyPlayerError(event);
     switch (kind) {
@@ -1252,12 +1390,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _recovery.urlInvalid,
         );
         if (!decision.shouldRetry) {
+          // 重取额度用尽：先试 playurl 的 backup_url 候选（每媒体一次），
+          // 候选也没有才落到错误态（错误占位里的「重试」= manual refetch）。
           lastPlayerError.value = '播放地址已失效，重新获取失败';
+          _rotateCandidate();
+          // 直播没有错误占位之外的兜底：不置错误态会一直停在「加载中」。
+          if (isLive) dataStatus.value = DataStatus.error;
           return;
         }
         _recovery.urlInvalid += 1;
         _scheduleRetry(decision.delay!, () {
-          SmartDialog.showToast('播放地址已失效，正在重新获取');
+          // 直播页没有注入 refetchDataSource（lib/pages/live_room/），
+          // refetchAndPlay 会退化为重连当前地址，文案要说清是「重连」。
+          SmartDialog.showToast(
+            refetchDataSource == null ? '直播连接中断，正在重连' : '播放地址已失效，正在重新获取',
+          );
           refetchAndPlay();
         });
       case PlayerErrorKind.transient:
@@ -1268,10 +1415,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         );
         if (!decision.shouldRetry) {
           lastPlayerError.value = '网络连接不稳定，重试次数已用完';
+          if (isLive) dataStatus.value = DataStatus.error;
           return;
         }
         _recovery.transient += 1;
         _scheduleRetry(decision.delay!, () {
+          if (isLive) {
+            // 直播只有「重连」一条恢复路径（URL 由页面维护，无 refetch 回调）
+            SmartDialog.showToast(
+              '直播连接中断，正在重连',
+              displayTime: const Duration(milliseconds: 500),
+            );
+            refreshPlayer();
+            return;
+          }
           if (isBuffering.value && buffered.value == 0) {
             SmartDialog.showToast(
               '视频链接打开失败，重试中',
@@ -1316,10 +1473,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _loadStatsTimer?.cancel();
     _loadStatsTimer = null;
     loadSpeedBps.value = 0;
+    // 缓冲结束（或已不再采样）时 ETA 失去意义，留着只会让浮层显示过期的
+    // 「预计还需 X」。stallSeconds 有意不在这里清：buffering 反复抖动时
+    // 清了就永远攒不到看门狗的 30s，复位归看门狗（前进/暂停/新媒体）。
+    stallEta.value = null;
   }
 
   void _resetLoadStats() {
     loadSpeedBps.value = 0;
+    _clearStall();
+  }
+
+  /// 卡住观测值复位（秒数 + ETA）。
+  void _clearStall() {
     stallSeconds.value = 0;
     stallEta.value = null;
   }
@@ -1381,8 +1547,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _watchdogBuffered = buffered.value;
 
     if (advanced) {
-      stallSeconds.value = 0;
-      stallEta.value = null;
+      _clearStall();
       // 恢复预算不因单次前进清零：连续健康前进累计满 30s 才衰减。
       _recovery.onProgressTick();
       if (!dataStatus.error) {
@@ -1392,7 +1557,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     if (!playerStatus.isPlaying) {
-      stallSeconds.value = 0;
+      // 暂停/结束：卡住计数与 ETA 都不再有意义（恢复播放后重新累计）。
+      _clearStall();
       return;
     }
 

@@ -793,6 +793,8 @@ class VideoDetailController extends GetxController
           : NetworkSource(
               videoSource: videoUrl!,
               audioSource: audioUrl,
+              // playurl 的 backup_url：403/重取失败时由播放器轮换一次
+              backups: firstVideo.backupUrl ?? const [],
             ),
       seekTo: seek,
       duration: data.timeLength == null
@@ -930,7 +932,11 @@ class VideoDetailController extends GetxController
     if (!ok || video == null) {
       throw StateError('重新获取播放地址失败');
     }
-    return NetworkSource(videoSource: video, audioSource: audioUrl);
+    return NetworkSource(
+      videoSource: video,
+      audioSource: audioUrl,
+      backups: firstVideo.backupUrl ?? const [],
+    );
   }
 
   /// refetch 失败：保留播放器，让 `dataStatus.error` 错误占位（含重试）

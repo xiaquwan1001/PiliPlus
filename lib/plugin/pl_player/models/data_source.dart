@@ -12,9 +12,16 @@ sealed class DataSource {
 }
 
 class NetworkSource extends DataSource {
+  /// 同一清晰度的备用地址（playurl 的 `backup_url`）。
+  ///
+  /// 主地址 403/重取失败时由 `PlayCandidates.nextCandidate` 轮换一次
+  /// （见 `PlPlayerController._rotateCandidate`），空表示没有备用地址。
+  final List<String> backups;
+
   NetworkSource({
     required super.videoSource,
     required super.audioSource,
+    this.backups = const [],
   });
 }
 
