@@ -149,6 +149,26 @@ void main() {
       expect(normalized.data['message'], isNotEmpty);
     });
 
+    test('429/5xx keep a readable throttling message', () async {
+      final options = _options();
+      for (final status in [429, 503]) {
+        final normalized = await Request.dioErrorResponse(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.badResponse,
+            response: Response(
+              data: {'code': -1},
+              statusCode: status,
+              requestOptions: options,
+            ),
+          ),
+        );
+        expect(normalized.statusCode, status);
+        expect(normalized.data['message'], isNotEmpty);
+        expect(normalized.data['message'], isNot('服务器异常，请稍后重试！'));
+      }
+    });
+
     test('cancel is distinguishable via dioErrorType and statusCode -1',
         () async {
       final options = _options();

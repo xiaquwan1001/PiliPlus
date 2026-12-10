@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http2/http2.dart';
 
 const _retryableMethods = {'GET', 'HEAD', 'OPTIONS'};
@@ -12,7 +13,7 @@ bool isRetryableRequest(RequestOptions options) =>
     options.extra['retryable'] == true ||
     _retryableMethods.contains(options.method.toUpperCase());
 
-/// 只重试「请求可能未到达服务器」的错误类型，4xx/5xx 不重试。
+/// 只重试「请求可能未到达服务器」的错误类型，4xx/5xx 走 [shouldRetryStatus]。
 bool isRetryableError(DioExceptionType type) => switch (type) {
   DioExceptionType.connectionError ||
   DioExceptionType.connectionTimeout ||
@@ -20,6 +21,16 @@ bool isRetryableError(DioExceptionType type) => switch (type) {
   DioExceptionType.unknown => true,
   _ => false,
 };
+
+/// 本地客户端已关闭（`Dio.close(force: true)`）时适配器抛 `StateError`，
+/// 被 dio 包成 `DioException.unknown`：重试只会在关闭的客户端上空转。
+bool isClientClosedError(DioException err) => err.error is StateError;
+
+/// 429/5xx 只在幂等方法上退避：写操作重发会重复弹幕/评论/投币。
+bool shouldRetryStatus({required int? status, required String method}) =>
+    status != null &&
+    (status == 429 || (status >= 500 && status <= 599)) &&
+    _retryableMethods.contains(method.toUpperCase());
 
 /// 指数退避 `min(base * 2^attempt, 8000ms)`，再叠加 ±20% jitter。
 Duration retryBackoff({
@@ -40,7 +51,14 @@ class RetryInterceptor extends Interceptor {
   final int _count;
   final int _delay;
 
+  /// 已排定但未触发的重试 Timer：CancelToken 取消时必须停掉。
+  final Set<Timer> _pendingTimers = {};
+
   RetryInterceptor(this._client, this._count, this._delay);
+
+  /// 已排定但未触发的重试数：取消/完成后必须回落到 0。
+  @visibleForTesting
+  int get pendingRetries => _pendingTimers.length;
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
@@ -48,11 +66,12 @@ class RetryInterceptor extends Interceptor {
     if (options.responseType == ResponseType.stream) {
       return handler.next(err);
     }
-    if (err.response != null) {
+    final response = err.response;
+    if (response != null) {
       if (options.followRedirects && options.maxRedirects > 0) {
-        final status = err.response!.statusCode;
+        final status = response.statusCode;
         if (status != null && 300 <= status && status < 400) {
-          var redirectUrl = err.response!.headers.value('location');
+          var redirectUrl = response.headers.value('location');
           if (redirectUrl != null) {
             var uri = Uri.parse(redirectUrl);
             if (!uri.hasScheme) {
@@ -81,28 +100,49 @@ class RetryInterceptor extends Interceptor {
           }
         }
       }
-      return handler.next(err);
+      if (!shouldRetryStatus(
+        status: response.statusCode,
+        method: options.method,
+      )) {
+        return handler.next(err);
+      }
+    } else {
+      if (!isRetryableRequest(options) ||
+          !isRetryableError(err.type) ||
+          isClientClosedError(err)) {
+        return handler.next(err);
+      }
+      if (err.error is TransportConnectionException) {
+        // 网络中断, 此时请求可能已经被服务器所接收
+        return handler.next(err);
+      }
     }
+    _scheduleRetry(err, handler);
+  }
 
-    if (!isRetryableRequest(options) || !isRetryableError(err.type)) {
-      return handler.next(err);
-    }
-    if (err.error is TransportConnectionException) {
-      // 网络中断, 此时请求可能已经被服务器所接收
-      return handler.next(err);
-    }
+  void _scheduleRetry(DioException err, ErrorInterceptorHandler handler) {
+    final options = err.requestOptions;
     final retried = (options.extra['_rt'] as int?) ?? 0;
     if (retried >= _count) {
       return handler.next(err);
     }
+    final cancelToken = options.cancelToken;
     options.extra['_rt'] = retried + 1;
-    Timer(
-      retryBackoff(attempt: retried, baseDelayMs: _delay),
-      () => _client
-          .fetch(options)
-          .then(handler.resolve)
-          .onError<DioException>((error, _) => handler.reject(error)),
-    );
+    late final Timer timer;
+    timer = Timer(retryBackoff(attempt: retried, baseDelayMs: _delay), () async {
+      _pendingTimers.remove(timer);
+      try {
+        handler.resolve(await _client.fetch(options));
+      } on DioException catch (error) {
+        handler.reject(error);
+      }
+    });
+    _pendingTimers.add(timer);
+    cancelToken?.whenCancel.then((cancelError) {
+      if (!_pendingTimers.remove(timer)) return;
+      timer.cancel();
+      handler.reject(cancelError);
+    });
   }
 
   RetryInterceptor copyWith({Dio? client, int? count, int? delay}) =>
