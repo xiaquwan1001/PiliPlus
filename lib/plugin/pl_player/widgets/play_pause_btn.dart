@@ -7,6 +7,9 @@ import 'package:media_kit/media_kit.dart';
 class PlayOrPauseButton extends StatefulWidget {
   final PlPlayerController plPlayerController;
 
+  /// 固定宽度，窄屏布局估算一排按钮占多宽时用，别再复制 42。
+  static const double width = 42;
+
   const PlayOrPauseButton({
     super.key,
     required this.plPlayerController,
@@ -50,7 +53,7 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 42,
+      width: PlayOrPauseButton.width,
       height: 34,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

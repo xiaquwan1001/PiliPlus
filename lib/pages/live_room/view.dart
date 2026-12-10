@@ -32,6 +32,7 @@ import 'package:PiliPlus/pages/live_room/superchat/superchat_panel.dart';
 import 'package:PiliPlus/pages/live_room/widgets/bottom_control.dart';
 import 'package:PiliPlus/pages/live_room/widgets/chat_panel.dart';
 import 'package:PiliPlus/pages/live_room/widgets/header_control.dart';
+import 'package:PiliPlus/pages/live_room/widgets/room_title.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
 import 'package:PiliPlus/pages/webview/view.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -607,50 +608,17 @@ class _LiveRoomPageState extends State<LiveRoomPage>
                   behavior: HitTestBehavior.opaque,
                   onTap: () =>
                       Get.toNamed('/member?mid=${roomInfoH5.roomInfo?.uid}'),
-                  child: Row(
-                    spacing: 10,
-                    mainAxisSize: .min,
-                    children: [
-                      NetworkImgLayer(
-                        width: 34,
-                        height: 34,
-                        type: .avatar,
-                        src: roomInfoH5.anchorInfo!.baseInfo!.face,
-                      ),
-                      Flexible(
-                        child: Column(
-                          spacing: 1,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              spacing: 10,
-                              mainAxisSize: .min,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    roomInfoH5.anchorInfo!.baseInfo!.uname!,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                                onlineWidget,
-                              ],
-                            ),
-                            Row(
-                              spacing: 10,
-                              mainAxisSize: .min,
-                              children: [
-                                liveController.watchedWidget,
-                                liveController.timeWidget,
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  child: LiveRoomTitle(
+                    avatar: NetworkImgLayer(
+                      width: 34,
+                      height: 34,
+                      type: .avatar,
+                      src: roomInfoH5.anchorInfo!.baseInfo!.face,
+                    ),
+                    uname: roomInfoH5.anchorInfo!.baseInfo!.uname!,
+                    onlineWidget: onlineWidget,
+                    watchedWidget: liveController.watchedWidget,
+                    timeWidget: liveController.timeWidget,
                   ),
                 );
               },

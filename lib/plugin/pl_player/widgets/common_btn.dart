@@ -9,13 +9,17 @@ class ComBtn extends StatelessWidget {
   final double height;
   final String? tooltip;
 
+  /// 默认宽度。窄屏布局（如直播底部条）要预估一排按钮占多宽，
+  /// 不要再复制 34 这个数字。
+  static const double defaultWidth = 34;
+
   const ComBtn({
     super.key,
     required this.icon,
     this.onTap,
     this.onLongPress,
     this.onSecondaryTap,
-    this.width = 34,
+    this.width = defaultWidth,
     this.height = 34,
     this.tooltip,
   });
