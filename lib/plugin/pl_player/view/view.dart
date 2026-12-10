@@ -900,6 +900,15 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   /// （manual 视为新恢复会话，会重置重试预算）；没有 refetch 回调时
   /// （如直播页）它退化为重开当前 media。
   void _retryFromUi() {
+    // 真机排障入口（保留）：下次真机先看这一行是否出现 —— 没有它说明点击没
+    // 走到重试入口（浮层未命中/被遮），有它却没 `[watchdog] refetch start`
+    // 才是控制器侧的问题。
+    if (kDebugMode) {
+      debugPrint(
+        '[recovery] ui retry tap playing=${plPlayerController.playerStatus.isPlaying} '
+        'dataStatus=${plPlayerController.dataStatus.value.name}',
+      );
+    }
     plPlayerController.refetchAndPlay(manual: true);
   }
 

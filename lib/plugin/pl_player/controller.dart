@@ -1150,16 +1150,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// [manual] 为用户在错误占位页点「重试」：视为新的恢复会话，
   /// 重置预算（含 [RecoveryBudget.gaveUp]）；自动恢复不动预算。
   Future<void> refetchAndPlay({bool manual = false}) async {
+    final refetch = refetchDataSource;
+    // 真机排障入口（保留）：必须在**任何分支之前**打 —— 下次真机上要能区分
+    // 「点了但没进函数」（无此行）与「进了但走了哪条路径/是不是被早退挡住」
+    // （`dataSource is FileSource` / `_refetching` 两个早退也要能看见）。
+    if (kDebugMode) {
+      debugPrint(
+        '[watchdog] refetch start manual=$manual '
+        'path=${recoveryPathFor(isLive: isLive, hasRefetchDataSource: refetch != null).name} '
+        'isFileSource=${dataSource is FileSource} refetching=$_refetching '
+        'dataStatus=${dataStatus.value.name} errorActive=${dataStatus.error} '
+        'playing=${playerStatus.isPlaying} position=${position.value}',
+      );
+    }
     if (dataSource is FileSource || _refetching) return;
     if (manual) {
       _recovery.resetForNewMedia();
-    }
-    final refetch = refetchDataSource;
-    if (kDebugMode) {
-      debugPrint(
-        '[watchdog] refetch start manual=$manual path=${recoveryPathFor(isLive: isLive, hasRefetchDataSource: refetch != null).name} '
-        'playing=${playerStatus.isPlaying} position=${position.value}',
-      );
     }
     // 直播先判：`refetchDataSource` 是视频页在构造时注入、从不清空的全局回调
     // （`PlPlayerController` 全进程单例），视频页还在路由栈上时直播也会看到非空
@@ -1168,7 +1174,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         RecoveryPath.reopenCurrent) {
       // 没有播放器/没有当前 media 时重开是空操作，不算恢复成功。
       final reopen = refreshPlayer();
-      if (reopen == null) return;
+      if (reopen == null) {
+        // 排障入口（保留）：进函数了但重开落空，不能算「没点重试」。
+        if (kDebugMode) {
+          debugPrint(
+            '[watchdog] refetch abort: reopenCurrent 无可重开 media '
+            'position=${position.value}',
+          );
+        }
+        return;
+      }
       await reopen;
       await _resumeAfterRecovery();
       // 两条恢复路径成功后都要撤掉错误占位：真机上「重试」走的是这条
@@ -1479,6 +1494,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Timer? _watchdogTimer;
   final _watchdog = WatchdogTracker();
   final _recovery = RecoveryBudget();
+  final _selfRecovery = SelfRecoveryGate();
 
   /// stream.error 的接线：分类 + 动作全部由 [PlayerErrorPolicy.decideAction]
   /// 决定（直播/点播的差异也在那里，纯函数可离线单测），这里只落地动作。
@@ -1626,6 +1642,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _watchdogTimer?.cancel();
     _watchdogTimer = null;
     _watchdog.reset();
+    _selfRecovery.reset();
   }
 
   void _tickWatchdog() {
@@ -1648,6 +1665,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         _clearStall();
         // 恢复预算不因单次前进清零：连续健康前进累计满 30s 才衰减。
         _recovery.onProgressTick();
+        // 错误态由 [_selfRecovery] 单独撤（见下）；这里只清提示类文案。
         if (!dataStatus.error) {
           lastPlayerError.value = null;
         }
@@ -1671,6 +1689,24 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         'stall=${tick.stallSeconds} userPaused=$_userPaused '
         'refetch=${_recovery.autoRefetch} action=${action.name}',
       );
+    }
+
+    // 自发恢复：`giveUp` 之后网络恢复、mpv 自己续上播放时也要撤掉错误占位。
+    // 必须每拍都喂（未前进/暂停/结束要打断连续计数），清占位仍需连续 2 拍
+    // 前进的滞回，避免单次杂散 position 变化把刚置上的错误态抹掉。
+    if (_selfRecovery.onWatchdogTick(
+      errorActive: dataStatus.error,
+      positionAdvanced: tick.positionAdvanced,
+      userPaused: _userPaused,
+      completed: playerStatus.isCompleted,
+    )) {
+      _clearRecoveryError();
+      if (kDebugMode) {
+        debugPrint(
+          '[watchdog] selfRecover: 连续${_selfRecovery.requiredHealthyTicks}拍前进 → clear error '
+          'position=${position.value}',
+        );
+      }
     }
 
     switch (action) {
