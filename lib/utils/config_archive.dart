@@ -83,11 +83,7 @@ abstract final class ConfigArchive {
     Uint8List bytes, {
     required Future<bool> Function(String warning) onWarning,
   }) async {
-    if (bytes.length > _maxTotalBytes) {
-      throw UnsupportedError('数据包过大');
-    }
-
-    final archive = ZipDecoder().decodeBytes(bytes);
+    final archive = decodeVerified(bytes);
 
     // 校验 meta
     final metaFile = archive.find(metaFileName);
@@ -162,6 +158,53 @@ abstract final class ConfigArchive {
 
     return sb.toString();
   }
+
+  /// 解码归档并逐条校验完整性（CRC32 + 解压后长度）。
+  ///
+  /// `verify: true` 让 zip 解码器在读取条目内容时校验 CRC32 与长度；
+  /// 这里先读一遍所有条目，使损坏/篡改的包在应用任何数据前就失败，
+  /// 而不是导到一半才发现某个文件解不开。
+  static Archive decodeVerified(Uint8List bytes) {
+    if (bytes.length > _maxTotalBytes) {
+      throw UnsupportedError('数据包过大');
+    }
+    final archive = ZipDecoder().decodeBytes(bytes, verify: true);
+    var totalBytes = 0;
+    for (final file in archive) {
+      if (!file.isFile) continue;
+      totalBytes += file.size;
+      if (totalBytes > _maxTotalBytes) {
+        throw UnsupportedError('数据包过大');
+      }
+      // 读取内容即触发 CRC32 校验，失败抛 ArchiveChecksumException
+      file.getContent();
+    }
+    return archive;
+  }
+
+  /// 账号数据里是否含有可用的登录凭据（access_key/refresh/SESSDATA/bili_jct）。
+  ///
+  /// 导出前是否弹窗确认由上层 UI 决定，本判定不碰 UI。
+  /// [accountData] 为 `Accounts.account.toMap()` 形状的数据（mid -> 账号）。
+  static bool containsCredentials(Object? accountData) {
+    if (accountData is! Map) return false;
+    for (final account in accountData.values) {
+      if (account is! Map) continue;
+      if (_hasText(account['accessKey']) || _hasText(account['refresh'])) {
+        return true;
+      }
+      if (account['cookies'] case final Map cookies) {
+        for (final name in _credentialCookies) {
+          if (_hasText(cookies[name])) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  static const _credentialCookies = ['SESSDATA', 'bili_jct'];
+
+  static bool _hasText(Object? value) => value is String && value.isNotEmpty;
 
   /// 生成合并警告
   static String? _warningOf(Map meta) {

@@ -4,22 +4,23 @@ import 'dart:io';
 
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/retry_interceptor.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
+import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:brotli/brotli.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 
 class Request {
   static final gzip = ZLibDecoder(gzip: true);
@@ -58,45 +59,62 @@ class Request {
     }
   }
 
-  static Future<void> buvidActive(Account account) async {
-    // 这样线程不安全, 但仍按预期进行
-    if (account.activated) return;
-    account.activated = true;
+  /// 「先置位再请求」的互斥：请求失败必须回滚，否则本进程不会再重试 buvid 激活。
+  @visibleForTesting
+  static Future<void> activateTask({
+    required bool Function() isActivated,
+    required void Function(bool value) setActivated,
+    required Future<void> Function() task,
+  }) async {
+    if (isActivated()) return;
+    setActivated(true);
     try {
-      // final html = await Request().get(Api.dynamicSpmPrefix,
-      //     options: Options(extra: {'account': account}));
-      // final String spmPrefix = _spmPrefixExp.firstMatch(html.data)!.group(1)!;
-      final String randPngEnd = base64.encode([
-        ...Iterable<int>.generate(32, (_) => Utils.random.nextInt(256)),
-        0,
-        0,
-        0,
-        0,
-        73,
-        69,
-        78,
-        68,
-        ...Iterable<int>.generate(4, (_) => Utils.random.nextInt(256)),
-      ]);
+      await task();
+    } catch (_) {
+      setActivated(false);
+    }
+  }
 
-      final jsonData = json.encode({
-        '3064': 1,
-        '39c8': '333.1387.fp.risk',
-        '3c43': {
-          'adca': 'Linux',
-          'bfe9': randPngEnd.substring(randPngEnd.length - 50),
-        },
-      });
+  static Future<void> buvidActive(Account account) => activateTask(
+    isActivated: () => account.activated,
+    setActivated: (value) => account.activated = value,
+    task: () => _activateBuvid(account),
+  );
 
-      await Request().post(
-        Api.activateBuvidApi,
-        data: {'payload': jsonData},
-        options: Options(
-          extra: {'account': account},
-          contentType: Headers.jsonContentType,
-        ),
-      );
-    } catch (_) {}
+  static Future<void> _activateBuvid(Account account) async {
+    // final html = await Request().get(Api.dynamicSpmPrefix,
+    //     options: Options(extra: {'account': account}));
+    // final String spmPrefix = _spmPrefixExp.firstMatch(html.data)!.group(1)!;
+    final String randPngEnd = base64.encode([
+      ...Iterable<int>.generate(32, (_) => Utils.random.nextInt(256)),
+      0,
+      0,
+      0,
+      0,
+      73,
+      69,
+      78,
+      68,
+      ...Iterable<int>.generate(4, (_) => Utils.random.nextInt(256)),
+    ]);
+
+    final jsonData = json.encode({
+      '3064': 1,
+      '39c8': '333.1387.fp.risk',
+      '3c43': {
+        'adca': 'Linux',
+        'bfe9': randPngEnd.substring(randPngEnd.length - 50),
+      },
+    });
+
+    await Request().post(
+      Api.activateBuvidApi,
+      data: {'payload': jsonData},
+      options: Options(
+        extra: {'account': account},
+        contentType: Headers.jsonContentType,
+      ),
+    );
   }
 
   static Dio _cloneHttp11Dio() {
@@ -115,22 +133,18 @@ class Request {
     return h11;
   }
 
-  static Timer? _networkChangeDebounce;
-
-  static void _onConnectivityChanged(List<ConnectivityResult> result) {
-    if (listEquals(result, const [ConnectivityResult.none])) {
-      return;
-    }
-    _networkChangeDebounce?.cancel();
-    _networkChangeDebounce = Timer(
-      const Duration(milliseconds: 500),
-      _resetAdaptersForNetworkChange,
-    );
-  }
-
-  static void _watchConnectivity() {
-    Connectivity().onConnectivityChanged.skip(1).listen(_onConnectivityChanged);
-  }
+  /// 证书放宽的唯一开关：debug 或用户显式开启，代理模式不再额外放宽。
+  /// 与 `main.dart` 的 `_CustomHttpOverrides` 保持同一语义。
+  ///
+  /// 刻意**不**收 `enableSystemProxy`：代理只决定 `findProxy` /
+  /// `ConnectionManager` 的连接方式，不参与「要不要信任任意证书」的判断。
+  /// 旧参数是死参，让 `test/http/request_config_test.dart` 能断言一个
+  /// 并不存在的接线（恒真）。
+  @visibleForTesting
+  static bool trustAnyCertificate({
+    required bool debugMode,
+    required bool prefAllow,
+  }) => debugMode || prefAllow;
 
   static (IOHttpClientAdapter, ConnectionManager?) _createPool() {
     final bool enableSystemProxy;
@@ -144,16 +158,20 @@ class Request {
       enableSystemProxy = false;
     }
 
+    final trustBadCertificate = trustAnyCertificate(
+      debugMode: kDebugMode,
+      prefAllow: Pref.badCertificateCallback,
+    );
     final http11Adapter = IOHttpClientAdapter(
-      createHttpClient: enableSystemProxy
-          ? () => HttpClient()
-              ..idleTimeout = const Duration(seconds: 15)
-              ..autoUncompress = false
-              ..findProxy = ((_) => 'PROXY $systemProxyHost:$systemProxyPort')
-              ..badCertificateCallback = (cert, host, port) => true
-          : () => HttpClient()
-              ..idleTimeout = const Duration(seconds: 15)
-              ..autoUncompress = false, // Http2Adapter没有自动解压, 统一行为
+      createHttpClient: () => HttpClient()
+        ..idleTimeout = const Duration(seconds: 15)
+        ..autoUncompress = false // Http2Adapter没有自动解压, 统一行为
+        ..findProxy = enableSystemProxy
+            ? ((_) => 'PROXY $systemProxyHost:$systemProxyPort')
+            : null
+        ..badCertificateCallback = trustBadCertificate
+            ? (_, _, _) => true
+            : null,
     );
 
     final connectionManager = _enableHttp2
@@ -166,8 +184,10 @@ class Request {
                       host: systemProxyHost,
                       port: systemProxyPort,
                     )
-                    ..onBadCertificate = (_) => true
-                : Pref.badCertificateCallback
+                    ..onBadCertificate = trustBadCertificate
+                        ? (_) => true
+                        : null
+                : trustBadCertificate
                 ? (_, config) => config.onBadCertificate = (_) => true
                 : null,
           )
@@ -176,45 +196,80 @@ class Request {
   }
 
   @pragma('vm:notify-debugger-on-exception')
+  /// 连通性变化时重建连接池并广播恢复信号。
+  ///
+  /// 只由 [startNetworkWatch] 调用：`Request` 的构造在**纯 Dart 测试里也会发生**，
+  /// 而 `Connectivity().onConnectivityChanged` 依赖 `ServicesBinding`（平台
+  /// EventChannel），在未初始化 binding 的测试中会抛
+  /// `Binding has not yet been initialized`（Batch3 集成时真实打红过 gate int）。
+  static void resetAdaptersForNetworkChange() {
+    _resetAdaptersForNetworkChange();
+  }
+
+  /// 启动连通性监听（必须在 `WidgetsFlutterBinding.ensureInitialized()` 之后）。
+  /// 幂等：重复调用无副作用。
+  static void startNetworkWatch() {
+    ConnectivityUtils.watchConnectivity(_resetAdaptersForNetworkChange);
+  }
+
   static void _resetAdaptersForNetworkChange() {
     try {
       final (h11, connectionManager) = _createPool();
-      if (connectionManager != null) {
-        (dio.httpClientAdapter as Http2Adapter)
-          ..connectionManager.close(force: true)
+      final old = dio.httpClientAdapter;
+      if (old is Http2Adapter && connectionManager != null) {
+        final oldManager = old.connectionManager;
+        final oldFallback = old.fallbackAdapter;
+        old
           ..connectionManager = connectionManager
-          ..fallbackAdapter.close(force: true)
           ..fallbackAdapter = h11;
+        // 优雅关闭：`force: true` 会强杀在途请求，下载会留下半截文件。
+        oldManager.close();
+        oldFallback.close();
         _http11Dio?.httpClientAdapter = h11;
       } else {
-        dio
-          ..httpClientAdapter.close(force: true)
-          ..httpClientAdapter = h11;
+        dio.httpClientAdapter = h11;
+        old.close();
       }
     } catch (_) {}
   }
+
+  /// connect/receive/send 的默认超时；单请求可用 `Options` 覆盖。
+  /// send 超时不可省：服务端不读 body 时上传会永久挂起。
+  @visibleForTesting
+  static const requestTimeout = Duration(milliseconds: 10000);
+
+  /// 上传请求体的墙钟上限（dio 的 `sendTimeout` 是整个 body 的时长，不是空闲
+  /// 超时）。不能与 [requestTimeout] 共用 10s：弱网 1.5Mbps 传 2MB 头像要
+  /// ~11s，共用会掐死正常上传；60s 仍能兜住「服务端不读 body 永久挂起」。
+  @visibleForTesting
+  static const requestSendTimeout = Duration(seconds: 60);
+
+  @visibleForTesting
+  static BaseOptions buildBaseOptions({required bool enableHttp2}) =>
+      BaseOptions(
+        //请求基地址,可以包含子路径
+        baseUrl: HttpString.apiBaseUrl,
+        //连接服务器超时时间，单位是毫秒.
+        connectTimeout: requestTimeout,
+        //响应流上前后两次接受到数据的间隔，单位为毫秒。
+        receiveTimeout: requestTimeout,
+        //发送请求体超时时间（整个 body，不是空闲间隔），单位为毫秒。
+        sendTimeout: requestSendTimeout,
+        //Http请求头.
+        headers: {
+          'user-agent': 'Dart/3.6 (dart:io)', // Http2Adapter不会自动添加标头
+          if (!enableHttp2) 'connection': 'keep-alive',
+          'accept-encoding': 'br,gzip',
+        },
+        responseDecoder: _responseDecoder, // Http2Adapter没有自动解压
+        persistentConnection: true,
+      );
 
   /*
    * config it and create
    */
   Request._internal() {
-    //BaseOptions、Options、RequestOptions 都可以配置参数，优先级别依次递增，且可以根据优先级别覆盖参数
-    BaseOptions options = BaseOptions(
-      //请求基地址,可以包含子路径
-      baseUrl: HttpString.apiBaseUrl,
-      //连接服务器超时时间，单位是毫秒.
-      connectTimeout: const Duration(milliseconds: 10000),
-      //响应流上前后两次接受到数据的间隔，单位为毫秒。
-      receiveTimeout: const Duration(milliseconds: 10000),
-      //Http请求头.
-      headers: {
-        'user-agent': 'Dart/3.6 (dart:io)', // Http2Adapter不会自动添加标头
-        if (!_enableHttp2) 'connection': 'keep-alive',
-        'accept-encoding': 'br,gzip',
-      },
-      responseDecoder: _responseDecoder, // Http2Adapter没有自动解压
-      persistentConnection: true,
-    );
+    final options = buildBaseOptions(enableHttp2: _enableHttp2);
 
     final (h11, connectionManager) = _createPool();
 
@@ -246,8 +301,71 @@ class Request {
       ..options.validateStatus = (int? status) {
         return status != null && status >= 200 && status < 300;
       };
+  }
 
-    if (Platform.isIOS) _watchConnectivity();
+  /// 统一响应格式：非 Map body（且未显式豁免）落地为可读错误，
+  /// 避免业务层 `res.data['code']` 抛 `NoSuchMethodError`。
+  @visibleForTesting
+  static Response normalizeResponse(Response response) {
+    final options = response.requestOptions;
+    if (options.responseType == ResponseType.plain ||
+        options.responseType == ResponseType.bytes ||
+        options.responseType == ResponseType.stream ||
+        options.extra['allowNonMap'] == true) {
+      return response;
+    }
+    final data = response.data;
+    if (data is Map) {
+      return response;
+    }
+    return Response(
+      data: {'code': -1, 'message': '响应格式异常'},
+      statusCode: response.statusCode,
+      statusMessage: response.statusMessage,
+      headers: response.headers,
+      requestOptions: options,
+      isRedirect: response.isRedirect,
+      redirects: response.redirects,
+      extra: response.extra,
+    );
+  }
+
+  /// DioException → 伪 Response：保留服务端 body/headers，保留 body 内的 int
+  /// `code`（如 HTTP 4xx JSON 中的 -352/-412），无效时回填 -1，并通过
+  /// `extra['dioErrorType']` 保留可区分的错误类型（cancel 等）。
+  @visibleForTesting
+  static Future<Response> dioErrorResponse(DioException e) async {
+    final options = e.requestOptions.copyWith(
+      extra: {...e.requestOptions.extra, 'dioErrorType': e.type.name},
+    );
+    // 429/5xx 等 HTTP 状态码优先给风控/限流文案，其余回退到 dio 错误类型文案。
+    final message =
+        errorMessage(e.response?.statusCode) ??
+        await AccountManager.dioError(e);
+    final raw = e.response?.data;
+    final rawCode = raw is Map ? raw['code'] : null;
+    final code = rawCode is int ? rawCode : -1;
+    final Map data;
+    if (raw is Map) {
+      data = {
+        ...raw,
+        'code': code,
+        if (!raw.containsKey('message')) 'message': message,
+      };
+    } else {
+      data = {
+        'code': code,
+        'message': message,
+        if (raw != null && raw != '') 'data': raw,
+      };
+    }
+    return Response(
+      data: data,
+      statusCode: e.response?.statusCode ?? -1,
+      statusMessage: e.response?.statusMessage,
+      headers: e.response?.headers,
+      requestOptions: options,
+    );
   }
 
   /*
@@ -260,20 +378,16 @@ class Request {
     CancelToken? cancelToken,
   }) async {
     try {
-      return await dio.get<T>(
-        url,
-        queryParameters: queryParameters,
-        options: options,
-        cancelToken: cancelToken,
+      return normalizeResponse(
+        await dio.get<T>(
+          url,
+          queryParameters: queryParameters,
+          options: options,
+          cancelToken: cancelToken,
+        ),
       );
     } on DioException catch (e) {
-      return Response(
-        data: {
-          'message': await AccountManager.dioError(e),
-        }, // 将自定义 Map 数据赋值给 Response 的 data 属性
-        statusCode: e.response?.statusCode ?? -1,
-        requestOptions: e.requestOptions,
-      );
+      return dioErrorResponse(e);
     }
   }
 
@@ -289,22 +403,18 @@ class Request {
   }) async {
     // if (kDebugMode) debugPrint('post-data: $data');
     try {
-      return await dio.post<T>(
-        url,
-        data: data,
-        queryParameters: queryParameters,
-        options: options,
-        cancelToken: cancelToken,
+      return normalizeResponse(
+        await dio.post<T>(
+          url,
+          data: data,
+          queryParameters: queryParameters,
+          options: options,
+          cancelToken: cancelToken,
+        ),
       );
     } on DioException catch (e) {
       AccountManager.toast(e);
-      return Response(
-        data: {
-          'message': await AccountManager.dioError(e),
-        }, // 将自定义 Map 数据赋值给 Response 的 data 属性
-        statusCode: e.response?.statusCode ?? -1,
-        requestOptions: e.requestOptions,
-      );
+      return dioErrorResponse(e);
     }
   }
 
@@ -316,21 +426,17 @@ class Request {
     CancelToken? cancelToken,
   }) async {
     try {
-      return await dio.request<T>(
-        url,
-        data: data,
-        queryParameters: queryParameters,
-        options: options,
-        cancelToken: cancelToken,
+      return normalizeResponse(
+        await dio.request<T>(
+          url,
+          data: data,
+          queryParameters: queryParameters,
+          options: options,
+          cancelToken: cancelToken,
+        ),
       );
     } on DioException catch (e) {
-      return Response(
-        data: {
-          'message': await AccountManager.dioError(e),
-        }, // 将自定义 Map 数据赋值给 Response 的 data 属性
-        statusCode: e.response?.statusCode ?? -1,
-        requestOptions: e.requestOptions,
-      );
+      return dioErrorResponse(e);
     }
   }
 

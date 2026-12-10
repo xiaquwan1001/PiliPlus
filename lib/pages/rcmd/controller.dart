@@ -7,6 +7,16 @@ import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
+/// 首页推荐刷新失败时的处理决策（纯函数，便于单测）。
+///
+/// 只有“开启保留上次推荐”**且确实有旧列表**时才让旧数据继续展示；
+/// 否则（包括首次加载失败、无旧数据）必须交回基类置 Error——
+/// 旧实现无条件返回 true，首刷失败会停在 Loading（假成功）。
+bool shouldKeepLastData({
+  required bool enableSaveLastData,
+  required bool hasData,
+}) => enableSaveLastData && hasData;
+
 class RcmdController extends CommonListController with RefreshImplMixin {
   late bool enableSaveLastData = Pref.enableSaveLastData;
 
@@ -18,6 +28,12 @@ class RcmdController extends CommonListController with RefreshImplMixin {
 
   @override
   bool get isEnd => false;
+
+  /// `handleError` 只在“保留旧数据”时返回 true；关掉保留开关后必须让基类
+  /// 真正走 `Error`，否则 `enableSaveLastData == false && 有旧列表` 会被基类的
+  /// “刷新失败保留上次内容”分支悄悄兜住，设置项形同无效。
+  @override
+  bool get keepDataOnRefreshError => enableSaveLastData;
 
   @override
   void onInit() {
@@ -42,7 +58,14 @@ class RcmdController extends CommonListController with RefreshImplMixin {
 
   @override
   bool handleError(String? errMsg) {
-    return enableSaveLastData;
+    final hasData = switch (loadingState.value) {
+      Success(:final response) => response is List && response.isNotEmpty,
+      _ => false,
+    };
+    return shouldKeepLastData(
+      enableSaveLastData: enableSaveLastData,
+      hasData: hasData,
+    );
   }
 
   @override

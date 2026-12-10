@@ -193,6 +193,54 @@ abstract final class VideoUtils {
     return (targetVideo.id, targetFormat, targetDecode, targetVideo);
   }
 
+  /// 把「设置代理」里的 host 归一化成不带 scheme/路径的主机名。
+  ///
+  /// 设置页的 host 输入框没有格式约束：用户填 `http://1.2.3.4`、
+  /// `https://1.2.3.4/`、`1.2.3.4:7890` 都是常见写法。直接拼成
+  /// `http://http://1.2.3.4:7890` 会让 mpv 完全打不开 stream。
+  ///
+  /// 返回 null 表示无法归一化（空串、含路径/端口/空白/协议之外的 scheme）。
+  static String? normalizeProxyHost(String raw) {
+    var host = raw.trim();
+    final scheme = RegExp(r'^([a-zA-Z][a-zA-Z0-9+.-]*)://').firstMatch(host);
+    if (scheme != null) {
+      final name = scheme.group(1)!.toLowerCase();
+      // socks5/http/https 只在 dart 侧 dio 有意义，mpv 的 --http-proxy 只吃
+      // http 代理；这里只剥离，不改变 mpv 侧的协议（始终 http://）。
+      if (name != 'http' && name != 'https') return null;
+      host = host.substring(scheme.end);
+    }
+    // 去掉误贴进来的路径 / 结尾斜杠
+    final slash = host.indexOf('/');
+    if (slash != -1) host = host.substring(0, slash);
+    host = host.trim();
+    if (host.isEmpty) return null;
+    // 端口必须填在「端口」输入框：host 里残留 `:` 说明用户把 port 粘进来了，
+    // 拼出来会是 `http://1.2.3.4:7890:7890`，宁可退回直连也不下发非法值。
+    if (host.contains(':')) return null;
+    // 空白 / 反斜杠 / 其它 url 分隔符都视为非法
+    if (RegExp(r'[\s\\?#@]').hasMatch(host)) return null;
+    return host;
+  }
+
+  /// mpv 侧的 `--http-proxy`：让抓流也走「设置代理」里的 host:port。
+  ///
+  /// 此前只有 dart 侧请求（api/danmaku/图片）走系统代理，mpv 直连 CDN；
+  /// 代理是唯一出网路径时（如校园网封 `*.bilivideo.com`）播放会一直转圈。
+  /// 未开启代理、host 无法归一化或端口非法时返回空 map（保持直连）。
+  ///
+  /// 该选项只在 `Player.create` 时生效，改设置后需要重建 Player 才生效
+  /// （调用点的提示逻辑见 `PlPlayerController._warnProxyChanged`）。
+  static Map<String, String> mpvProxyOptions() {
+    if (!Pref.enableSystemProxy) return const {};
+    final host = normalizeProxyHost(Pref.systemProxyHost);
+    final port = int.tryParse(Pref.systemProxyPort.trim());
+    if (host == null || port == null || port <= 0 || port > 65535) {
+      return const {};
+    }
+    return {'http-proxy': 'http://$host:$port'};
+  }
+
   static AudioItem findTargetAudio(
     List<AudioItem> audioList,
     int preferQuality,

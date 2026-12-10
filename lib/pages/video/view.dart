@@ -441,14 +441,29 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     plPlayerController
       ?..addStatusLister(playerListener)
       ..addPositionListener(positionListener);
+    // 返回二级页时不再无条件重建播放器：仅播放器不存在或地址超龄才 init，
+    // 其余情况用 play()/pause() 恢复，避免每次返回都重新开流。
+    final wasPlaying = videoDetailController.playerStatus?.isPlaying ?? false;
     if (videoDetailController.autoPlay) {
-      videoDetailController.playerInit(
-        autoplay: videoDetailController.playerStatus?.isPlaying ?? false,
-      );
+      if (plPlayerController?.videoController == null) {
+        videoDetailController.playerInit(autoplay: wasPlaying);
+      } else if (videoDetailController.isPlayUrlStale) {
+        videoDetailController.updatePlayer();
+      } else if (wasPlaying) {
+        plPlayerController!.play();
+      } else {
+        plPlayerController!.pause();
+      }
     } else if (videoDetailController.plPlayerController.preInitPlayer &&
+        (plPlayerController?.videoController == null ||
+            videoDetailController.isPlayUrlStale) &&
         !videoDetailController.isQuerying &&
         videoDetailController.videoUrl != null) {
-      videoDetailController.playerInit();
+      if (videoDetailController.isPlayUrlStale) {
+        videoDetailController.queryVideoUrl(fromReset: true);
+      } else {
+        videoDetailController.playerInit();
+      }
     }
   }
 

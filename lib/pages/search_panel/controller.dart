@@ -10,6 +10,7 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/search_result/controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
@@ -61,6 +62,7 @@ class SearchPanelController<R extends SearchNumData<T>, T>
 
   void cancelListener() {
     _listener?.cancel();
+    _listener = null;
   }
 
   @override
@@ -120,6 +122,7 @@ class SearchPanelController<R extends SearchNumData<T>, T>
 
   void _onSuccess(String gaiaVtoken) {
     this.gaiaVtoken = gaiaVtoken;
+    _stopTimer();
     SmartDialog.showLoading(onDismiss: _stopTimer);
     _timer = Timer(const Duration(milliseconds: 500), _onRequery);
   }
@@ -127,7 +130,19 @@ class SearchPanelController<R extends SearchNumData<T>, T>
   void _onRequery() {
     _stopTimer();
     SmartDialog.dismiss(status: .loading);
-    if (!isClosed) queryData(page == 1);
+    if (!isClosed) replayQuery();
+  }
+
+  /// gaia 风控复查的重放：这是“必须执行”的请求，不能撞上在飞请求的
+  /// `isLoading` 守卫被静默吞掉（旧实现丢重放 ⇒ 停在空/错误结果）。
+  /// `isEnd` 同样要复位：`queryData(false)` 的守卫是 `isLoading || isEnd`，
+  /// 翻页到末页后重放否则仍会被静默吞掉。复位后按原分页语义重发。
+  @visibleForTesting
+  Future<void> replayQuery() {
+    isLoading = false;
+    isEnd = false;
+    beginReqGen();
+    return queryData(page == 1);
   }
 
   @override
@@ -139,6 +154,9 @@ class SearchPanelController<R extends SearchNumData<T>, T>
   @override
   void onClose() {
     _stopTimer();
+    cancelListener();
+    // 控制器销毁时若“gaia 复查”的 loading 弹窗还挂着，它再也不会被自动 dismiss。
+    SmartDialog.dismiss(status: .loading);
     super.onClose();
   }
 }

@@ -8,10 +8,12 @@ import 'package:PiliPlus/models_new/download/download_info.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
 import 'package:PiliPlus/pages/download/detail/view.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_navigation/src/extension_navigation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -63,8 +65,10 @@ class PageInfoItem<T extends MultiSelectData> extends StatelessWidget {
                       context: context,
                       title: const Text('确定删除？'),
                       onConfirm: () async {
-                        await GStorage.watchProgress.deleteAll(
-                          pageInfo.entries.map((e) => e.cid.toString()),
+                        await WatchProgressStore.delete(
+                          GStorage.watchProgress,
+                          mid: Accounts.video.mid,
+                          cids: pageInfo.entries.map((e) => e.cid),
                         );
                         downloadService.deletePage(
                           pageDirPath: pageInfo.dirPath,

@@ -50,7 +50,9 @@ import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
+import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/play_url_age.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
@@ -61,6 +63,7 @@ import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/reply_scheme_helper.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
@@ -335,11 +338,25 @@ class VideoDetailController extends GetxController
   final isLoginVideo = Accounts.get(AccountType.video).isLogin;
 
   late final watchProgress = GStorage.watchProgress;
+
+  /// 播放进度按账号隔离（AUDIT §1.3 P2）；匿名时 mid = 0，沿用旧键。
+  final progressMid = Accounts.get(AccountType.video).mid;
+
   void cacheLocalProgress() {
     if (plPlayerController.playerStatus.isCompleted) {
-      watchProgress.put(cid.value.toString(), entry.totalTimeMilli);
+      WatchProgressStore.save(
+        watchProgress,
+        mid: progressMid,
+        cid: cid.value,
+        progress: entry.totalTimeMilli,
+      );
     } else if (playedTime case final playedTime?) {
-      watchProgress.put(cid.value.toString(), playedTime.inMilliseconds);
+      WatchProgressStore.save(
+        watchProgress,
+        mid: progressMid,
+        cid: cid.value,
+        progress: playedTime.inMilliseconds,
+      );
     }
   }
 
@@ -384,7 +401,12 @@ class VideoDetailController extends GetxController
       width: entry.ep?.width ?? entry.pageData?.width ?? 1,
       height: entry.ep?.height ?? entry.pageData?.height ?? 1,
     );
-    if (watchProgress.get(cid.value.toString()) case final int progress?) {
+    if (WatchProgressStore.read(
+          watchProgress,
+          mid: progressMid,
+          cid: cid.value,
+        )
+        case final int progress?) {
       if (progress >= entry.totalTimeMilli - 400) {
         defaultST = Duration.zero;
       } else {
@@ -427,6 +449,9 @@ class VideoDetailController extends GetxController
       watchLaterTitle = args['favTitle'];
       _mediaDesc = args['desc'];
       getMediaList();
+    }
+    if (!isFileSource) {
+      plPlayerController.refetchDataSource = _refetchDataSource;
     }
 
     tabCtr = TabController(
@@ -716,10 +741,18 @@ class VideoDetailController extends GetxController
     return bestVideo ?? videoList.first;
   }
 
-  /// 更新画质、音质
-  void updatePlayer() {
+  /// 更新画质、音质。
+  ///
+  /// playurl 超龄（>20min）时先重取再切换；切换失败（播放器进入
+  /// error）时回滚到 [previousVideoQa]。
+  Future<void> updatePlayer({VideoQuality? previousVideoQa}) async {
     final currentVideoQa = this.currentVideoQa.value;
     if (currentVideoQa == null) return;
+    if (!isFileSource && isPlayUrlStale) {
+      // 只重取地址，随即由下面的 playerInit 完成一次重开（避免双开）
+      await queryVideoUrl(fromReset: true, initPlayer: false);
+      if (isClosed) return;
+    }
     _autoPlay.value = true;
     playedTime = plPlayerController.videoPlayerController?.state.position;
     plPlayerController
@@ -738,7 +771,15 @@ class VideoDetailController extends GetxController
       audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
     }
 
-    playerInit();
+    await playerInit();
+
+    if (!isClosed &&
+        plPlayerController.dataStatus.error &&
+        previousVideoQa != null) {
+      // 切换失败：回滚画质（含缓存画质），避免下次进页面默认值也是错的
+      this.currentVideoQa.value = previousVideoQa;
+      plPlayerController.cacheVideoQa = previousVideoQa.code;
+    }
   }
 
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
@@ -772,6 +813,8 @@ class VideoDetailController extends GetxController
           : NetworkSource(
               videoSource: videoUrl!,
               audioSource: audioUrl,
+              // playurl 的 backup_url：403/重取失败时由播放器轮换一次
+              backups: firstVideo.backupUrl ?? const [],
             ),
       seekTo: seek,
       duration: data.timeLength == null
@@ -818,6 +861,14 @@ class VideoDetailController extends GetxController
 
   bool isQuerying = false;
 
+  /// playurl 请求代际：最新请求获胜，旧响应直接丢弃（不排队）。
+  int _queryGen = 0;
+
+  /// 当前播放地址的取到时间，用于判断地址是否超龄。
+  DateTime? _urlFetchedAt;
+
+  bool get isPlayUrlStale => PlayUrlAge.isStale(_urlFetchedAt, DateTime.now());
+
   final languages = Rxn<List<LanguageItem>>();
   final currLang = Rxn<String>();
   void setLanguage(String language) {
@@ -857,26 +908,74 @@ class VideoDetailController extends GetxController
 
   // 视频链接
   /// TODO: merge [DownloadHttp.getVideoUrl].
-  Future<void> queryVideoUrl({
+  /// 重新获取播放地址（[initPlayer] 为 false 时只更新 data/url，
+  /// 由 [PlPlayerController.refetchAndPlay] 负责重开播放器）。
+  ///
+  /// 返回 true 表示拿到了可用地址。
+  ///
+  /// [keepPlayerOnError] 为 true 时失败只置错误态（保留播放器与错误占位），
+  /// 不回落到封面 poster；自动 refetch 走这个模式，首屏仍用默认 false。
+  Future<bool> queryVideoUrl({
     bool fromReset = false,
     bool autoFullScreenFlag = false,
+    bool initPlayer = true,
+    bool keepPlayerOnError = false,
   }) async {
     if (isFileSource) {
-      return initPlayerIfNeeded(autoFullScreenFlag);
+      await initPlayerIfNeeded(autoFullScreenFlag);
+      return true;
     }
-    if (isQuerying) {
-      return;
-    }
+    final gen = ++_queryGen;
     isQuerying = true;
     try {
-      await _queryVideoUrl(fromReset, autoFullScreenFlag);
+      return await _queryVideoUrl(
+        fromReset,
+        autoFullScreenFlag,
+        gen,
+        initPlayer: initPlayer,
+        keepPlayerOnError: keepPlayerOnError,
+      );
     } finally {
-      isQuerying = false;
+      if (gen == _queryGen) {
+        isQuerying = false;
+      }
     }
   }
 
+  Future<DataSource> _refetchDataSource() async {
+    final ok = await queryVideoUrl(
+      fromReset: true,
+      initPlayer: false,
+      keepPlayerOnError: true,
+    );
+    final video = videoUrl;
+    if (!ok || video == null) {
+      throw StateError('重新获取播放地址失败');
+    }
+    return NetworkSource(
+      videoSource: video,
+      audioSource: audioUrl,
+      backups: firstVideo.backupUrl ?? const [],
+    );
+  }
+
+  /// refetch 失败：保留播放器，让 `dataStatus.error` 错误占位（含重试）
+  /// 可见，而不是被 view 的 `!videoState || !autoPlay` gating 换成封面。
+  bool _failRefetch(String message) {
+    plPlayerController
+      ..lastPlayerError.value = message
+      ..dataStatus.value = DataStatus.error;
+    return false;
+  }
+
   @pragma('vm:prefer-inline')
-  Future<void> _queryVideoUrl(bool fromReset, bool autoFullScreenFlag) async {
+  Future<bool> _queryVideoUrl(
+    bool fromReset,
+    bool autoFullScreenFlag,
+    int gen, {
+    bool initPlayer = true,
+    bool keepPlayerOnError = false,
+  }) async {
     if (plPlayerController.enableSponsorBlock && isBlock && !fromReset) {
       querySponsorBlock(bvid: bvid, cid: cid.value);
     }
@@ -893,12 +992,16 @@ class VideoDetailController extends GetxController
       }
       preferCodecs = isWiFi ? Pref.preferCodecs : Pref.preferCodecsCellular;
     }
+    if (gen != _queryGen || isClosed) return false;
 
     final result = await _getVideoUrl(VideoQuality.hdrVivid.code);
+    // 旧请求（参数已被新请求覆盖）直接丢弃，避免 cid/画质错配
+    if (gen != _queryGen || isClosed) return false;
 
     if (result case Success(:final response)) {
       data = response;
       if (data.dash != null) await _supplementVideoQualities();
+      if (gen != _queryGen || isClosed) return false;
 
       languages.value = data.language?.items;
       currLang.value = data.curLanguage;
@@ -959,8 +1062,11 @@ class VideoDetailController extends GetxController
           _setVideoHeight();
           currentDecodeFormats = VideoDecodeFormatType.AVC;
           currentVideoQa.value = videoQuality;
-          await initPlayerIfNeeded(autoFullScreenFlag);
-          return;
+          _urlFetchedAt = DateTime.now();
+          if (initPlayer) await initPlayerIfNeeded(autoFullScreenFlag);
+          return true;
+        } else if (keepPlayerOnError) {
+          return _failRefetch('视频资源不存在');
         } else {
           SmartDialog.showToast('视频资源不存在');
           _autoPlay.value = false;
@@ -968,7 +1074,7 @@ class VideoDetailController extends GetxController
           if (plPlayerController.isFullScreen.value) {
             plPlayerController.triggerFullScreen(status: false);
           }
-          return;
+          return false;
         }
       }
 
@@ -979,7 +1085,10 @@ class VideoDetailController extends GetxController
           'bvid: $bvid, cid: $cid, seasonId: $seasonId, epId: $epId, '
           'videoType: $_actualVideoType',
         );
-        return;
+        if (keepPlayerOnError) {
+          return _failRefetch('视频资源不完整');
+        }
+        return false;
       }
       final cacheVideoQa = plPlayerController.cacheVideoQa!;
       final (
@@ -1012,7 +1121,11 @@ class VideoDetailController extends GetxController
       } else {
         audioUrl = '';
       }
-      await initPlayerIfNeeded(autoFullScreenFlag);
+      _urlFetchedAt = DateTime.now();
+      if (initPlayer) await initPlayerIfNeeded(autoFullScreenFlag);
+      return true;
+    } else if (keepPlayerOnError) {
+      return _failRefetch('重新获取播放地址失败');
     } else {
       _autoPlay.value = false;
       videoState.value = false;
@@ -1020,6 +1133,7 @@ class VideoDetailController extends GetxController
         plPlayerController.triggerFullScreen(status: false);
       }
       result.toast();
+      return false;
     }
   }
 

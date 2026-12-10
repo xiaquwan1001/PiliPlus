@@ -33,6 +33,7 @@ import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
@@ -633,7 +634,7 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.showPgcTimeline, defaultValue: true);
 
   static num get maxCacheSize =>
-      _setting.get(SettingBoxKey.maxCacheSize) ?? 1 << 30;
+      _setting.get(SettingBoxKey.maxCacheSize) ?? 1 << 29;
 
   static bool get optTabletNav =>
       _setting.get(SettingBoxKey.optTabletNav, defaultValue: true);
@@ -941,8 +942,10 @@ abstract final class Pref {
   static bool get directExitOnBack =>
       _setting.get(SettingBoxKey.directExitOnBack, defaultValue: false);
 
+  /// 历史暂停快照按当前账号读（`HistoryPauseStore`）：升级前只有一个全局键，
+  /// 只读旧键会让曾暂停过历史的用户永久停在已暂停。
   static bool get historyPause =>
-      _localCache.get(LocalCacheKey.historyPause, defaultValue: false);
+      HistoryPauseStore.read(_localCache, mid: Accounts.history.mid);
 
   static int? get quickFavId => _setting.get(SettingBoxKey.quickFavId);
 

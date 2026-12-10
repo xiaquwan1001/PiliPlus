@@ -6,6 +6,7 @@ import 'package:PiliPlus/grpc/dm.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:PiliPlus/services/download/resume_policy.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/danmaku_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
@@ -113,8 +114,9 @@ class PlDanmakuController {
 
   @pragma('vm:notify-debugger-on-exception')
   Future<void> _initFileDm() async {
+    File? file;
     try {
-      final file = File(
+      file = File(
         path.join(
           (_plPlayerController.dataSource as FileSource).dir,
           PathUtils.danmakuName,
@@ -122,10 +124,19 @@ class PlDanmakuController {
       );
       if (!file.existsSync()) return;
       final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) return;
+      if (!isDanmakuCacheUsable(bytes.length)) {
+        throw const FormatException('danmaku cache is truncated');
+      }
       final elem = DmSegMobileReply.fromBuffer(bytes).elems;
       handleDanmaku(elem);
     } catch (e, s) {
+      // 缓存损坏（半截写入 / proto 解析失败）：删除并置未加载，下次下载时重写。
+      _fileDmLoaded = false;
+      try {
+        if (file?.existsSync() ?? false) {
+          await file!.delete();
+        }
+      } catch (_) {}
       Utils.reportError(e, s);
     }
   }

@@ -14,9 +14,11 @@ import 'package:PiliPlus/pages/download/download/widgets/season.dart';
 import 'package:PiliPlus/pages/download/download_action_mixin.dart';
 import 'package:PiliPlus/pages/download/search/view.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -292,8 +294,10 @@ class _DownloadPageState extends State<DownloadPage>
                                     entry: entry,
                                     removeList: true,
                                   );
-                                  GStorage.watchProgress.delete(
-                                    entry.cid.toString(),
+                                  WatchProgressStore.delete(
+                                    GStorage.watchProgress,
+                                    mid: Accounts.video.mid,
+                                    cids: [entry.cid],
                                   );
                                 },
                                 checked: season.checked,

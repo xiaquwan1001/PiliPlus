@@ -896,6 +896,22 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   PlPlayerController get plPlayerController => widget.plPlayerController;
 
+  /// 浮层/错误占位上的重试入口：统一走 [PlPlayerController.refetchAndPlay]
+  /// （manual 视为新恢复会话，会重置重试预算）；没有 refetch 回调时
+  /// （如直播页）它退化为重开当前 media。
+  void _retryFromUi() {
+    // 真机排障入口（保留）：下次真机先看这一行是否出现 —— 没有它说明点击没
+    // 走到重试入口（浮层未命中/被遮），有它却没 `[watchdog] refetch start`
+    // 才是控制器侧的问题。
+    if (kDebugMode) {
+      debugPrint(
+        '[recovery] ui retry tap playing=${plPlayerController.playerStatus.isPlaying} '
+        'dataStatus=${plPlayerController.dataStatus.value.name}',
+      );
+    }
+    plPlayerController.refetchAndPlay(manual: true);
+  }
+
   bool get isFullScreen => plPlayerController.isFullScreen.value;
 
   late final TransformationController _transformationController;
@@ -1859,12 +1875,50 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         ],
 
         Obx(() {
+          if (plPlayerController.dataStatus.error) {
+            return Center(
+              child: Container(
+                margin: const EdgeInsets.all(24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: const BoxDecoration(
+                  color: Color(0x99000000),
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      plPlayerController.lastPlayerError.value ?? '播放器加载失败',
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 4),
+                    TextButton(
+                      onPressed: _retryFromUi,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(64, 32),
+                      ),
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          // 卡住浮层：`stalledWhilePlaying` 让「用户没暂停但位置不推进」也能显示。
+          // Android 上 mpv 缓存耗尽会发 playing=false，旧的 `buffering &&
+          // playing` 条件在真机断网时恒假 —— 画面冻住却完全没浮层。
           if (plPlayerController.dataStatus.loading ||
+              plPlayerController.stalledWhilePlaying ||
               (plPlayerController.isBuffering.value &&
                   plPlayerController.playerStatus.isPlaying)) {
             return Center(
               child: GestureDetector(
-                onTap: plPlayerController.refreshPlayer,
+                onTap: _retryFromUi,
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: const BoxDecoration(
@@ -1883,7 +1937,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         semanticLabel: "加载中",
                         color: Colors.white,
                       ),
-                      if (plPlayerController.isBuffering.value)
+                      if (plPlayerController.isBuffering.value ||
+                          plPlayerController.stalledWhilePlaying)
                         Obx(() {
                           final buffered = plPlayerController.buffered.value;
                           final speed = plPlayerController.loadSpeedBps.value;
@@ -1909,13 +1964,18 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
                                   child: Text(
-                                    switch (plPlayerController
-                                        .stallEta
-                                        .value) {
-                                      final eta? when eta > Duration.zero =>
+                                    switch ((
+                                      plPlayerController
+                                          .lastPlayerError
+                                          .value,
+                                      plPlayerController.stallEta.value,
+                                    )) {
+                                      // 看门狗已动作：文案与实际动作一致
+                                      (final error?, _) =>
+                                        '卡住 ${stalledSecs}s，$error，点按重试',
+                                      (_, final eta?) when eta > Duration.zero =>
                                         '卡住 ${stalledSecs}s，预计还需${LoadStats.formatWait(eta)}',
-                                      _ =>
-                                        '卡住 ${stalledSecs}s，无数据到达，点按重连',
+                                      _ => '卡住 ${stalledSecs}s，点按重试',
                                     },
                                     style: style.copyWith(
                                       color: Colors.orangeAccent,
