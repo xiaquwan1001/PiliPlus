@@ -91,8 +91,8 @@ abstract final class PlayerErrorPolicy {
 
   /// 看门狗按已累计的卡住秒数给出动作（档位映射）。
   ///
-  /// 是否计数（位置前进 / 用户暂停 / 播放结束）由 `WatchdogTracker` 判断：
-  /// 这里**没有** `playing` 参数，因为 Android 上 mpv 缓存耗尽会发
+  /// 是否计数（位置前进 / 用户暂停 / 人不在场 / 播放结束）由 `WatchdogTracker`
+  /// 判断：这里**没有** `playing` 参数，因为 Android 上 mpv 缓存耗尽会发
   /// `playing=false`，把它当「暂停」会让看门狗永远不报卡死。
   static WatchdogAction watchdogAction({
     required int stallSecs,
@@ -283,7 +283,7 @@ class RetryDecision {
 ///   各自累计，refetch 本身**不**清预算；
 /// - 连续健康前进累计 [healthyDecaySeconds] 秒才衰减 1 次（长视频恢复
 ///   久了可以重新获得重试额度），卡住立即清零健康计数；
-/// - [gaveUp] 只能由 [resetForNewMedia] 解除。
+/// - [gaveUp] 只能由 [resetForNewMedia] 或 [onSelfRecovered] 解除。
 class RecoveryBudget {
   RecoveryBudget();
 
@@ -339,8 +339,20 @@ class RecoveryBudget {
     _healthySecs = 0;
   }
 
-  /// 90s 卡死：停止自动恢复，直到 [resetForNewMedia]。
+  /// 90s 卡死：停止自动恢复，直到 [resetForNewMedia] 或 [onSelfRecovered]。
   void giveUpNow() {
     gaveUp = true;
+  }
+
+  /// 自发恢复（看门狗观测到连续健康前进，错误占位已被撤）：算一次新的恢复
+  /// 会话 —— 解除 [gaveUp] 并归还自动重取的额度。
+  ///
+  /// 否则「自愈过一次的会话」永久处于预算耗尽态：下一次卡死 30s 不再重取、
+  /// 90s 的 `giveUp` 分支也被 `if (gaveUp) return` 挡住（没有「自动恢复已停止」
+  /// 文案、没有错误占位），用户只剩「卡住 Ns，点按重试」可点。
+  void onSelfRecovered() {
+    autoRefetch = 0;
+    gaveUp = false;
+    _healthySecs = 0;
   }
 }

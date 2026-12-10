@@ -142,6 +142,30 @@ void main() {
       }
       expect(budget.autoRefetch, 2);
     });
+
+    test('自愈（onSelfRecovered）解除 gaveUp 并归还重取额度：下一次卡死仍能自动重取', () {
+      final budget = RecoveryBudget()
+        ..autoRefetch = 2
+        ..giveUpNow();
+      // 自愈前：预算耗尽，30s 只剩 hint，90s 也被 `if (gaveUp) return` 挡住。
+      expect(
+        PlayerErrorPolicy.watchdogAction(stallSecs: 30, refetchCount: 2),
+        isNot(WatchdogAction.autoRefetch),
+      );
+
+      budget.onSelfRecovered();
+      expect(budget.gaveUp, isFalse);
+      expect(budget.autoRefetch, 0);
+      // 自愈后 = 新的恢复会话。
+      expect(
+        PlayerErrorPolicy.watchdogAction(stallSecs: 30, refetchCount: 0),
+        WatchdogAction.autoRefetch,
+      );
+      expect(
+        PlayerErrorPolicy.watchdogAction(stallSecs: 90, refetchCount: 1),
+        WatchdogAction.giveUp,
+      );
+    });
   });
 
   group('音频流错误重试预算（与视频共用 decideRetry）', () {

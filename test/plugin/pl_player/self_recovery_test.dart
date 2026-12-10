@@ -7,9 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// mpv 自己续上了播放（`positionAdvanced=true`），但没有任何路径去撤占位。
 ///
 /// 控制器侧接线在 `_tickWatchdog` 里：每拍把 `dataStatus.error` +
-/// `positionAdvanced` + `userPaused` + `completed` 喂给 [SelfRecoveryGate]，
-/// 达到阈值就调 `_clearRecoveryError()`（=[ErrorPlaceholderState.clearedAfterRecovery]）。
-/// 这里钉住纯逻辑部分：阈值、滞回、以及「手动重试不受滞回影响」的回归。
+/// `positionAdvanced` + `playing` + `userPaused` + `completed` 喂给
+/// [SelfRecoveryGate]，达到阈值就调 `_clearRecoveryError()`
+/// （=[ErrorPlaceholderState.clearedAfterRecovery]）并 `_recovery.onSelfRecovered()`。
+/// 这里钉住纯逻辑部分：阈值、滞回、「手动重试不受滞回影响」的回归，以及
+/// 「拖进度条伪造前进」（REVIEW-FS §2 b：seek 乐观赋值 position）的阴性对照。
 void main() {
   group('SelfRecoveryGate 自发恢复', () {
     test('错误态下连续 2 拍位置前进 → 撤销错误占位', () {
@@ -21,6 +23,7 @@ void main() {
         gate.onWatchdogTick(
           errorActive: true,
           positionAdvanced: true,
+          playing: true,
           userPaused: false,
           completed: false,
         ),
@@ -31,6 +34,7 @@ void main() {
         gate.onWatchdogTick(
           errorActive: true,
           positionAdvanced: true,
+          playing: true,
           userPaused: false,
           completed: false,
         ),
@@ -54,6 +58,7 @@ void main() {
         gate.onWatchdogTick(
           errorActive: true,
           positionAdvanced: true,
+          playing: true,
           userPaused: false,
           completed: false,
         ),
@@ -66,6 +71,7 @@ void main() {
         gate.onWatchdogTick(
           errorActive: true,
           positionAdvanced: false,
+          playing: true,
           userPaused: false,
           completed: false,
         ),
@@ -76,6 +82,7 @@ void main() {
         gate.onWatchdogTick(
           errorActive: true,
           positionAdvanced: true,
+          playing: true,
           userPaused: false,
           completed: false,
         ),
@@ -91,6 +98,7 @@ void main() {
         gate.onWatchdogTick(
           errorActive: false,
           positionAdvanced: true,
+          playing: true,
           userPaused: false,
           completed: false,
         ),
@@ -102,6 +110,7 @@ void main() {
         gate.onWatchdogTick(
           errorActive: true,
           positionAdvanced: true,
+          playing: true,
           userPaused: false,
           completed: false,
         ),
@@ -120,6 +129,7 @@ void main() {
             gate.onWatchdogTick(
               errorActive: true,
               positionAdvanced: true,
+              playing: true,
               userPaused: blocked.userPaused,
               completed: blocked.completed,
             ),
@@ -138,6 +148,7 @@ void main() {
         gate.onWatchdogTick(
           errorActive: true,
           positionAdvanced: true,
+          playing: true,
           userPaused: false,
           completed: false,
         ),
@@ -159,12 +170,66 @@ void main() {
         gate.onWatchdogTick(
           errorActive: false,
           positionAdvanced: true,
+          playing: true,
           userPaused: false,
           completed: false,
         ),
         isFalse,
       );
       expect(gate.healthyTicks, 0);
+    });
+
+    test('seek 伪造的前进（playing=false）不算恢复：错误态下连拖两次进度条不许抹掉占位', () {
+      // REVIEW-FS §2 b：错误占位是居中小卡片，底部进度条仍可交互；
+      // `bottom_control.onSeek` 会**乐观赋值** `position.value`，于是两次 seek
+      // 落在相邻两个 2s 采样窗就能给出两拍 `positionAdvanced=true`，
+      // 而数据根本没回来（mpv 仍在 paused-for-cache ⇒ playing=false）。
+      final gate = SelfRecoveryGate();
+      expect(
+        gate.onWatchdogTick(
+          errorActive: true,
+          positionAdvanced: true,
+          playing: false,
+          userPaused: false,
+          completed: false,
+        ),
+        isFalse,
+        reason: '第 1 次 seek：playing=false，不得计数',
+      );
+      expect(
+        gate.onWatchdogTick(
+          errorActive: true,
+          positionAdvanced: true,
+          playing: false,
+          userPaused: false,
+          completed: false,
+        ),
+        isFalse,
+        reason: '第 2 次 seek：仍然 playing=false，错误占位必须还在',
+      );
+      expect(gate.healthyTicks, 0);
+
+      // 真的恢复播放：mpv 在放且位置连续前进，两拍后照样撤销。
+      expect(
+        gate.onWatchdogTick(
+          errorActive: true,
+          positionAdvanced: true,
+          playing: true,
+          userPaused: false,
+          completed: false,
+        ),
+        isFalse,
+      );
+      expect(
+        gate.onWatchdogTick(
+          errorActive: true,
+          positionAdvanced: true,
+          playing: true,
+          userPaused: false,
+          completed: false,
+        ),
+        isTrue,
+      );
     });
   });
 }

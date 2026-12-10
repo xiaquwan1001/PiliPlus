@@ -14,6 +14,7 @@ class WatchdogSample {
     required this.playing,
     required this.buffering,
     required this.userPaused,
+    required this.userPresent,
     required this.completed,
     required this.refetchCount,
   });
@@ -31,8 +32,13 @@ class WatchdogSample {
   /// mpv 的 buffering（`isBuffering`），仅用于日志/取证。
   final bool buffering;
 
-  /// 用户主动暂停。看门狗唯一的「跳过计数」条件。
+  /// 用户主动暂停：不计数、不自动恢复。
   final bool userPaused;
+
+  /// 人还在看/听播放器（`RecoveryPresence.canAutoRecover`）：切后台、压栈二级页、
+  /// 来电打断这类「人不在场」的暂停同样不计数 —— 在那里 30s 自动重取会把播放
+  /// 拉起来（声音在口袋里响、在二级页背后响）。
+  final bool userPresent;
 
   /// 播放已结束（`playerStatus.isCompleted`）：终态，不计数。
   final bool completed;
@@ -48,6 +54,9 @@ enum WatchdogTickKind {
 
   /// 用户主动暂停：不计数（不算卡死）。
   userPaused,
+
+  /// 人不在场（后台 / 二级页 / 无播放意图）：不计数、不自动恢复。
+  absent,
 
   /// 播放结束：不计数。
   completed,
@@ -78,7 +87,8 @@ class WatchdogTick {
 ///
 /// 规则：
 /// - 健康只认 `position` 前进（`buffered` 前进不算）；
-/// - 只有 `userPaused` / `completed` 跳过计数，`playing=false` 照常计数；
+/// - 只有 `userPaused` / `userPresent == false` / `completed` 跳过计数，
+///   `playing=false` 照常计数；
 /// - 两次自动 refetch 之间至少间隔 [PlayerErrorPolicy.autoRefetchStallSeconds]：
 ///   断网时 2s 一次的 tick 会在 2s 内烧完 2 次额度，联网恢复后再也没有
 ///   重取机会（真机「重新开网不自动恢复」的直接原因之一）。
@@ -114,6 +124,12 @@ class WatchdogTracker {
     if (sample.userPaused) {
       stallSeconds = 0;
       return const WatchdogTick(WatchdogTickKind.userPaused);
+    }
+    if (!sample.userPresent) {
+      // 人不在场：卡住多久都不算故障，也不许自动重取/放弃 —— 否则会在后台
+      // 或二级页背后把播放拉起来。回到前台后从 0 重新计时（不要求立刻前进）。
+      stallSeconds = 0;
+      return const WatchdogTick(WatchdogTickKind.absent);
     }
     if (sample.completed) {
       stallSeconds = 0;
