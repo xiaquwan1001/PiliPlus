@@ -179,4 +179,27 @@ void main() {
     // WatchdogTracker（见 test/plugin/pl_player/watchdog_tracker_test.dart），
     // 本函数只按已累计秒数映射档位。
   });
+
+  group('recoveryPathFor（选路只看 refetch 回调）', () {
+    // 有回调即重取的四种组合由
+    // test/plugin/pl_player/player_error_action_test.dart 钉住；这里只钉
+    // 「isLive 不再参与选路」这条性质：直播地址会过期，重开同一地址救不回来
+    // （F1-01），旧实现 `isLive || !hasRefetchDataSource` 会让直播永远走不到
+    // 页面注入的重取回调。
+    test('isLive 不改变选路结果', () {
+      for (final hasRefetchDataSource in [true, false]) {
+        expect(
+          recoveryPathFor(
+            isLive: true,
+            hasRefetchDataSource: hasRefetchDataSource,
+          ),
+          recoveryPathFor(
+            isLive: false,
+            hasRefetchDataSource: hasRefetchDataSource,
+          ),
+          reason: 'hasRefetchDataSource=$hasRefetchDataSource',
+        );
+      }
+    });
+  });
 }

@@ -175,27 +175,29 @@ enum PlayerErrorKind { urlInvalid, transient, codec, other }
 
 /// `refetchAndPlay` 的恢复路径选择。
 ///
-/// [refetchDataSource] 由视频页在构造时注入且**从不清空**，而
-/// `PlPlayerController` 是全进程单例 —— 视频页还在路由栈上时（`Get.toNamed`
-/// 压栈进直播间）直播也会看到非空回调。按「有没有 refetch 回调」判断会把
-/// 直播劫持去拉那个视频的 playurl 并用 `isLive: true` 重开，所以直播必须先判、
-/// 只走重开当前地址。
+/// [refetchDataSource] 由页面注入、**从不清空**，而 `PlPlayerController` 是全
+/// 进程单例：只看「有没有回调」会把直播带去拉视频页的 playurl。所以直播页
+/// 自己在构造时就把回调换成「重新取本房间 playurl」、`onClose` 再复原
+/// （见 `live_room/controller.dart`）——选路只看 [hasRefetchDataSource]。
 enum RecoveryPath {
-  /// 重开当前 media（直播的唯一恢复路径）。
+  /// 重开当前 media（页面没有注入 refetch 回调时的兜底）。
   reopenCurrent,
 
   /// 调页面注入的 refetch 取新地址。
   refetchFromPage,
 }
 
-/// `refetchDataSource` 可能来自别的页面，因此 [isLive] 优先于
-/// [hasRefetchDataSource]（REVIEW-PN P1-1）。
+/// 有 refetch 回调就重取，否则重开当前地址。
+///
+/// 直播地址（`UrlInfo.extra` 是带签名的 query）会过期，重开同一地址永远
+/// 救不回来（F1-01）；[isLive] 保留在签名里给调用方与日志表达语义，不再参与
+/// 选路——让 `isLive` 优先会让直播永远走不到页面注入的重取回调。
 RecoveryPath recoveryPathFor({
   required bool isLive,
   required bool hasRefetchDataSource,
-}) => isLive || !hasRefetchDataSource
-    ? RecoveryPath.reopenCurrent
-    : RecoveryPath.refetchFromPage;
+}) => hasRefetchDataSource
+    ? RecoveryPath.refetchFromPage
+    : RecoveryPath.reopenCurrent;
 
 /// `stream.error` 的处理档位（[PlayerErrorPolicy.decideAction] 的结果）。
 enum PlayerErrorActionKind {

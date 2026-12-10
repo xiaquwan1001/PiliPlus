@@ -34,10 +34,13 @@ void main() {
   test('直播间退出后共享实例复位：点播 403 恢复回到页面 refetch', () {
     final player = PlPlayerController.getInstance(isLive: true);
     expect(player.isLive, isTrue);
-    // 直播间里（带着视频页残留的 refetch 回调）只重开当前地址
+    // 直播间自己也注入了 refetch 回调（重新 queryLiveUrl）：选路只看「有没有
+    // 回调」，直播地址会过期，重开同一地址救不回来（F1-01）。视频页回调的
+    // 劫持面由「直播间构造时覆盖回调、onClose 复原」兜住（见
+    // `test/pages/live_room/live_refetch_test.dart`），不再由选路兜。
     expect(
       recoveryPathFor(isLive: player.isLive, hasRefetchDataSource: true),
-      RecoveryPath.reopenCurrent,
+      RecoveryPath.refetchFromPage,
     );
 
     // LiveRoomController.onClose 调用的就是这个 API
