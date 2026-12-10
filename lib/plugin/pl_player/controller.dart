@@ -29,6 +29,7 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/load_stats.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
@@ -96,6 +97,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       videoPlayerController?.state.position.inMilliseconds ?? 0;
 
   final RxInt buffered = RxInt(0);
+
+  /// 网络读取速率（字节/秒），来自 mpv `cache-speed`
+  /// （即 `demuxer-cache-state/raw-input-rate`，1 秒窗口）。
+  final RxInt loadSpeedBps = RxInt(0);
+
+  /// 连续无进度的秒数（缓冲进度与播放位置都不前进）。
+  final RxInt stallSeconds = RxInt(0);
+
+  /// 由当前速率估算的「恢复播放还需多久」，null 表示不可估。
+  final Rx<Duration?> stallEta = Rx<Duration?>(null);
+
+  /// 卡住超过该时长才在加载浮层上给出估计等待（需求：30s）。
+  static const int stallHintSeconds = 30;
+
+  Timer? _loadStatsTimer;
+  int _loadStatsBuffered = -1;
+  int _loadStatsPosition = -1;
 
   final RxInt duration = RxInt(0);
 
@@ -768,6 +786,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
       updateDuration(duration ?? _videoPlayerController!.state.duration);
       position.value = buffered.value = seekTo?.inSeconds ?? 0;
+      _resetLoadStats();
 
       dataStatus.value = .loaded;
 
@@ -1101,6 +1120,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }),
       stream.buffering.listen((bool buffering) {
         isBuffering.value = buffering;
+        if (buffering) {
+          _startLoadStatsTimer();
+        } else {
+          _stopLoadStatsTimer();
+        }
         if (!playerStatus.isCompleted) {
           _stopWakeLockTimer();
           _updatePlaybackState();
@@ -1172,8 +1196,73 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     ];
   }
 
+  /// 加载观测：只在缓冲中采样（mpv cache-speed 为 1s 窗口，开销是一次属性查询）
+  void _startLoadStatsTimer() {
+    if (_loadStatsTimer != null) return;
+    _loadStatsTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _tickLoadStats(),
+    );
+  }
+
+  void _stopLoadStatsTimer() {
+    _loadStatsTimer?.cancel();
+    _loadStatsTimer = null;
+    loadSpeedBps.value = 0;
+  }
+
+  void _resetLoadStats() {
+    _loadStatsBuffered = -1;
+    _loadStatsPosition = -1;
+    loadSpeedBps.value = 0;
+    stallSeconds.value = 0;
+    stallEta.value = null;
+  }
+
+  /// 读 mpv 整型属性（mpv_get_property_string 对 INT64 会转成字符串）。
+  /// 取不到（未初始化 / 属性缺失 / 已销毁）返回 null。
+  int? _mpvIntProperty(String name) {
+    final player = _videoPlayerController;
+    if (player == null) return null;
+    try {
+      final raw = player.getProperty(name).trim();
+      if (raw.isEmpty || raw == '-') return null;
+      return int.tryParse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _tickLoadStats() {
+    if (_videoPlayerController == null) return;
+
+    final speed = _mpvIntProperty('cache-speed');
+    if (speed != null) {
+      loadSpeedBps.value = speed < 0 ? 0 : speed;
+    }
+
+    // 进度＝缓冲时长或播放位置任一前进（两者都是秒级，1s 采样够用）。
+    final bufferedSecs = buffered.value;
+    final positionSecs = position.value;
+    final advanced =
+        bufferedSecs != _loadStatsBuffered ||
+        positionSecs != _loadStatsPosition;
+    _loadStatsBuffered = bufferedSecs;
+    _loadStatsPosition = positionSecs;
+    stallSeconds.value = advanced ? 0 : stallSeconds.value + 1;
+
+    stallEta.value = LoadStats.estimateResumeWait(
+      speedBps: loadSpeedBps.value,
+      fileSizeBytes: _mpvIntProperty('file-size') ?? 0,
+      durationSecs: duration.value.toDouble(),
+      cacheAheadSecs: max(0, bufferedSecs - positionSecs).toDouble(),
+    );
+  }
+
   /// 移除事件监听
   void _removeListeners() {
+    _stopLoadStatsTimer();
+    _resetLoadStats();
     _subscriptions?.forEach((e) => e.cancel());
     _subscriptions?.clear();
     _subscriptions = null;

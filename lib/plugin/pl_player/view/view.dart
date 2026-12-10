@@ -42,6 +42,7 @@ import 'package:PiliPlus/plugin/pl_player/models/double_tap_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/gesture_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/load_stats.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/app_bar_ani.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/backward_seek.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/bottom_control.dart';
@@ -1885,21 +1886,44 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       if (plPlayerController.isBuffering.value)
                         Obx(() {
                           final buffered = plPlayerController.buffered.value;
-                          if (buffered == 0) {
-                            return const Text(
-                              '加载中...',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
+                          final speed = plPlayerController.loadSpeedBps.value;
+                          final stalledSecs =
+                              plPlayerController.stallSeconds.value;
+                          const style = TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                          );
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                // 加载速率（mpv cache-speed）+ 已缓冲时长
+                                buffered == 0 && speed == 0
+                                    ? '加载中...'
+                                    : '${LoadStats.formatSpeed(speed)} · ${DurationUtils.formatDuration(buffered)}',
+                                style: style,
                               ),
-                            );
-                          }
-                          return Text(
-                            DurationUtils.formatDuration(buffered),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                            ),
+                              // 卡住超过 30s：给出估计等待
+                              if (stalledSecs >=
+                                  PlPlayerController.stallHintSeconds)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    switch (plPlayerController
+                                        .stallEta
+                                        .value) {
+                                      final eta? when eta > Duration.zero =>
+                                        '卡住 ${stalledSecs}s，预计还需${LoadStats.formatWait(eta)}',
+                                      _ =>
+                                        '卡住 ${stalledSecs}s，无数据到达，点按重连',
+                                    },
+                                    style: style.copyWith(
+                                      color: Colors.orangeAccent,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                            ],
                           );
                         }),
                     ],
