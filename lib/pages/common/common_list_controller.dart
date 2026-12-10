@@ -22,46 +22,54 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
 
   @override
   Future<void> queryData([bool isRefresh = true]) async {
-    if (isLoading || (!isRefresh && isEnd)) return;
+    // refresh 不被在飞的请求挡住（旧响应按代际丢弃）；loadMore 仍受单一 in-flight 保护。
+    // page/isEnd 在请求真正发出时才复位，不在 onRefresh 里提前改，避免被在飞 loadMore 的 page++ 推错。
+    if (!isRefresh && (isLoading || isEnd)) return;
+    final gen = beginReqGen();
+    if (isRefresh) {
+      page = 1;
+      isEnd = false;
+    }
     isLoading = true;
-    final LoadingState<R> res = await customGetData();
-    if (res case Success(:final response)) {
-      if (!customHandleResponse(isRefresh, res)) {
-        final dataList = getDataList(response);
-        if (dataList == null || dataList.isEmpty) {
-          if (endIfNullOrEmpty) isEnd = true;
+    try {
+      final LoadingState<R> res;
+      try {
+        res = await customGetData();
+      } catch (e) {
+        if (gen == reqGen) handleQueryError(isRefresh, e.toString());
+        return;
+      }
+      if (gen != reqGen) return;
+      if (res case Success(:final response)) {
+        if (!customHandleResponse(isRefresh, res)) {
+          final dataList = getDataList(response);
+          if (dataList == null || dataList.isEmpty) {
+            if (endIfNullOrEmpty) isEnd = true;
+            if (isRefresh) {
+              loadingState.value = Success(dataList);
+            } else if (hasFooter) {
+              loadingState.refresh();
+            }
+            return;
+          }
+          handleListResponse(dataList);
           if (isRefresh) {
+            checkIsEnd(dataList.length);
             loadingState.value = Success(dataList);
-          } else if (hasFooter) {
+          } else if (loadingState.value case Success(:final response)) {
+            response!.addAll(dataList);
+            checkIsEnd(response.length);
             loadingState.refresh();
           }
-          isLoading = false;
-          return;
         }
-        handleListResponse(dataList);
-        if (isRefresh) {
-          checkIsEnd(dataList.length);
-          loadingState.value = Success(dataList);
-        } else if (loadingState.value case Success(:final response)) {
-          response!.addAll(dataList);
-          checkIsEnd(response.length);
-          loadingState.refresh();
-        }
+        page++;
+      } else {
+        handleQueryError(isRefresh, res is Error ? res.errMsg : null);
       }
-      page++;
-    } else {
-      if (isRefresh && !handleError(res is Error ? res.errMsg : null)) {
-        loadingState.value = res as Error;
-      }
+    } finally {
+      // 只有最新代际才允许复位；旧代际的 finally 不得清掉新请求的 in-flight 标记。
+      if (gen == reqGen) isLoading = false;
     }
-    isLoading = false;
-  }
-
-  @override
-  Future<void> onRefresh() {
-    page = 1;
-    isEnd = false;
-    return super.onRefresh();
   }
 
   @override
