@@ -395,6 +395,9 @@ abstract final class HistoryPauseStore {
 /// 所以能脱离 App 初始化单测。淘汰顺序记在元数据箱里，形如
 /// `['1_117', '2_118']`，尾部是最近写入的键。本箱没有单条读，读都是整箱列取，
 /// 因此「最近使用」= 最近写入/更新。
+///
+/// 一个箱装所有账号，但 [capacity] 是**每个账号**各自的条数上限：淘汰只动
+/// 写入方自己的条目，别的账号不会因为这里写了几条就被连带删掉（B3-02）。
 class ReplyCache {
   factory ReplyCache({
     required Box<Uint8List> box,
@@ -410,7 +413,7 @@ class ReplyCache {
 
   ReplyCache._(this._box, this._meta, this.mid, this.capacity);
 
-  /// 跨账号共用的条数上限。
+  /// 每个账号各自的条数上限。
   static const int defaultCapacity = 200;
 
   /// `GStorage.localCache` 里覆盖 [defaultCapacity] 的键（正整数才生效）。
@@ -418,6 +421,9 @@ class ReplyCache {
 
   /// `GStorage.localCache` 里记录淘汰顺序的键。
   static const String recencyCacheKey = 'replyCacheRecency';
+
+  /// `GStorage.localCache` 里记录「旧键归给了哪个账号」的键。
+  static const String legacyOwnerCacheKey = 'replyLegacyOwner';
 
   static int capacityOf(Object? raw) =>
       raw is int && raw > 0 ? raw : defaultCapacity;
@@ -448,22 +454,56 @@ class ReplyCache {
     ];
   }
 
+  /// 当前账号名下的 `rpid -> 值`，**不**做旧键迁移：身份不明的旧键不属于
+  /// 任何账号，不进导出归档（`reply.json` 只装当前账号的评论）。
+  Map<String, Uint8List> visibleEntries() {
+    final prefix = mid > 0 ? '${mid}_' : null;
+    final entries = <String, Uint8List>{};
+    for (final key in _box.keys.cast<String>()) {
+      if (!_visible(key)) continue;
+      final id = prefix == null ? key : key.substring(prefix.length);
+      entries[id] = _box.get(key)!;
+    }
+    return entries;
+  }
+
   /// 迁移：升级前的键只有 rpid、没有 mid 维度，整箱数据身份不明。
-  /// 打开「我的评论」时一次性搬到当前账号名下（值不动、不丢数据），
-  /// 之后旧键消失，别的账号不会接手这份数据。
+  ///
+  /// 只有这台设备的评论箱**还没有任何 scoped 键**（升级后没写过，也没导过
+  /// 别的账号的数据）时，才把旧键一次性搬到当前账号名下（值不动、不丢数据），
+  /// 并把归属记进 [legacyOwnerCacheKey]。箱里一旦已经有 scoped 数据，旧键再
+  /// 归给现在打开页面的账号，就是把上一个账号的评论不可逆地错标到这个人名下
+  /// （B3-02），此时保持旧键原样：登录账号看不到它，匿名态（`mid <= 0`）照旧读。
   void adoptLegacyKeys() {
     if (mid <= 0) return;
     final legacy = [
       for (final key in _box.keys)
         if (AccountScopedKey.isLegacy(key as String)) key,
     ];
+    if (legacy.isEmpty) return;
+    final owner = _meta.get(legacyOwnerCacheKey);
+    if (owner is int) {
+      if (owner != mid) return;
+    } else if (_box.keys.any(
+      (key) => !AccountScopedKey.isLegacy(key as String),
+    )) {
+      return;
+    }
+    final adopted = <String>[];
     for (final oldKey in legacy) {
       final value = _box.get(oldKey);
       final newKey = AccountScopedKey.reply(mid: mid, id: oldKey);
       if (value != null && !_box.containsKey(newKey)) {
         _box.put(newKey, value);
+        adopted.add(newKey);
       }
       _box.delete(oldKey);
+    }
+    _meta.put(legacyOwnerCacheKey, mid);
+    if (adopted.isNotEmpty) {
+      // 迁移来的条目此前不参与 LRU 记账，补进顺序表尾部（不是队首）：
+      // 否则下一次 `_evict` 会把它们当成最旧，优先删掉用户刚迁过来的数据。
+      _saveRecency(_recency..addAll(adopted));
     }
   }
 
@@ -505,12 +545,20 @@ class ReplyCache {
   Future<void> _evict(List<String> recency) async {
     final existing = _box.keys.cast<String>().toSet();
     recency.removeWhere((key) => !existing.contains(key));
-    // 顺序表里没有的键（旧版本、调试写入、迁移）当作最旧。
+    // 顺序表里没有的键（旧版本写入、迁移遗留）没有可靠的写入时间，追加到
+    // 队尾而不是插队首：宁可晚一轮淘汰，也不把用户数据当「最旧」优先删掉。
     for (final key in existing) {
-      if (!recency.contains(key)) recency.insert(0, key);
+      if (!recency.contains(key)) recency.add(key);
     }
-    while (recency.length > capacity) {
-      await _box.delete(recency.removeAt(0));
+    // 上限按账号算：只淘汰本账号自己的最旧条目，别的账号的缓存不陪葬。
+    final mine = [
+      for (final key in recency)
+        if (_visible(key)) key,
+    ];
+    while (mine.length > capacity) {
+      final key = mine.removeAt(0);
+      recency.remove(key);
+      await _box.delete(key);
     }
     await _saveRecency(recency);
   }
