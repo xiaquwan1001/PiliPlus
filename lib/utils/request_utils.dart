@@ -51,9 +51,10 @@ abstract final class RequestUtils {
     final res = await UserHttp.historyStatus(account: account);
     if (res case Success(:final response)) {
       // 快照按账号维度存，避免多账号互相覆盖（AUDIT §1.3 P2）
-      GStorage.localCache.put(
-        AccountScopedKey.historyPause(account.mid),
-        response,
+      HistoryPauseStore.save(
+        GStorage.localCache,
+        mid: account.mid,
+        paused: response,
       );
     }
   }

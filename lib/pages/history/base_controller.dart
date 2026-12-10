@@ -12,10 +12,7 @@ class HistoryBaseController extends GetxController {
   /// 首屏先用本账号上次的服务端快照，避免闪现别的账号的暂停状态；
   /// [historyStatus] 拉到新值后会覆盖。
   late final RxBool pauseStatus = RxBool(
-    GStorage.localCache.get(
-      AccountScopedKey.historyPause(account.mid),
-      defaultValue: false,
-    ),
+    HistoryPauseStore.read(GStorage.localCache, mid: account.mid),
   );
 
   RxBool enableMultiSelect = false.obs;
@@ -83,9 +80,10 @@ class HistoryBaseController extends GetxController {
               if (res.isSuccess) {
                 SmartDialog.showToast(pauseStatus ? '暂停观看历史' : '恢复观看历史');
                 this.pauseStatus.value = pauseStatus;
-                GStorage.localCache.put(
-                  AccountScopedKey.historyPause(account.mid),
-                  pauseStatus,
+                HistoryPauseStore.save(
+                  GStorage.localCache,
+                  mid: account.mid,
+                  paused: pauseStatus,
                 );
               } else {
                 res.toast();

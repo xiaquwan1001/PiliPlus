@@ -84,9 +84,10 @@ class HistoryController
     final res = await UserHttp.historyStatus(account: account);
     if (res case Success(:final response)) {
       baseCtr.pauseStatus.value = response;
-      GStorage.localCache.put(
-        AccountScopedKey.historyPause(account.mid),
-        response,
+      HistoryPauseStore.save(
+        GStorage.localCache,
+        mid: account.mid,
+        paused: response,
       );
     } else {
       res.toast();
