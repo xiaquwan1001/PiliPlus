@@ -257,16 +257,24 @@ class AccountManager extends Interceptor {
   /// 空 csrf 的 POST 必然被服务端以 -101/-111 拒绝，且用户看不到回馈；
   /// 这类写请求在本地直接拒发，由 [dioError] 给出「登录已失效」文案。
   /// 写请求不一定带 csrf（app 端接口用 access_key 签名），不带则不拦。
+  /// 各接口对 csrf 参数的命名不一致（web 接口用 `csrf`，`LoginHttp.logout` 用 `biliCSRF`）
+  static const _csrfParamNames = ['csrf', 'biliCSRF'];
+
   static bool _rejectEmptyCsrf(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) {
     if (options.method != 'POST') return false;
     final data = options.data;
-    final csrf = data is Map
-        ? data['csrf']
-        : options.queryParameters['csrf'];
-    if (csrf is! String || csrf.isNotEmpty) return false;
+    final source = data is Map ? data : options.queryParameters;
+    String? csrf;
+    for (final name in _csrfParamNames) {
+      if (source[name] case final String value) {
+        csrf = value;
+        break;
+      }
+    }
+    if (csrf == null || csrf.isNotEmpty) return false;
     handler.reject(
       DioException(
         requestOptions: options,

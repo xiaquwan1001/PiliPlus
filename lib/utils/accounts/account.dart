@@ -104,7 +104,13 @@ class LoginAccount extends Account {
   @override
   Future<void> delete() {
     _hasDelete = true;
-    return Future.wait([cookieJar.deleteAll(), _box.delete(_midStr)]);
+    // 必须先求 key：BiliCookieJar.deleteAll() 会同步清空 domainCookies，
+    // 之后再读 _midStr 会退化为空串，box 里就删不到任何条目（账号“删了还在”）
+    final key = _midStr;
+    return Future.wait([
+      cookieJar.deleteAll(),
+      if (key.isNotEmpty) _box.delete(key),
+    ]);
   }
 
   @override

@@ -161,6 +161,9 @@ class LiveMessageStream {
     required this.roomId,
     required this.uid,
     required this.servers,
+    this.heartbeatTimeout = _defaultHeartbeatTimeout,
+    this.maxReconnectAttempts = _defaultMaxReconnectAttempts,
+    this.toast = SmartDialog.showToast,
   });
 
   static final _zlib = ZLibDecoder();
@@ -178,12 +181,18 @@ class LiveMessageStream {
   /// 心跳间隔（服务端 op=8 认证回包后启动）
   static const Duration _heartbeatInterval = Duration(seconds: 30);
 
-  /// 超过该时长没收到任何帧即判定为半开连接，主动重连
-  static const Duration _heartbeatTimeout = Duration(seconds: 75);
+  /// 超过该时长没收到任何帧即判定为半开连接，主动重连（测试可注入短超时）
+  static const Duration _defaultHeartbeatTimeout = Duration(seconds: 75);
   static const Duration _watchdogInterval = Duration(seconds: 15);
 
   /// 单次断开后的最大连续重连次数
-  static const int _maxReconnectAttempts = 5;
+  static const int _defaultMaxReconnectAttempts = 5;
+
+  final Duration heartbeatTimeout;
+  final int maxReconnectAttempts;
+
+  /// 失败提示出口；测试注入以便在不拉起 UI 的情况下断言“已告知用户”
+  final void Function(String message) toast;
 
   Future<void> init() => _connect();
 
@@ -251,7 +260,7 @@ class LiveMessageStream {
       _watchdogTimer = null;
       return;
     }
-    if (DateTime.now().difference(_lastMessageAt) > _heartbeatTimeout) {
+    if (DateTime.now().difference(_lastMessageAt) > heartbeatTimeout) {
       _onDisconnected('心跳超时');
     }
   }
@@ -270,7 +279,7 @@ class LiveMessageStream {
     if (!_active) return;
     _reconnectTimer?.cancel();
     _reconnectAttempt++;
-    if (_reconnectAttempt > _maxReconnectAttempts) {
+    if (_reconnectAttempt > maxReconnectAttempts) {
       // 放弃重连，不再静默重试；页面需重新进房才能再建立连接
       _active = false;
       if (kDebugMode) logger.w("$logTag 重连达上限 $hashCode: $reason");
@@ -375,6 +384,11 @@ class LiveMessageStream {
       //心跳包回复不用处理
       if (header.operationCode == 3) return;
       if (header.operationCode == 8) {
+        final code = _authCode(data, header);
+        if (code != null && code != 0) {
+          _onAuthFailure(code);
+          return;
+        }
         _heartBeat();
       }
       final List<int> decompressedData;
@@ -402,6 +416,32 @@ class LiveMessageStream {
         );
       } catch (_) {}
     }
+  }
+
+  /// op=8 认证回包里的 code（非 0 表示 token 失效）；解析不出则返回 null
+  int? _authCode(Uint8List data, PackageHeaderRes header) {
+    try {
+      final body = jsonDecode(
+        utf8.decode(
+          Uint8List.sublistView(data, header.headerSize, header.totalSize),
+        ),
+      );
+      if (body is Map) {
+        if (body['code'] case final int code) return code;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// token 失效时服务端不会推送任何帧，等 watchdog 超时再重连会静默 ~6 分钟；
+  /// 认证失败必须立即停（不消耗重连配额）并提示用户重新进房。
+  void _onAuthFailure(int code) {
+    _active = false;
+    if (kDebugMode) logger.w("$logTag 认证失败 $hashCode: code=$code");
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _teardown();
+    toast('弹幕连接认证失败，请重新进入直播间');
   }
 
   void close() {
