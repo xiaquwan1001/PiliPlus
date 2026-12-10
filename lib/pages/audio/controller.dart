@@ -444,17 +444,26 @@ class AudioController extends GetxController
     );
   }
 
+  bool _initializing = false;
+
   Future<void> _initPlayerIfNeeded() async {
-    if (_hasInit) return;
+    if (_hasInit || _initializing) return;
+    _initializing = true;
     assert(player == null);
-    player = await Player.create(
-      configuration: PlayerConfiguration(
-        options: {
-          if (Platform.isAndroid) 'ao': Pref.audioOutput,
-          ...Pref.initBuffer(),
-        },
-      ),
-    );
+    final Player created;
+    try {
+      created = await Player.create(
+        configuration: PlayerConfiguration(
+          options: {
+            if (Platform.isAndroid) 'ao': Pref.audioOutput,
+            ...Pref.initBuffer(),
+          },
+        ),
+      );
+    } finally {
+      _initializing = false;
+    }
+    player = created;
     // create 成功后才置位：失败时允许下次重新初始化
     _hasInit = true;
     if (isClosed) {
