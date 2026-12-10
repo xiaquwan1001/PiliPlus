@@ -17,8 +17,36 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
+
+/// 楼中楼“加载全部回复”的分页重试退避策略（纯函数，便于单测）。
+///
+/// 失败后按 300ms → 1s → 3s → 5s 递增等待，最多自动重排 [maxAttempts] 次；
+/// 超过上限由调用方停止并提示，绝不再回到每 300ms 一次的重试风暴。
+class ReplyRetryPolicy {
+  const ReplyRetryPolicy._();
+
+  /// 首轮成功后的下一轮间隔（保持原有 300ms 的连续翻页节奏）。
+  static const Duration stepDelay = Duration(milliseconds: 300);
+
+  /// 连续失败最多自动重排的次数。
+  static const int maxAttempts = 4;
+
+  static const List<Duration> _backoff = [
+    Duration(milliseconds: 300),
+    Duration(seconds: 1),
+    Duration(seconds: 3),
+    Duration(seconds: 5),
+  ];
+
+  /// `failedAttempts` 为已连续失败的次数（从 1 开始）；超出上限返回 null 表示放弃重试。
+  static Duration? delayForFailure(int failedAttempts) {
+    if (failedAttempts < 1 || failedAttempts > maxAttempts) return null;
+    return _backoff[failedAttempts - 1];
+  }
+}
 
 class VideoReplyReplyController extends ReplyController
     with
@@ -239,6 +267,15 @@ class VideoReplyReplyController extends ReplyController
   Future<void>? _inflightReply;
   final progress = RxDouble(0);
 
+  /// 连续失败次数：成功一轮后清零，超过 [ReplyRetryPolicy.maxAttempts] 即停止自动重排。
+  int _replyRetryCount = 0;
+
+  /// 重排代际：`onRefresh`/`onClose` 自增一次，旧 fetch 回来后不再排下一轮（可取消）。
+  int _replyCancelGen = 0;
+
+  /// 在飞 fetch 的序号，避免旧 fetch 的 `finally` 清掉新 fetch 的句柄。
+  int _replyFetchSeq = 0;
+
   bool get inFetchReply => _replyTimer != null || _inflightReply != null;
 
   void _cancelReplyTimer() {
@@ -246,31 +283,58 @@ class VideoReplyReplyController extends ReplyController
     _replyTimer = null;
   }
 
+  /// 用户入口（“加载全部回复”按钮）：重置失败计数后重新开始一轮。
   void nextReplyRound() {
+    _cancelReplyTimer();
+    _replyRetryCount = 0;
+    _startReplyRound();
+  }
+
+  Future<void> _startReplyRound() {
     _replyTimer = null;
-    _inflightReply = _fetchNextReply();
+    final seq = ++_replyFetchSeq;
+    final future = _fetchNextReply(_replyCancelGen, seq);
+    _inflightReply = future;
+    return future;
   }
 
-  void _createReplyTimer() {
-    _replyTimer = Timer(const Duration(milliseconds: 300), nextReplyRound);
+  void _createReplyTimer(Duration delay) {
+    _replyTimer = Timer(delay, _startReplyRound);
   }
 
-  Future<void> _fetchNextReply() async {
+  Future<void> _fetchNextReply(int cancelGen, int seq) async {
+    // 只有“已到末页且还有折页”这一轮才是取折页，其余都是普通翻页。
+    final folding = isEnd && foldCard != null;
+    final before = loadingState.rawValue.dataOrNull?.length ?? 0;
     try {
-      if (isEnd && foldCard != null) {
+      if (folding) {
         await loadFoldList(toast: false);
       } else {
         await queryData(false);
       }
     } finally {
-      _inflightReply = null;
+      if (seq == _replyFetchSeq) _inflightReply = null;
     }
-    if (!isClosed) {
-      if (isEnd && foldCard == null) {
-        buildTree();
-      } else {
-        _createReplyTimer();
-      }
+    // 已被 onRefresh/onClose 取消，或控制器已销毁：不得再排任何一轮。
+    if (isClosed || cancelGen != _replyCancelGen) return;
+    if (isEnd && foldCard == null) {
+      buildTree();
+      return;
+    }
+    // 失败判定：取折页没取完，或本页既没追加条目也没把 isEnd 置位。
+    final failed = folding
+        ? foldCard != null
+        : (!isEnd && (loadingState.rawValue.dataOrNull?.length ?? 0) <= before);
+    if (!failed) {
+      _replyRetryCount = 0;
+      _createReplyTimer(ReplyRetryPolicy.stepDelay);
+      return;
+    }
+    if (ReplyRetryPolicy.delayForFailure(++_replyRetryCount) case final delay?) {
+      _createReplyTimer(delay);
+    } else {
+      // 达到上限：停止重排并告知用户，保留已加载的回复。
+      SmartDialog.showToast('加载回复失败，请稍后重试');
     }
   }
 
@@ -290,7 +354,7 @@ class VideoReplyReplyController extends ReplyController
     if (_replyTimer != null) {
       assert(_inflightReply == null);
       _cancelReplyTimer();
-      return _inflightReply = _fetchNextReply();
+      return _startReplyRound();
     } else if (_inflightReply case final future?) {
       return future;
     }
@@ -304,16 +368,19 @@ class VideoReplyReplyController extends ReplyController
   }
 
   @override
-  Future<void> onRefresh() async {
+  Future<void> onRefresh() {
     if (replyTree.rawValue != null) return Future.syncValue(null);
-    if (_inflightReply != null) await _inflightReply;
+    // 取消自动重排：停 timer + 自增代际，让在飞的那一轮回来后不再排下一轮。
     _cancelReplyTimer();
+    _replyCancelGen++;
+    _replyRetryCount = 0;
     return super.onRefresh();
   }
 
   @override
   void onClose() {
     _cancelReplyTimer();
+    _replyCancelGen++;
     super.onClose();
   }
 
