@@ -31,13 +31,58 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:flutter/foundation.dart'
-    show kDebugMode, debugPrint, VoidCallback;
+    show kDebugMode, debugPrint, VoidCallback, visibleForTesting;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as path;
 import 'package:synchronized/synchronized.dart';
 
 // ref https://github.com/10miaomiao/bilimiao2/blob/master/bilimiao-download/src/main/java/cn/a10miaomiao/bilimiao/download/DownloadService.kt
+
+/// 「取弹幕 / 取播放地址」阶段每个 await 之后的归属守卫。
+///
+/// 传代际而不是直接查状态：这些阶段可能持续数百毫秒到数秒，期间用户点了暂停
+/// （`cancelDownload(isDelete: false)` 只置 `pause`，不清 `curDownload`/`_curCid`，
+/// 所以光比 cid 拦不住）、取消删除、或队列换了下一条。任一情况都必须中止，
+/// 既不能再创建 `DownloadManager`，也不能再把 `pause` 覆盖回「进行中」。
+bool downloadStillOwned({
+  required int generation,
+  required int currentGeneration,
+  required int? currentCid,
+  required BiliDownloadEntryInfo entry,
+}) =>
+    generation == currentGeneration &&
+    currentCid == entry.cid &&
+    entry.status != DownloadStatus.pause;
+
+/// 单条失败后是否继续取下一条。
+///
+/// 一条失败不能让整条队列静默停摆（20 条睡前后台下载，第 3 条挂了剩 17 条永远不动），
+/// 但也不能无限重试：一轮（队列长度次）连续失败就停下，失败条目带着失败标记
+/// 留在队列里等用户手动重试。
+bool shouldContinueAfterFailure({
+  required int consecutiveFailures,
+  required int queueLength,
+}) => consecutiveFailures < queueLength;
+
+/// 删除一个下载条目目录。
+///
+/// [groupDirPath] 是视频 / 番剧的父目录（`avid` / `s_<seasonId>`），[entryDirPath]
+/// 是这一页自己的目录（`c_<cid>` / 剧集目录）。只删这一页：父目录下还有别的 P
+/// （可能是正在下载的那一个）时不能递归删父目录。父目录空了才顺手清掉。
+Future<void> deletePageDir({
+  required String groupDirPath,
+  required String entryDirPath,
+}) async {
+  final entryDir = Directory(entryDirPath);
+  if (entryDir.existsSync()) {
+    await entryDir.tryDel(recursive: true);
+  }
+  final groupDir = Directory(groupDirPath);
+  if (groupDir.existsSync() && !await groupDir.lengthGte(1)) {
+    await groupDir.tryDel();
+  }
+}
 
 class DownloadService extends GetxService {
   static const _entryFile = 'entry.json';
@@ -53,12 +98,22 @@ class DownloadService extends GetxService {
   int? _curCid;
   int? get curCid => _curCid;
   final curDownload = Rxn<BiliDownloadEntryInfo>();
+
+  /// 下载代际：每次开始 / 暂停 / 取消 / 删除都 +1。取弹幕、取播放地址这些
+  /// await 阶段的旧调用用它判断自己是否已经被暂停 / 取消 / 替换。
+  int _generation = 0;
+
+  /// 队列连续失败次数：成功一次清零，一轮全失败就停下队列。
+  int _consecutiveFailures = 0;
+
   void _updateCurStatus(DownloadStatus status) {
-    if (curDownload.value != null) {
-      curDownload
-        ..value!.status = status
-        ..refresh();
-    }
+    final entry = curDownload.value;
+    if (entry == null) return;
+    // 暂停是用户动作，不能被随后的阶段更新（取弹幕 / 取地址 / 下载）覆盖回去。
+    if (entry.status == DownloadStatus.pause) return;
+    curDownload
+      ..value!.status = status
+      ..refresh();
   }
 
   DownloadManager? _downloadManager;
@@ -66,7 +121,8 @@ class DownloadService extends GetxService {
 
   late Future<void> waitForInitialization;
 
-  var cachePlayInfo = Pref.cachePlayInfo;
+  // late：构造 `DownloadService` 不该触碰存储（单测直接 new 它来验证队列状态机）。
+  late var cachePlayInfo = Pref.cachePlayInfo;
   void toggleCachePlayInfo() {
     cachePlayInfo = !cachePlayInfo;
     GStorage.setting.put(SettingBoxKey.cachePlayInfo, cachePlayInfo);
@@ -314,6 +370,12 @@ class DownloadService extends GetxService {
   }
 
   Future<void> _prepareDownload(BiliDownloadEntryInfo entry) async {
+    // 条目可能在排队期间被删除：删掉的条目不能再开下载。
+    if (!waitDownloadQueue.contains(entry) && !downloadList.contains(entry)) {
+      return;
+    }
+    // 先作废旧的在飞任务：它的每一步 await 之后都会发现代际变了而自行中止。
+    final generation = ++_generation;
     await _downloadManager?.cancel(isDelete: false);
     await _audioDownloadManager?.cancel(isDelete: false);
     _downloadManager = null;
@@ -325,9 +387,10 @@ class DownloadService extends GetxService {
     }
 
     _curCid = entry.cid;
-    curDownload.value = entry;
+    // 重新开始：清掉上一次留下的 pause / fail 状态（卡在 pause 会让后续阶段更新被吞）。
+    curDownload.value = entry..status = DownloadStatus.wait;
     waitDownloadQueue.refresh();
-    await _startDownload(entry);
+    await _startDownload(entry, generation);
   }
 
   Future<bool> downloadDanmaku({
@@ -608,11 +671,25 @@ class DownloadService extends GetxService {
     return false;
   }
 
-  Future<void> _startDownload(BiliDownloadEntryInfo entry) async {
+  Future<void> _startDownload(
+    BiliDownloadEntryInfo entry,
+    int generation,
+  ) async {
+    // 每个 await 之后都要重查归属：期间可能被暂停 / 取消 / 替换。
+    bool stale() => !downloadStillOwned(
+      generation: generation,
+      currentGeneration: _generation,
+      currentCid: curDownload.value?.cid,
+      entry: entry,
+    );
+
     try {
       if (!await downloadDanmaku(entry: entry)) {
+        if (stale()) return;
+        if (_failAndAdvance(entry, DownloadStatus.failDanmaku)) nextDownload();
         return;
       }
+      if (stale()) return;
 
       // ugc segments
       if (entry.pageData != null && Pref.enableSponsorBlock) {
@@ -631,6 +708,8 @@ class DownloadService extends GetxService {
         source: entry.source,
         pageData: entry.pageData,
       );
+      // 取地址期间用户可能已暂停 / 取消：不能再落盘、不能再开 DownloadManager。
+      if (stale()) return;
       if (qaBefore != entry.preferedVideoQuality) waitDownloadQueue.refresh();
 
       // pgc segments, volume
@@ -651,9 +730,8 @@ class DownloadService extends GetxService {
         if (cachePlayInfo) updatePlayInfo(entry),
       ]);
 
-      if (curDownload.value?.cid != entry.cid) {
-        return;
-      }
+      // 落盘期间也可能被暂停 / 取消（点暂停时目录刚写到一半）。
+      if (stale()) return;
 
       switch (mediaFileInfo) {
         case Type1 mediaFileInfo:
@@ -662,7 +740,7 @@ class DownloadService extends GetxService {
             url: first.url,
             path: path.join(videoDir.path, PathUtils.videoNameType1),
             onReceiveProgress: _onReceive,
-            onDone: _onDone,
+            onDone: ([Object? error]) => _onDone(error, generation),
           );
           break;
         case Type2 mediaFileInfo:
@@ -670,7 +748,7 @@ class DownloadService extends GetxService {
             url: mediaFileInfo.video.first.baseUrl,
             path: path.join(videoDir.path, PathUtils.videoNameType2),
             onReceiveProgress: _onReceive,
-            onDone: _onDone,
+            onDone: ([Object? error]) => _onDone(error, generation),
           );
           final audio = mediaFileInfo.audio;
           if (audio != null && audio.isNotEmpty) {
@@ -678,7 +756,7 @@ class DownloadService extends GetxService {
               url: audio.first.baseUrl,
               path: path.join(videoDir.path, PathUtils.audioNameType2),
               onReceiveProgress: null,
-              onDone: _onAudioDone,
+              onDone: ([Object? error]) => _onAudioDone(error, generation),
             );
           }
           late final first = mediaFileInfo.video.first;
@@ -694,11 +772,60 @@ class DownloadService extends GetxService {
           break;
       }
     } catch (e, s) {
-      _updateCurStatus(DownloadStatus.failPlayUrl);
       if (kDebugMode) {
         debugPrint('get download url error: $e\n\n$s');
       }
+      if (stale()) return;
+      if (_failAndAdvance(entry, DownloadStatus.failPlayUrl)) nextDownload();
     }
+  }
+
+  /// 单条失败：保留失败标记、把条目挪到队尾（否则它会占住队首把后面全堵死），
+  /// 释放当前条目并返回是否应继续下一条。一轮以内每条都失败就返回 false：
+  /// 队列明确停下，等用户手动重试，而不是无限跳过。
+  bool _failAndAdvance(BiliDownloadEntryInfo entry, DownloadStatus status) {
+    entry.status = status;
+    curDownload.refresh();
+    // 已完成的条目（重新下载失败）不再入队，避免队列里出现「已完成」项。
+    if (entry.isCompleted) {
+      waitDownloadQueue.remove(entry);
+    } else {
+      waitDownloadQueue
+        ..remove(entry)
+        ..add(entry)
+        ..refresh();
+    }
+    _releaseCurrent();
+    _consecutiveFailures++;
+    if (shouldContinueAfterFailure(
+      consecutiveFailures: _consecutiveFailures,
+      queueLength: waitDownloadQueue.length,
+    )) {
+      return true;
+    }
+    _consecutiveFailures = 0;
+    return false;
+  }
+
+  /// 释放当前条目：下一次 `_prepareDownload` 才能接手。
+  void _releaseCurrent() {
+    _curCid = null;
+    curDownload.value = null;
+    _downloadManager = null;
+    _audioDownloadManager = null;
+  }
+
+  /// 单测入口：驱动状态更新，用于断言「暂停不被阶段状态覆盖」。
+  @visibleForTesting
+  void updateCurStatusForTest(DownloadStatus status) =>
+      _updateCurStatus(status);
+
+  /// 单测入口：走一次失败路径（不触网、不推进真实下载），返回是否应继续下一条。
+  @visibleForTesting
+  bool failCurrentForTest(DownloadStatus status) {
+    final entry = curDownload.value;
+    if (entry == null) return false;
+    return _failAndAdvance(entry, status);
   }
 
   Future<void> _updateBiliDownloadEntryJson(BiliDownloadEntryInfo entry) {
@@ -707,20 +834,31 @@ class DownloadService extends GetxService {
   }
 
   void _onReceive(int progress, int total) {
-    if (curDownload.value case final entry?) {
-      if (progress == 0 && total != 0) {
-        _updateBiliDownloadEntryJson(entry..totalBytes = total);
-      }
-      entry
-        ..downloadedBytes = progress
-        ..status = DownloadStatus.downloading;
-      curDownload.refresh();
+    final entry = curDownload.value;
+    // 暂停后旧 manager 可能还有缓冲区的进度回调：不得把状态改回「正在下载」。
+    if (entry == null || !entry.status.isDownloading) return;
+    if (progress == 0 && total != 0) {
+      _updateBiliDownloadEntryJson(entry..totalBytes = total);
     }
+    entry
+      ..downloadedBytes = progress
+      ..status = DownloadStatus.downloading;
+    curDownload.refresh();
   }
 
-  void _onDone([Object? error]) {
+  void _onDone(Object? error, int generation) {
+    // 代际变了说明期间已经暂停 / 取消 / 换条目：旧任务的收尾不得再动状态，
+    // 也不得再推进队列（暂停是用户动作，队列应停在原地）。
+    if (generation != _generation) return;
+
     if (error != null) {
-      _updateCurStatus(_downloadManager?.status ?? DownloadStatus.pause);
+      final status = _downloadManager?.status ?? DownloadStatus.failDownload;
+      if (status == DownloadStatus.pause) {
+        _updateCurStatus(status);
+        return;
+      }
+      final entry = curDownload.value;
+      if (entry != null && _failAndAdvance(entry, status)) nextDownload();
       return;
     }
 
@@ -741,17 +879,23 @@ class DownloadService extends GetxService {
     }
   }
 
-  void _onAudioDone([Object? error]) {
+  void _onAudioDone(Object? error, int generation) {
+    if (generation != _generation) return;
     if (_downloadManager?.status == DownloadStatus.completed) {
       if (error == null) {
         _completeDownload();
       } else {
         final status = _audioDownloadManager?.status ?? DownloadStatus.pause;
-        _updateCurStatus(
-          status == DownloadStatus.failDownload
-              ? DownloadStatus.failDownloadAudio
-              : status,
-        );
+        final entry = curDownload.value;
+        if (entry != null &&
+            _failAndAdvance(
+              entry,
+              status == DownloadStatus.failDownload
+                  ? DownloadStatus.failDownloadAudio
+                  : status,
+            )) {
+          nextDownload();
+        }
       }
     }
   }
@@ -764,14 +908,24 @@ class DownloadService extends GetxService {
     entry
       ..downloadedBytes = entry.totalBytes
       ..isCompleted = true;
-    await _updateBiliDownloadEntryJson(entry);
+    try {
+      await _updateBiliDownloadEntryJson(entry);
+    } catch (e) {
+      // 目录被删 / 磁盘满：写不进索引也必须把队列交出去，
+      // 否则后面排队的条目永远不动（B2-07）。
+      if (kDebugMode) debugPrint('write entry.json failed: $e');
+      entry.isCompleted = false;
+      waitDownloadQueue.remove(entry);
+      flagNotifier.refresh();
+      _releaseCurrent();
+      nextDownload();
+      return;
+    }
     waitDownloadQueue.remove(entry);
     downloadList.insert(0, entry);
     flagNotifier.refresh();
-    _curCid = null;
-    curDownload.value = null;
-    _downloadManager = null;
-    _audioDownloadManager = null;
+    _releaseCurrent();
+    _consecutiveFailures = 0;
     nextDownload();
   }
 
@@ -800,28 +954,41 @@ class DownloadService extends GetxService {
         downloadNext: downloadNext,
       );
     }
-    final downloadDir = Directory(entry.pageDirPath);
-    if (downloadDir.existsSync()) {
-      if (!await downloadDir.lengthGte(2)) {
-        await downloadDir.tryDel(recursive: true);
-      } else {
-        final entryDir = Directory(entry.entryDirPath);
-        if (entryDir.existsSync()) {
-          await entryDir.tryDel(recursive: true);
-        }
-      }
-    }
+    await deletePageDir(
+      groupDirPath: entry.pageDirPath,
+      entryDirPath: entry.entryDirPath,
+    );
     if (refresh) {
       flagNotifier.refresh();
     }
   }
 
+  /// 删除一组下载（`pageDirPath` 是 avid / 番剧的父目录）。
+  ///
+  /// 只逐条删各自的页目录：父目录下本服务不认识的东西（例如另一条在飞下载、
+  /// 尚未记入队列的残留）不会被递归删掉，同视频其它 P 因此不受影响（B2-07）。
+  /// 属于该组的在飞任务先取消（代际 +1 让取弹幕 / 取地址阶段的旧调用自行退出）。
   Future<void> deletePage({
     required String pageDirPath,
     bool refresh = true,
   }) async {
-    await Directory(pageDirPath).tryDel(recursive: true);
-    downloadList.removeWhere((e) => e.pageDirPath == pageDirPath);
+    final entries = {
+      ...downloadList.where((e) => e.pageDirPath == pageDirPath),
+      ...waitDownloadQueue.where((e) => e.pageDirPath == pageDirPath),
+    };
+    for (final entry in entries) {
+      await deleteDownload(
+        entry: entry,
+        removeList: true,
+        removeQueue: true,
+        refresh: false,
+        downloadNext: false,
+      );
+    }
+    final groupDir = Directory(pageDirPath);
+    if (groupDir.existsSync() && !await groupDir.lengthGte(1)) {
+      await groupDir.tryDel();
+    }
     if (refresh) {
       flagNotifier.refresh();
     }
@@ -831,6 +998,8 @@ class DownloadService extends GetxService {
     required bool isDelete,
     bool downloadNext = true,
   }) async {
+    // 作废在飞任务：它的每个 await 之后都会发现代际变了而自行中止。
+    _generation++;
     await _downloadManager?.cancel(isDelete: isDelete);
     await _audioDownloadManager?.cancel(isDelete: isDelete);
     _downloadManager = null;
