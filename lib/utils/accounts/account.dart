@@ -9,6 +9,7 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart' show Options;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hive_ce/hive.dart';
 
 sealed class Account {
@@ -210,19 +211,41 @@ class AnonymousAccount extends Account {
     GStorage.setting.put(SettingBoxKey.buvid, value);
   }
 
+  /// 删除**当前匿名账号**：只清空本账号的 cookie 身份，buvid 与 fawkes 保持不变。
+  ///
+  /// 不动 buvid/fawkes 是刻意的：换设备指纹会让已经发出的请求和其他匿名槽位
+  /// 跟着失效，那属于 [resetGlobalState] 的职责。已知调用点：
+  /// `LoginController.setAccount()`（登录成功后丢掉匿名 cookie）。
   @override
-  Future<void> delete() {
+  Future<void> delete() async {
+    await cookieJar.deleteAll();
+    // 清空后本地补一个 buvid3，保证下一个请求仍有 device cookie（不发请求）
+    cookieJar.setBuvid3();
+  }
+
+  /// 重置**全局匿名态**：清空 cookie 并用服务端下发的新 buvid 重建，同时换 fawkes。
+  /// 已知调用点：`Accounts.clear()`（清空全部账号）。
+  Future<void> resetGlobalState() {
     grpcHeaders['x-bili-fawkes-req-bin'] = GrpcHeaders.fawkes;
-    return cookieJar.deleteAll().whenComplete(_getBuvid);
+    return cookieJar.deleteAll().whenComplete(() => fetchBuvid(this));
   }
 
   static final _instance = AnonymousAccount._();
 
   AnonymousAccount._() {
-    _getBuvid();
+    fetchBuvid(this);
   }
 
-  Future<void> _getBuvid() async {
+  /// 服务端 buvid 拉取（`/x/frontend/finger/spi`）。
+  ///
+  /// 做成静态可替换是为了让匿名态的单测覆盖「发请求换 buvid」与否，
+  /// 而不在单测里真打网络。
+  @visibleForTesting
+  static Future<void> Function(AnonymousAccount account) fetchBuvid =
+      _fetchBuvid;
+
+  static Future<void> _fetchBuvid(AnonymousAccount account) async {
+    final cookieJar = account.cookieJar;
     try {
       final res = await Request().get(
         '/x/frontend/finger/spi',
