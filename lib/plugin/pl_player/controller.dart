@@ -28,8 +28,10 @@ import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/error_placeholder.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/load_stats.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/play_candidates.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/serial_gate.dart';
@@ -124,13 +126,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 卡住超过该时长才在加载浮层上给出估计等待（需求：30s）。
   static const int stallHintSeconds = 30;
 
-  /// 用户主动暂停过（`pause()` / `play()` 维护），看门狗只看它。
+  /// 用户主动暂停过（[PauseIntent] 维护），看门狗只看它。
   ///
   /// 不能读 `playerStatus.isPlaying`：Android 上 mpv 因缓存耗尽进入
   /// paused-for-cache 时会发 `playing=false`（`stream.playing` → `.paused`），
   /// 那是「网络/缓存不推进」而非用户意图；旧实现据此清零卡住计数，
   /// 真机断网时画面冻住 105s 也没有任何浮层与自动恢复。
-  bool _userPaused = false;
+  ///
+  /// 也不能把系统暂停（生命周期、音频焦点、耳机拔出、内部重开）记进来：
+  /// 真机切飞行模式时这些路径会发一次 `pause()`，旧实现据 `notify` 默认值
+  /// 记成用户暂停，看门狗就不再计数（vivo 17:16:48 日志里
+  /// `playing=false` 且 `userPaused=true`）。
+  final _pauseIntent = PauseIntent();
+
+  bool get _userPaused => _pauseIntent.userPaused;
 
   /// 用户没暂停、位置已连续 [PlayerErrorPolicy.hintStallSeconds] 秒不前进：
   /// 浮层必须显示。Android 缓存暂停时 `playerStatus.isPlaying` 是 false，
@@ -620,9 +629,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static Future<void>? pauseIfExists({
     bool notify = true,
     bool isInterrupt = false,
+    PauseSource source = PauseSource.system,
   }) {
     if (_instance?.playerStatus.isPlaying ?? false) {
-      return _instance?.pause(notify: notify, isInterrupt: isInterrupt);
+      return _instance?.pause(
+        notify: notify,
+        isInterrupt: isInterrupt,
+        source: source,
+      );
     }
     return null;
   }
@@ -859,7 +873,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _autoPlay = autoplay;
       // 自动播放 = 用户希望它在放（包括 refetch/轮换后的重开）。
       // 否则「用户暂停过 → 重开后真在放」时看门狗会一直跳过计数。
-      if (autoplay) _userPaused = false;
+      if (autoplay) _pauseIntent.onPlay();
       // 备用地址随 DataSource 一起换；新媒体才清零轮换计数（refetch /
       // 轮换后重开是同一会话的恢复动作）。
       _candidates = dataSource is NetworkSource
@@ -1152,8 +1166,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // 回调 ⇒ 去拉那个视频的 playurl 并把直播页开成它的流（REVIEW-PN P1-1）。
     if (recoveryPathFor(isLive: isLive, hasRefetchDataSource: refetch != null) ==
         RecoveryPath.reopenCurrent) {
-      await refreshPlayer();
+      // 没有播放器/没有当前 media 时重开是空操作，不算恢复成功。
+      final reopen = refreshPlayer();
+      if (reopen == null) return;
+      await reopen;
       await _resumeAfterRecovery();
+      // 两条恢复路径成功后都要撤掉错误占位：真机上「重试」走的是这条
+      // 分支（直播），不清的话播放恢复了但错误浮层还在。
+      _clearRecoveryError();
       return;
     }
     _refetching = true;
@@ -1161,9 +1181,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       final seekTo = isLive ? null : _videoPlayerController?.state.position;
       final source = await refetch!();
       if (_instance == null) return;
-      lastPlayerError.value = null;
       await _applyDataSource(source, seekTo: seekTo);
       await _resumeAfterRecovery();
+      // _applyDataSource 内部吞掉异常并置 error，失败时不能清占位。
+      if (!dataStatus.error) _clearRecoveryError();
     } catch (err) {
       if (kDebugMode) debugPrint('refetchAndPlay failed: $err');
       // 重取也拿不到新地址：退化到 playurl 给的 backup_url 候选，
@@ -1174,6 +1195,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     } finally {
       _refetching = false;
     }
+  }
+
+  /// 恢复成功后撤掉错误占位（[ErrorPlaceholderState]）：清 `lastPlayerError`，
+  /// 仅当当前是 `DataStatus.error` 时收回 `loaded`。
+  ///
+  /// 两条恢复路径（refetch 成功 / 重开当前地址成功）统一走这里，避免
+  /// 「播放已恢复但『播放卡住，自动恢复已停止』还浮在画面上」（vivo 实测）。
+  void _clearRecoveryError() {
+    final state = ErrorPlaceholderState.clearedAfterRecovery(
+      dataStatus: dataStatus.value,
+      lastPlayerError: lastPlayerError.value,
+    );
+    lastPlayerError.value = state.lastPlayerError;
+    dataStatus.value = state.dataStatus;
   }
 
   /// 重取/重开之后确认播放器真的回到播放态。
@@ -1720,7 +1755,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> play({bool repeat = false, bool hideControls = true}) async {
     if (_playerCount == 0) return;
     // 用户意图：播放（看门狗重新开始计数）
-    _userPaused = false;
+    _pauseIntent.onPlay();
     // 播放时自动隐藏控制条
     if (hideControls) controls = false;
     // repeat为true，将从头播放
@@ -1735,14 +1770,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     playerStatus = .playing;
   }
 
-  /// 暂停播放
-  Future<void> pause({bool notify = true, bool isInterrupt = false}) async {
+  /// 暂停播放。
+  ///
+  /// [source] 决定这次暂停是否代表用户意图：只有用户 UI 入口
+  /// （播放/暂停按钮、双击画面、控制条）传 [PauseSource.user]；
+  /// 生命周期、音频焦点、耳机拔出、页面切换、截图、内部重开等一律默认
+  /// [PauseSource.system]，不得污染 `userPaused`（否则看门狗会跳过计数，
+  /// 真机切飞行模式后卡死不再上报/恢复）。
+  ///
+  /// [notify] / [isInterrupt] 保持原语义：只控制是否让出音频焦点。
+  Future<void> pause({
+    bool notify = true,
+    bool isInterrupt = false,
+    PauseSource source = PauseSource.system,
+  }) async {
     await _videoPlayerController?.pause();
     playerStatus = .paused;
-    // 只有 `notify: true`（用户点暂停/双击暂停）才算「主动暂停」；
-    // 内部重开前的静默 `pause(notify: false)`、以及 mpv 因缓存耗尽自己
-    // 发出来的 playing=false 都不改变用户意图。
-    if (notify) _userPaused = true;
+    _pauseIntent.onPause(source);
 
     // 主动暂停时让出音频焦点
     if (!isInterrupt) {
@@ -1882,7 +1926,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await videoPlayerController!.seek(Duration.zero);
       await videoPlayerController!.play();
     } else if (videoPlayerController!.state.playing) {
-      await pause();
+      await pause(source: PauseSource.user);
     } else {
       await play(hideControls: false);
     }
