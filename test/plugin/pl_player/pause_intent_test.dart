@@ -35,4 +35,34 @@ void main() {
       expect(intent.userPaused, isTrue);
     });
   });
+
+  group('缓冲态（mpv paused-for-cache ⇒ playerStatus == .paused）', () {
+    // 缓冲期 mpv 发 `stream.playing=false` ⇒ `playerStatus == .paused`。暂停
+    // 判据不能看它此刻在不在放：拔耳机/通知暂停若在 `isPlaying` 上早退，
+    // `pause()` 不执行、`PauseSource.user` 不记账，缓冲填满后自动续播。
+    test('有播放器实例就必须下发暂停', () {
+      expect(shouldHaltExistingPlayer(hasPlayer: true), isTrue);
+    });
+
+    test('无实例时维持旧契约：不下发', () {
+      expect(shouldHaltExistingPlayer(hasPlayer: false), isFalse);
+    });
+
+    test('缓冲期的用户暂停也必须落下 userPaused', () {
+      final intent = PauseIntent();
+      if (shouldHaltExistingPlayer(hasPlayer: true)) {
+        intent.onPause(PauseSource.user);
+      }
+      expect(intent.userPaused, isTrue);
+    });
+
+    test('缓冲期的系统暂停（拔耳机）也要落地，但不能变成用户暂停', () {
+      final intent = PauseIntent();
+      if (shouldHaltExistingPlayer(hasPlayer: true)) {
+        intent.onPause(PauseSource.system);
+      }
+      expect(intent.userPaused, isFalse,
+          reason: '拔耳机是系统事件；置 userPaused 会让看门狗整段跳过计数，画面冻住不再恢复');
+    });
+  });
 }

@@ -16,6 +16,7 @@ import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
+import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -109,6 +110,11 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     // 30s 自己把播放拉起来（声音在口袋里响）。
     // 注意与耳机拔出（`audio_session.dart` 的 `becomingNoisy`）区分：那是
     // 系统事件，仍归 `PauseSource.system`。
+    //
+    // 同时撤销「音频焦点中断结束后自动恢复」的意图：中断期间按暂停必须是
+    // 终态。音频页的播放器不在 `PauseIntent` 的账上（`onPause` 直达页面），
+    // 只有这个入口能记下用户意图；视频页另由 `pauseIfExists` 置 `userPaused`。
+    audioSessionHandler?.onUserPauseRequested();
     return onPause?.call() ??
         PlPlayerController.pauseIfExists(source: PauseSource.user) ??
         Future.syncValue(null);
