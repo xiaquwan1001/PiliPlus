@@ -28,10 +28,12 @@ class _ProbeController extends SearchPanelController<_FakeSearchData, String> {
 }
 
 /// P2-9 回归：gaia 风控复查的重放是“必须执行”的请求，
-/// 不得撞上在飞请求的 `isLoading` 守卫被静默吞掉。
+/// 不得撞上在飞请求的 `isLoading` / 末页 `isEnd` 守卫被静默吞掉。
 ///
-/// 阴性对照：把 `replayQuery` 改回直接 `queryData(page == 1)`（不复位
-/// `isLoading`、不自增代际），在飞场景下第二次请求根本不会发出 → 断言变红。
+/// 阴性对照：
+/// - 把 `replayQuery` 改回直接 `queryData(page == 1)`（不复位 `isLoading`、
+///   不自增代际），在飞场景下第二次请求根本不会发出 → 断言变红；
+/// - 去掉 `isEnd = false` → “末页重放”一例变红。
 void main() {
   group('SearchPanelController gaia 重放', () {
     test('首屏请求在飞时重放 → 必须真的再发一次（按刷新语义替换列表）', () async {
@@ -79,6 +81,31 @@ void main() {
         Success(_FakeSearchData(list: ['p2'])),
       );
       await replay;
+      expect(controller.isLoading, isFalse);
+    });
+
+    test('已到末页（isEnd）时重放 → 仍必须真的发出', () async {
+      // 末页守卫 `!isRefresh && (isLoading || isEnd)` 同样会吞掉重放；
+      // 阴性对照：`replayQuery` 里去掉 `isEnd = false`，本断言直接变红。
+      final controller = _ProbeController()
+        ..page = 2
+        ..isEnd = true
+        ..isLoading = true;
+      controller.loadingState.value = Success(<String>['p1']);
+
+      final replay = controller.replayQuery();
+      expect(
+        controller.requestedPages,
+        [2],
+        reason: 'isEnd 时重放同样不得被守卫吞掉',
+      );
+      expect(controller.isEnd, isFalse);
+
+      controller.requests.single.complete(
+        Success(_FakeSearchData(list: ['p2'])),
+      );
+      await replay;
+      expect(controller.loadingState.value.data, ['p1', 'p2']);
       expect(controller.isLoading, isFalse);
     });
   });
