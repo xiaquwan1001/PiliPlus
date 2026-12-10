@@ -1859,6 +1859,43 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         ],
 
         Obx(() {
+          if (plPlayerController.dataStatus.error) {
+            return Center(
+              child: Container(
+                margin: const EdgeInsets.all(24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: const BoxDecoration(
+                  color: Color(0x99000000),
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      plPlayerController.lastPlayerError.value ?? '播放器加载失败',
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 4),
+                    TextButton(
+                      onPressed: () =>
+                          plPlayerController.refetchDataSource != null
+                          ? plPlayerController.refetchAndPlay()
+                          : plPlayerController.refreshPlayer(),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(64, 32),
+                      ),
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
           if (plPlayerController.dataStatus.loading ||
               (plPlayerController.isBuffering.value &&
                   plPlayerController.playerStatus.isPlaying)) {
@@ -1909,13 +1946,18 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
                                   child: Text(
-                                    switch (plPlayerController
-                                        .stallEta
-                                        .value) {
-                                      final eta? when eta > Duration.zero =>
+                                    switch ((
+                                      plPlayerController
+                                          .lastPlayerError
+                                          .value,
+                                      plPlayerController.stallEta.value,
+                                    )) {
+                                      // 看门狗已动作：文案与实际动作一致
+                                      (final error?, _) =>
+                                        '卡住 ${stalledSecs}s，$error，点按重试',
+                                      (_, final eta?) when eta > Duration.zero =>
                                         '卡住 ${stalledSecs}s，预计还需${LoadStats.formatWait(eta)}',
-                                      _ =>
-                                        '卡住 ${stalledSecs}s，无数据到达，点按重连',
+                                      _ => '卡住 ${stalledSecs}s，点按重试',
                                     },
                                     style: style.copyWith(
                                       color: Colors.orangeAccent,

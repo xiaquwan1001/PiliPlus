@@ -29,6 +29,7 @@ import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_mixin.dart'
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -47,6 +48,7 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:fixnum/fixnum.dart' show Int64;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -314,19 +316,60 @@ class AudioController extends GetxController
     }
   }
 
-  Future<bool> _queryPlayUrl() async {
+  Future<bool> _queryPlayUrl({int attempt = 0}) async {
     _querySponsorBlock();
-    final res = await AudioGrpc.audioPlayUrl(
-      itemType: itemType,
-      oid: oid,
-      subId: subId,
-    );
-    if (res case Success(:final response)) {
-      _onPlay(response);
-      return true;
-    } else {
+    try {
+      final res = await AudioGrpc.audioPlayUrl(
+        itemType: itemType,
+        oid: oid,
+        subId: subId,
+      );
+      if (res case Success(:final response)) {
+        _onPlay(response);
+        return true;
+      }
       res.toast();
       return false;
+    } catch (err) {
+      // gRPC/网络异常：有界退避重试（最多 2 次），失败给可见提示
+      if (attempt < 2 && !isClosed) {
+        await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
+        if (!isClosed) {
+          return _queryPlayUrl(attempt: attempt + 1);
+        }
+      }
+      SmartDialog.showToast('获取音频播放地址失败，请检查网络');
+      if (kDebugMode) debugPrint('audio playUrl error: $err');
+      return false;
+    }
+  }
+
+  Timer? _playUrlRetryTimer;
+
+  /// 播放错误分类：地址失效/网络抖动 → 重取 playurl；解码器 → 提示；
+  /// 其余仅上报。[PlayerErrorPolicy] 与视频链路共用同一套规则。
+  void _onPlayerError(String event) {
+    final kind = PlayerErrorPolicy.classifyPlayerError(event);
+    switch (kind) {
+      case PlayerErrorKind.codec:
+        SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
+      case PlayerErrorKind.urlInvalid:
+      case PlayerErrorKind.transient:
+        if (_playUrlRetryTimer != null) return;
+        _playUrlRetryTimer = Timer(const Duration(seconds: 3), () {
+          _playUrlRetryTimer = null;
+          if (isClosed) return;
+          SmartDialog.showToast(
+            kind == PlayerErrorKind.urlInvalid
+                ? '播放地址已失效，正在重新获取'
+                : '音频加载失败，重试中',
+          );
+          _queryPlayUrl();
+        });
+      case PlayerErrorKind.other:
+        if (!kDebugMode) {
+          Utils.reportError(event);
+        }
     }
   }
 
@@ -401,18 +444,28 @@ class AudioController extends GetxController
     );
   }
 
+  bool _initializing = false;
+
   Future<void> _initPlayerIfNeeded() async {
-    if (_hasInit) return;
+    if (_hasInit || _initializing) return;
+    _initializing = true;
+    assert(player == null);
+    final Player created;
+    try {
+      created = await Player.create(
+        configuration: PlayerConfiguration(
+          options: {
+            if (Platform.isAndroid) 'ao': Pref.audioOutput,
+            ...Pref.initBuffer(),
+          },
+        ),
+      );
+    } finally {
+      _initializing = false;
+    }
+    player = created;
+    // create 成功后才置位：失败时允许下次重新初始化
     _hasInit = true;
-    assert(player == null, _subscriptions = null);
-    player = await Player.create(
-      configuration: PlayerConfiguration(
-        options: {
-          if (Platform.isAndroid) 'ao': Pref.audioOutput,
-          ...Pref.initBuffer(),
-        },
-      ),
-    );
     if (isClosed) {
       player!.dispose();
       player = null;
@@ -457,6 +510,7 @@ class AudioController extends GetxController
           _updatePlaybackState();
         }
       }),
+      stream.error.listen(_onPlayerError),
       stream.completed.listen((completed) {
         _videoDetailController?.playedTime = player!.state.duration;
         if (completed) {
@@ -833,6 +887,8 @@ class AudioController extends GetxController
   @override
   void onClose() {
     _stopStatusTimer();
+    _playUrlRetryTimer?.cancel();
+    _playUrlRetryTimer = null;
     shutdownTimerService
       ..onPause = null
       ..isPlaying = null
