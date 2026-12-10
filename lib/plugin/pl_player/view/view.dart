@@ -1883,7 +1883,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     TextButton(
                       onPressed: () =>
                           plPlayerController.refetchDataSource != null
-                          ? plPlayerController.refetchAndPlay()
+                          ? plPlayerController.refetchAndPlay(manual: true)
                           : plPlayerController.refreshPlayer(),
                       style: TextButton.styleFrom(
                         foregroundColor: Colors.white,

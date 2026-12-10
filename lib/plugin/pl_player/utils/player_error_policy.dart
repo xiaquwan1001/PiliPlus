@@ -144,3 +144,75 @@ class RetryDecision {
   @override
   int get hashCode => Object.hash(action, delay);
 }
+
+/// 一次媒体会话内的恢复预算（自动 refetch / 流错误重试 / 放弃标记）。
+///
+/// 之前把计数放在 controller 里、progress 时直接清零，导致
+/// 「卡住 → refetch → 前进几秒 → 再卡」可以无限重取、90s giveUp 永远
+/// 到不了。预算规则：
+/// - `resetForNewMedia()` 只在新媒体（用户打开/切 P/换画质）时调用；
+/// - 自动 refetch 与流错误重试用 [autoRefetch]/[urlInvalid]/[transient]
+///   各自累计，refetch 本身**不**清预算；
+/// - 连续健康前进累计 [healthyDecaySeconds] 秒才衰减 1 次（长视频恢复
+///   久了可以重新获得重试额度），卡住立即清零健康计数；
+/// - [gaveUp] 只能由 [resetForNewMedia] 解除。
+class RecoveryBudget {
+  RecoveryBudget();
+
+  /// 连续健康前进多少秒才衰减一次预算。
+  static const int healthyDecaySeconds = 30;
+
+  int autoRefetch = 0;
+  int urlInvalid = 0;
+  int transient = 0;
+  bool gaveUp = false;
+
+  int _healthySecs = 0;
+
+  /// 看门狗发现「正在播放但进度未前进」：健康计数清零。
+  void onStallTick() {
+    _healthySecs = 0;
+  }
+
+  /// 看门狗发现进度前进：累计健康时长，满 [healthyDecaySeconds] 后
+  /// 各类计数各减 1（不低于 0）。返回是否真的发生了衰减。
+  bool onProgressTick({int secs = 2}) {
+    if (gaveUp) return false;
+    _healthySecs += secs;
+    if (_healthySecs < healthyDecaySeconds) return false;
+    _healthySecs = 0;
+    var decayed = false;
+    if (autoRefetch > 0) {
+      autoRefetch -= 1;
+      decayed = true;
+    }
+    if (urlInvalid > 0) {
+      urlInvalid -= 1;
+      decayed = true;
+    }
+    if (transient > 0) {
+      transient -= 1;
+      decayed = true;
+    }
+    return decayed;
+  }
+
+  /// 开始一次自动 refetch（占用一次额度）。
+  void onRefetchStarted() {
+    autoRefetch += 1;
+  }
+
+  /// 用户打开新视频 / 切 P / 换画质：重置整个会话预算。
+  void resetForNewMedia() {
+    autoRefetch = 0;
+    urlInvalid = 0;
+    transient = 0;
+    gaveUp = false;
+    _healthySecs = 0;
+  }
+
+  /// 90s 卡死：停止自动恢复，直到 [resetForNewMedia]。
+  void giveUpNow() {
+    gaveUp = true;
+  }
+}

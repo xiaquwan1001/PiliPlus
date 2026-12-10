@@ -316,7 +316,21 @@ class AudioController extends GetxController
     }
   }
 
-  Future<bool> _queryPlayUrl({int attempt = 0}) async {
+  /// playurl 重试预算：`_queryPlayUrl` 的异常重试与 `_onPlayerError`
+  /// 的流错误重试共用同一计数，避免两层各数一套导致无限重试。
+  /// 仅在新音频（playIndex/playNext/onInit）时清零。
+  int _playUrlAttempts = 0;
+  bool _playUrlExhausted = false;
+  Timer? _playUrlRetryTimer;
+
+  void _resetPlayUrlBudget() {
+    _playUrlAttempts = 0;
+    _playUrlExhausted = false;
+    _playUrlRetryTimer?.cancel();
+    _playUrlRetryTimer = null;
+  }
+
+  Future<bool> _queryPlayUrl() async {
     _querySponsorBlock();
     try {
       final res = await AudioGrpc.audioPlayUrl(
@@ -331,23 +345,25 @@ class AudioController extends GetxController
       res.toast();
       return false;
     } catch (err) {
-      // gRPC/网络异常：有界退避重试（最多 2 次），失败给可见提示
-      if (attempt < 2 && !isClosed) {
-        await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
-        if (!isClosed) {
-          return _queryPlayUrl(attempt: attempt + 1);
-        }
+      final decision = PlayerErrorPolicy.decideRetry(
+        PlayerErrorKind.transient,
+        _playUrlAttempts,
+      );
+      if (!decision.shouldRetry || isClosed) {
+        _playUrlExhausted = true;
+        SmartDialog.showToast('获取音频播放地址失败，请检查网络');
+        if (kDebugMode) debugPrint('audio playUrl error: $err');
+        return false;
       }
-      SmartDialog.showToast('获取音频播放地址失败，请检查网络');
-      if (kDebugMode) debugPrint('audio playUrl error: $err');
-      return false;
+      _playUrlAttempts += 1;
+      await Future<void>.delayed(decision.delay!);
+      if (isClosed) return false;
+      return _queryPlayUrl();
     }
   }
 
-  Timer? _playUrlRetryTimer;
-
-  /// 播放错误分类：地址失效/网络抖动 → 重取 playurl；解码器 → 提示；
-  /// 其余仅上报。[PlayerErrorPolicy] 与视频链路共用同一套规则。
+  /// 播放错误分类：地址失效/网络抖动 → 有界退避后重取 playurl；
+  /// 解码器 → 提示；其余仅上报。[PlayerErrorPolicy] 与视频链路共用规则。
   void _onPlayerError(String event) {
     final kind = PlayerErrorPolicy.classifyPlayerError(event);
     switch (kind) {
@@ -355,8 +371,15 @@ class AudioController extends GetxController
         SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
       case PlayerErrorKind.urlInvalid:
       case PlayerErrorKind.transient:
-        if (_playUrlRetryTimer != null) return;
-        _playUrlRetryTimer = Timer(const Duration(seconds: 3), () {
+        if (_playUrlExhausted || _playUrlRetryTimer != null) return;
+        final decision = PlayerErrorPolicy.decideRetry(kind, _playUrlAttempts);
+        if (!decision.shouldRetry) {
+          _playUrlExhausted = true;
+          SmartDialog.showToast('音频加载失败，已停止自动重试');
+          return;
+        }
+        _playUrlAttempts += 1;
+        _playUrlRetryTimer = Timer(decision.delay!, () {
           _playUrlRetryTimer = null;
           if (isClosed) return;
           SmartDialog.showToast(
@@ -487,6 +510,12 @@ class AudioController extends GetxController
           }
           this.position.value = seconds;
           _videoDetailController?.playedTime = position;
+          // retry 后确实播起来了（跑过 10s）→ 恢复预算，避免长会话耗尽
+          if (_playUrlAttempts > 0 &&
+              _playUrlRetryTimer == null &&
+              seconds >= 10) {
+            _resetPlayUrlBudget();
+          }
         }
       }),
       stream.duration.listen((duration) {
@@ -779,6 +808,7 @@ class AudioController extends GetxController
 
   bool playNext({bool nextPart = false}) {
     if (nextPart) {
+      _resetPlayUrlBudget();
       if (audioItem.value case DetailItem(:final parts)) {
         if (parts.length > 1) {
           final subId = this.subId.firstOrNull;
@@ -812,6 +842,7 @@ class AudioController extends GetxController
 
   void playIndex(int index, {List<Int64>? subId}) {
     if (index == this.index && subId == null) return;
+    _resetPlayUrlBudget();
     this.index = index;
     final audioItem = playlist![index];
     final item = audioItem.item;
