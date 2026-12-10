@@ -124,6 +124,7 @@ class LoginPageController extends GetxController
               value['data'],
               value['data']['cookie_info']['cookies'],
             );
+            if (isClosed) return;
             Get.back();
           } else if (value['code'] == 86038) {
             t.cancel();
@@ -487,6 +488,7 @@ class LoginPageController extends GetxController
                     data['token_info'],
                     data['cookie_info']['cookies'],
                   );
+                  if (isClosed) return;
                   Get.back();
                 },
                 child: const Text("确认"),

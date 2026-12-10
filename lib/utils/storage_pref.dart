@@ -138,6 +138,23 @@ abstract final class Pref {
         _setting.delete(key);
         continue;
       }
+      if (key == SettingBoxKey.blockSettings) {
+        // 位置编码：第 i 项对应第 i 个 SegmentType（消费方 `list[item.index]`）。
+        // 过滤会压缩下标 ⇒ 后面的甲段配置整体前移。这里保持位置，只把坏值
+        // 换成默认值；超出枚举长度的尾部直接截掉（getter 也会回默认）。
+        var changed = raw.length > length;
+        final fixed = <int>[];
+        for (final index in raw.take(length)) {
+          if (index is int && index >= 0 && index < length) {
+            fixed.add(index);
+          } else {
+            fixed.add(SkipType.skipOnce.index);
+            changed = true;
+          }
+        }
+        if (changed) _setting.put(key, fixed);
+        continue;
+      }
       final kept = [
         for (final index in raw)
           if (index is int && index >= 0 && index < length) index,

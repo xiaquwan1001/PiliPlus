@@ -4,6 +4,7 @@ import 'package:PiliPlus/models/common/bar_hide_type.dart';
 import 'package:PiliPlus/models/common/mine_tab_type.dart';
 import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
+import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models/common/theme/theme_type.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -162,6 +163,21 @@ void main() {
       expect(setting.get(SettingBoxKey.navBarSort), [0, 1, 2]);
       expect(setting.get(SettingBoxKey.memberTab), 1);
       expect(setting.get(SettingBoxKey.pageTransition), 2);
+    });
+
+    test('blockSettings 是位置编码：坏值回默认，合法项不前移（P2-4）', () {
+      setting.put(SettingBoxKey.blockSettings, [0, 999, 2, 4]);
+
+      Pref.sanitizeEnumIndexPrefs();
+
+      // 阴性对照：若仍用「过滤」实现 → [0, 2, 4]，第二个 SegmentType 的配置被
+      // 错位到了第三个，本断言必红。
+      expect(setting.get(SettingBoxKey.blockSettings), [
+        0,
+        SkipType.skipOnce.index,
+        2,
+        4,
+      ]);
     });
   });
 
