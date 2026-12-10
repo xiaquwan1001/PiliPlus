@@ -1,5 +1,9 @@
 // ignore_for_file: constant_identifier_names
 
+import 'dart:typed_data';
+
+import 'package:hive_ce/hive.dart';
+
 abstract final class SettingBoxKey {
   static const String btmProgressBehavior = 'btmProgressBehavior',
       defaultVideoQa = 'defaultVideoQa',
@@ -275,4 +279,191 @@ abstract final class VideoBoxKey {
       longPressSpeedDefault = 'longPressSpeedDefault',
       speedsList = 'speedsList',
       cacheVideoFit = 'cacheVideoFit';
+}
+
+/// 账号维度的键。多个账号共用一个 Hive 箱，键里不带 mid 就会互相覆盖/
+/// 串数据（AUDIT 2026-12-10 §1.3 P2）。
+///
+/// 登录态（mid > 0）一律用 `<mid>_<id>`；匿名/未登录（mid <= 0）沿用升级前的
+/// 旧键 `<id>`，既有数据继续可读。
+///
+/// 迁移语义（三条，别只改一半）：
+/// - 读：mid > 0 只读 scoped 键，**不**回落旧键 —— 旧键里是身份不明的数据，
+///   回落会让后登录的账号看到前一个账号的进度；
+/// - 写：一旦有 mid 就只写 scoped 键，旧键不再被写；
+/// - 旧数据：不删。匿名用户仍读得到，登录用户读自己的 scoped 数据。
+abstract final class AccountScopedKey {
+  /// 播放进度（`GStorage.watchProgress`）。
+  static String watchProgress({required int mid, required int cid}) =>
+      mid > 0 ? '${mid}_$cid' : '$cid';
+
+  /// 观看历史暂停状态的**服务端快照**（`GStorage.localCache`）。
+  /// 注意 `Pref.historyPause` 是另一个独立的全局开关，与账号无关，不要 scope。
+  static String historyPause(int mid) => mid > 0
+      ? '${LocalCacheKey.historyPause}_$mid'
+      : LocalCacheKey.historyPause;
+
+  /// 本地缓存的「我的评论」（`GStorage.reply`）。
+  static String reply({required int mid, required String id}) =>
+      mid > 0 ? '${mid}_$id' : id;
+
+  /// 升级前写入的旧键：只有 id，没有 mid 前缀。
+  static bool isLegacy(String key) => !key.contains('_');
+
+  /// [key] 是否是 [mid] 名下的 scoped 键。
+  static bool ownedBy(String key, int mid) =>
+      mid > 0 && key.startsWith('${mid}_');
+}
+
+/// `GStorage.watchProgress` 的账号维度读写。
+/// 播放页与下载页都必须走这里，任一处用裸 cid 就会覆盖别人的进度。
+abstract final class WatchProgressStore {
+  static int? read(Box<int> box, {required int mid, required int cid}) =>
+      box.get(AccountScopedKey.watchProgress(mid: mid, cid: cid));
+
+  static Future<void> save(
+    Box<int> box, {
+    required int mid,
+    required int cid,
+    required int progress,
+  }) => box.put(
+    AccountScopedKey.watchProgress(mid: mid, cid: cid),
+    progress,
+  );
+
+  static Future<void> delete(
+    Box<int> box, {
+    required int mid,
+    required Iterable<int> cids,
+  }) => box.deleteAll(
+    cids.map((cid) => AccountScopedKey.watchProgress(mid: mid, cid: cid)),
+  );
+}
+
+/// `GStorage.reply`（本地「我的评论」缓存，开关 `Pref.saveReply`）的
+/// 账号维度 + LRU 上限。
+///
+/// 箱与元数据箱由调用方注入（生产为 `GStorage.reply` / `GStorage.localCache`），
+/// 所以能脱离 App 初始化单测。淘汰顺序记在元数据箱里，形如
+/// `['1_117', '2_118']`，尾部是最近写入的键。本箱没有单条读，读都是整箱列取，
+/// 因此「最近使用」= 最近写入/更新。
+class ReplyCache {
+  factory ReplyCache({
+    required Box<Uint8List> box,
+    required Box<dynamic> meta,
+    required int mid,
+    int? capacity,
+  }) => ReplyCache._(
+    box,
+    meta,
+    mid,
+    capacity ?? capacityOf(meta.get(capacityCacheKey)),
+  );
+
+  ReplyCache._(this._box, this._meta, this.mid, this.capacity);
+
+  /// 跨账号共用的条数上限。
+  static const int defaultCapacity = 200;
+
+  /// `GStorage.localCache` 里覆盖 [defaultCapacity] 的键（正整数才生效）。
+  static const String capacityCacheKey = 'replyCacheCapacity';
+
+  /// `GStorage.localCache` 里记录淘汰顺序的键。
+  static const String recencyCacheKey = 'replyCacheRecency';
+
+  static int capacityOf(Object? raw) =>
+      raw is int && raw > 0 ? raw : defaultCapacity;
+
+  final Box<Uint8List> _box;
+  final Box<dynamic> _meta;
+  final int mid;
+  final int capacity;
+
+  List<String> get _recency {
+    final raw = _meta.get(recencyCacheKey);
+    return raw is List ? raw.whereType<String>().toList() : <String>[];
+  }
+
+  Future<void> _saveRecency(List<String> recency) =>
+      _meta.put(recencyCacheKey, recency);
+
+  bool _visible(String key) => mid > 0
+      ? AccountScopedKey.ownedBy(key, mid)
+      : AccountScopedKey.isLegacy(key);
+
+  /// 当前账号可见的评论缓存（会先做旧键迁移）。
+  List<Uint8List> values() {
+    adoptLegacyKeys();
+    return [
+      for (final key in _box.keys)
+        if (_visible(key as String)) _box.get(key)!,
+    ];
+  }
+
+  /// 迁移：升级前的键只有 rpid、没有 mid 维度，整箱数据身份不明。
+  /// 打开「我的评论」时一次性搬到当前账号名下（值不动、不丢数据），
+  /// 之后旧键消失，别的账号不会接手这份数据。
+  void adoptLegacyKeys() {
+    if (mid <= 0) return;
+    final legacy = [
+      for (final key in _box.keys)
+        if (AccountScopedKey.isLegacy(key as String)) key,
+    ];
+    for (final oldKey in legacy) {
+      final value = _box.get(oldKey);
+      final newKey = AccountScopedKey.reply(mid: mid, id: oldKey);
+      if (value != null && !_box.containsKey(newKey)) {
+        _box.put(newKey, value);
+      }
+      _box.delete(oldKey);
+    }
+  }
+
+  /// [entries] 的键是 rpid 十进制串。
+  Future<void> putAll(Map<String, Uint8List> entries) async {
+    if (entries.isEmpty) return;
+    final recency = _recency;
+    final scoped = <String, Uint8List>{};
+    for (final entry in entries.entries) {
+      final key = AccountScopedKey.reply(mid: mid, id: entry.key);
+      scoped[key] = entry.value;
+      recency
+        ..remove(key)
+        ..add(key);
+    }
+    await _box.putAll(scoped);
+    await _evict(recency);
+  }
+
+  Future<void> put(String id, Uint8List data) => putAll({id: data});
+
+  Future<void> delete(String id) async {
+    final key = AccountScopedKey.reply(mid: mid, id: id);
+    await _box.delete(key);
+    await _saveRecency(_recency..remove(key));
+  }
+
+  /// 只清当前账号的缓存，别的账号不受影响。
+  Future<void> clear() async {
+    final keys = [
+      for (final key in _box.keys)
+        if (_visible(key as String)) key,
+    ];
+    if (keys.isEmpty) return;
+    await _box.deleteAll(keys);
+    await _saveRecency(_recency..removeWhere(keys.contains));
+  }
+
+  Future<void> _evict(List<String> recency) async {
+    final existing = _box.keys.cast<String>().toSet();
+    recency.removeWhere((key) => !existing.contains(key));
+    // 顺序表里没有的键（旧版本、调试写入、迁移）当作最旧。
+    for (final key in existing) {
+      if (!recency.contains(key)) recency.insert(0, key);
+    }
+    while (recency.length > capacity) {
+      await _box.delete(recency.removeAt(0));
+    }
+    await _saveRecency(recency);
+  }
 }

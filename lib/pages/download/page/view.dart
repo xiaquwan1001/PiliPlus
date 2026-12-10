@@ -14,9 +14,11 @@ import 'package:PiliPlus/pages/download/download/controller.dart';
 import 'package:PiliPlus/pages/download/download/widgets/page.dart';
 import 'package:PiliPlus/pages/download/download_action_mixin.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -193,8 +195,10 @@ class _DownloadPagePageState extends State<DownloadPagePage>
                                 entry: entry,
                                 removeList: true,
                               );
-                              GStorage.watchProgress.delete(
-                                entry.cid.toString(),
+                              WatchProgressStore.delete(
+                                GStorage.watchProgress,
+                                mid: Accounts.video.mid,
+                                cids: [entry.cid],
                               );
                             },
                             checked: page.checked,
@@ -238,8 +242,10 @@ class _DownloadPagePageState extends State<DownloadPagePage>
         SmartDialog.showLoading();
         final watchProgress = GStorage.watchProgress;
         for (final page in allChecked) {
-          await watchProgress.deleteAll(
-            page.entries.map((e) => e.cid.toString()),
+          await WatchProgressStore.delete(
+            watchProgress,
+            mid: Accounts.video.mid,
+            cids: page.entries.map((e) => e.cid),
           );
           await downloadService.deletePage(
             pageDirPath: page.dirPath,

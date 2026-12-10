@@ -7,12 +7,19 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HistoryBaseController extends GetxController {
-  RxBool pauseStatus = false.obs;
+  final account = Accounts.history;
+
+  /// 首屏先用本账号上次的服务端快照，避免闪现别的账号的暂停状态；
+  /// [historyStatus] 拉到新值后会覆盖。
+  late final RxBool pauseStatus = RxBool(
+    GStorage.localCache.get(
+      AccountScopedKey.historyPause(account.mid),
+      defaultValue: false,
+    ),
+  );
 
   RxBool enableMultiSelect = false.obs;
   RxInt checkedCount = 0.obs;
-
-  final account = Accounts.history;
 
   // 清空观看历史
   void onClearHistory(BuildContext context, VoidCallback onSuccess) {
@@ -77,7 +84,7 @@ class HistoryBaseController extends GetxController {
                 SmartDialog.showToast(pauseStatus ? '暂停观看历史' : '恢复观看历史');
                 this.pauseStatus.value = pauseStatus;
                 GStorage.localCache.put(
-                  LocalCacheKey.historyPause,
+                  AccountScopedKey.historyPause(account.mid),
                   pauseStatus,
                 );
               } else {
