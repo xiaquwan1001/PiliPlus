@@ -87,7 +87,15 @@ Future<void> _initDownPath() async {
 }
 
 Future<void> _initTmpPath() async {
-  tmpDirPath = (await getTemporaryDirectory()).path;
+  try {
+    tmpDirPath = (await getTemporaryDirectory()).path;
+  } catch (e) {
+    // 无 HOME/XDG 的 Linux 会话里 `getTemporaryDirectory()` 会抛
+    // MissingPlatformDirectoryException，而 tmpDirPath 是 late final：先用系统临时
+    // 目录顶上，再把失败交给 runStartupSteps 记日志（Batch4 F3-01）。
+    tmpDirPath = Directory.systemTemp.path;
+    rethrow;
+  }
 }
 
 Future<void> _initAppPath() async {
@@ -128,10 +136,40 @@ final class _ImageCacheMemoryObserver with WidgetsBindingObserver {
   }
 }
 
+/// 启动阶段的一步初始化（名字只用于日志）。
+typedef StartupStep = ({String name, Future<void> Function() run});
+
+/// 并发执行 [steps]（与原来的 `Future.wait` 语义一致），任何一步抛异常都只交给
+/// [onError] 记录，不再往外抛。
+///
+/// `main()` 里 `runApp` 与桌面端 `window.show()` 全在初始化之后：只要这里冒一个
+/// 异常，`main()` 就以错误完成，用户看到的是「双击图标没反应、进程却活着」。
+/// 降级值由各步骤自己填，这里只保证初始化链路不断（Batch4 F3-01）。
+Future<void> runStartupSteps(
+  List<StartupStep> steps, {
+  void Function(StartupStep step, Object error, StackTrace stack)? onError,
+}) async {
+  Future<void> guard(StartupStep step) async {
+    try {
+      await step.run();
+    } catch (error, stack) {
+      onError?.call(step, error, stack);
+    }
+  }
+
+  await Future.wait([for (final step in steps) guard(step)]);
+}
+
+void _onStartupError(StartupStep step, Object error, StackTrace stack) {
+  logger.e('startup: ${step.name} init failed', error: error, stackTrace: stack);
+}
+
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  await _initAppPath();
+  await runStartupSteps([
+    (name: 'appPath', run: _initAppPath),
+  ], onError: _onStartupError);
   try {
     await GStorage.init();
   } catch (e) {
@@ -141,13 +179,18 @@ void main() async {
   }
   ScaledWidgetsFlutterBinding.instance.scaleFactor = Pref.uiScale;
   WidgetsBinding.instance.addObserver(const _ImageCacheMemoryObserver());
-  await Future.wait([
-    _initDownPath(),
-    _initTmpPath(),
-    _initImageCache(),
-    CacheManager.ensureInitialized(),
-    ?FontUtils.init(),
-  ]);
+  await runStartupSteps([
+    (name: 'downPath', run: _initDownPath),
+    (name: 'tmpPath', run: _initTmpPath),
+    (name: 'imageCache', run: _initImageCache),
+    (name: 'cacheManager', run: CacheManager.ensureInitialized),
+    (
+      name: 'font',
+      run: () async {
+        await FontUtils.init();
+      },
+    ),
+  ], onError: _onStartupError);
   Get
     ..lazyPut(AccountService.new)
     ..lazyPut(DownloadService.new);
