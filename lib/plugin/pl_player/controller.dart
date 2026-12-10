@@ -1200,9 +1200,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _recovery.resetForNewMedia();
       _errorGate.resetForNewMedia();
     }
-    // 直播先判：`refetchDataSource` 是视频页在构造时注入、从不清空的全局回调
-    // （`PlPlayerController` 全进程单例），视频页还在路由栈上时直播也会看到非空
-    // 回调 ⇒ 去拉那个视频的 playurl 并把直播页开成它的流（REVIEW-PN P1-1）。
+    // 直播只有在**没有注入自己的重取回调**时才走重开当前地址：
+    // `refetchDataSource` 是进程单例上的字段，视频页注入后直播也看得见，
+    // 所以直播页会在进入时用自己的回调覆盖、离开时按 identical 复原，
+    // 避免拿起别的页面的 playurl（REVIEW-PN P1-1）。
     if (recoveryPathFor(isLive: isLive, hasRefetchDataSource: refetch != null) ==
         RecoveryPath.reopenCurrent) {
       // 没有播放器/没有当前 media 时重开是空操作，不算恢复成功。
