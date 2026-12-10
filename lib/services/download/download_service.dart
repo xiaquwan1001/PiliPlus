@@ -18,6 +18,7 @@ import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliPlus/services/download/download_manager.dart';
+import 'package:PiliPlus/services/download/resume_policy.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/danmaku_utils.dart';
@@ -338,7 +339,9 @@ class DownloadService extends GetxService {
     final danmakuFile = File(
       path.join(entry.entryDirPath, PathUtils.danmakuName),
     );
-    if (isUpdate || !danmakuFile.existsSync()) {
+    if (isUpdate ||
+        !danmakuFile.existsSync() ||
+        !isDanmakuCacheUsable(danmakuFile.lengthSync())) {
       try {
         if (!isUpdate) {
           _updateCurStatus(DownloadStatus.getDanmaku);
@@ -363,7 +366,10 @@ class DownloadService extends GetxService {
           }
           responses.clear();
         }
-        await danmakuFile.writeAsBytes(danmaku.writeToBuffer());
+        // 先写临时文件再 rename，避免进程被杀/断电留下半截 danmaku.pb。
+        final tempFile = File('${danmakuFile.path}.tmp');
+        await tempFile.writeAsBytes(danmaku.writeToBuffer(), flush: true);
+        await tempFile.rename(danmakuFile.path);
 
         return true;
       } catch (e) {
