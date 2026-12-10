@@ -210,11 +210,16 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
         ),
-        OutlinedButton.icon(
-          onPressed: _loginPageCtr.loginByCookie,
-          icon: const Icon(Icons.login),
-          label: const Text('登录'),
-        ),
+        Obx(() {
+          final submitting = _loginPageCtr.submitGuard.isInFlight(
+            LoginSubmitEntry.cookie,
+          );
+          return OutlinedButton.icon(
+            onPressed: submitting ? null : _loginPageCtr.loginByCookie,
+            icon: const Icon(Icons.login),
+            label: Text(submitting ? '登录中…' : '登录'),
+          );
+        }),
       ],
     );
   }
@@ -345,11 +350,16 @@ class _LoginPageState extends State<LoginPage> {
             const SizedBox(width: 20),
           ],
         ),
-        OutlinedButton.icon(
-          onPressed: _loginPageCtr.loginByPassword,
-          icon: const Icon(Icons.login),
-          label: const Text('登录'),
-        ),
+        Obx(() {
+          final submitting = _loginPageCtr.submitGuard.isInFlight(
+            LoginSubmitEntry.password,
+          );
+          return OutlinedButton.icon(
+            onPressed: submitting ? null : _loginPageCtr.loginByPassword,
+            icon: const Icon(Icons.login),
+            label: Text(submitting ? '登录中…' : '登录'),
+          );
+        }),
         const SizedBox(height: 20),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -478,29 +488,40 @@ class _LoginPageState extends State<LoginPage> {
                     ],
                   ),
                 ),
-                Obx(
-                  () => TextButton.icon(
-                    onPressed: _loginPageCtr.smsSendCooldown > 0
+                Obx(() {
+                  final sending = _loginPageCtr.submitGuard.isInFlight(
+                    LoginSubmitEntry.smsSendCode,
+                  );
+                  final cooling = _loginPageCtr.smsSendCooldown > 0;
+                  return TextButton.icon(
+                    onPressed: cooling || sending
                         ? null
                         : _loginPageCtr.sendSmsCode,
                     icon: const Icon(Icons.send),
                     label: Text(
-                      _loginPageCtr.smsSendCooldown > 0
+                      sending
+                          ? '发送中…'
+                          : cooling
                           ? '等待${_loginPageCtr.smsSendCooldown}秒'
                           : '获取验证码',
                     ),
-                  ),
-                ),
+                  );
+                }),
               ],
             ),
           ),
         ),
         const SizedBox(height: 20),
-        OutlinedButton.icon(
-          onPressed: _loginPageCtr.loginBySmsCode,
-          icon: const Icon(Icons.login),
-          label: const Text('登录'),
-        ),
+        Obx(() {
+          final submitting = _loginPageCtr.submitGuard.isInFlight(
+            LoginSubmitEntry.smsCode,
+          );
+          return OutlinedButton.icon(
+            onPressed: submitting ? null : _loginPageCtr.loginBySmsCode,
+            icon: const Icon(Icons.login),
+            label: Text(submitting ? '登录中…' : '登录'),
+          );
+        }),
         const SizedBox(height: 20),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),

@@ -78,6 +78,13 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
 
   @override
   Future<void> onReload() {
+    // 重取（换排序/换筛选/换关键词/删空当前页/错误页重试）不是「接着翻页」：
+    // 必须回到第 1 页并清掉 isEnd，否则刷新语义会用旧页号取回第 N 页，
+    // 前 N-1 页再也取不回来；已到末页的列表此后也会被 loadMore 的 isEnd 永久挡住。
+    // 页号复位走 `page` setter：PageOrderMixin 倒序时把 1 映射成 ceil(count/ps)，
+    // 即倒序的第 1 页，因此翻转排序后无需另外处理。
+    page = 1;
+    isEnd = false;
     loadingState.value = LoadingState<List<T>?>.loading();
     return super.onReload();
   }
