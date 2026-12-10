@@ -896,6 +896,16 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   PlPlayerController get plPlayerController => widget.plPlayerController;
 
+  /// 浮层/错误占位上的重试入口：有 refetch 回调就重新解析地址（manual 视为
+  /// 新恢复会话），否则退化为重开当前 media。
+  void _retryFromUi() {
+    if (plPlayerController.refetchDataSource != null) {
+      plPlayerController.refetchAndPlay(manual: true);
+    } else {
+      plPlayerController.refreshPlayer();
+    }
+  }
+
   bool get isFullScreen => plPlayerController.isFullScreen.value;
 
   late final TransformationController _transformationController;
@@ -1881,10 +1891,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     ),
                     const SizedBox(height: 4),
                     TextButton(
-                      onPressed: () =>
-                          plPlayerController.refetchDataSource != null
-                          ? plPlayerController.refetchAndPlay(manual: true)
-                          : plPlayerController.refreshPlayer(),
+                      onPressed: _retryFromUi,
                       style: TextButton.styleFrom(
                         foregroundColor: Colors.white,
                         minimumSize: const Size(64, 32),
@@ -1901,7 +1908,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   plPlayerController.playerStatus.isPlaying)) {
             return Center(
               child: GestureDetector(
-                onTap: plPlayerController.refreshPlayer,
+                onTap: _retryFromUi,
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: const BoxDecoration(

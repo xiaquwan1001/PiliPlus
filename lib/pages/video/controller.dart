@@ -890,10 +890,14 @@ class VideoDetailController extends GetxController
   /// 由 [PlPlayerController.refetchAndPlay] 负责重开播放器）。
   ///
   /// 返回 true 表示拿到了可用地址。
+  ///
+  /// [keepPlayerOnError] 为 true 时失败只置错误态（保留播放器与错误占位），
+  /// 不回落到封面 poster；自动 refetch 走这个模式，首屏仍用默认 false。
   Future<bool> queryVideoUrl({
     bool fromReset = false,
     bool autoFullScreenFlag = false,
     bool initPlayer = true,
+    bool keepPlayerOnError = false,
   }) async {
     if (isFileSource) {
       await initPlayerIfNeeded(autoFullScreenFlag);
@@ -907,6 +911,7 @@ class VideoDetailController extends GetxController
         autoFullScreenFlag,
         gen,
         initPlayer: initPlayer,
+        keepPlayerOnError: keepPlayerOnError,
       );
     } finally {
       if (gen == _queryGen) {
@@ -916,12 +921,25 @@ class VideoDetailController extends GetxController
   }
 
   Future<DataSource> _refetchDataSource() async {
-    final ok = await queryVideoUrl(fromReset: true, initPlayer: false);
+    final ok = await queryVideoUrl(
+      fromReset: true,
+      initPlayer: false,
+      keepPlayerOnError: true,
+    );
     final video = videoUrl;
     if (!ok || video == null) {
       throw StateError('重新获取播放地址失败');
     }
     return NetworkSource(videoSource: video, audioSource: audioUrl);
+  }
+
+  /// refetch 失败：保留播放器，让 `dataStatus.error` 错误占位（含重试）
+  /// 可见，而不是被 view 的 `!videoState || !autoPlay` gating 换成封面。
+  bool _failRefetch(String message) {
+    plPlayerController
+      ..lastPlayerError.value = message
+      ..dataStatus.value = DataStatus.error;
+    return false;
   }
 
   @pragma('vm:prefer-inline')
@@ -930,6 +948,7 @@ class VideoDetailController extends GetxController
     bool autoFullScreenFlag,
     int gen, {
     bool initPlayer = true,
+    bool keepPlayerOnError = false,
   }) async {
     if (plPlayerController.enableSponsorBlock && isBlock && !fromReset) {
       querySponsorBlock(bvid: bvid, cid: cid.value);
@@ -1020,6 +1039,8 @@ class VideoDetailController extends GetxController
           _urlFetchedAt = DateTime.now();
           if (initPlayer) await initPlayerIfNeeded(autoFullScreenFlag);
           return true;
+        } else if (keepPlayerOnError) {
+          return _failRefetch('视频资源不存在');
         } else {
           SmartDialog.showToast('视频资源不存在');
           _autoPlay.value = false;
@@ -1038,6 +1059,9 @@ class VideoDetailController extends GetxController
           'bvid: $bvid, cid: $cid, seasonId: $seasonId, epId: $epId, '
           'videoType: $_actualVideoType',
         );
+        if (keepPlayerOnError) {
+          return _failRefetch('视频资源不完整');
+        }
         return false;
       }
       final cacheVideoQa = plPlayerController.cacheVideoQa!;
@@ -1074,6 +1098,8 @@ class VideoDetailController extends GetxController
       _urlFetchedAt = DateTime.now();
       if (initPlayer) await initPlayerIfNeeded(autoFullScreenFlag);
       return true;
+    } else if (keepPlayerOnError) {
+      return _failRefetch('重新获取播放地址失败');
     } else {
       _autoPlay.value = false;
       videoState.value = false;
