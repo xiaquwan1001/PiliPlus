@@ -48,6 +48,51 @@ void main() {
     });
   });
 
+  test('host 带 scheme / 结尾斜杠 ⇒ 剥离后再下发（不拼出 http://http://）', () async {
+    for (final raw in [
+      'http://10.0.0.2',
+      'https://10.0.0.2',
+      'HTTP://10.0.0.2',
+      'http://10.0.0.2/',
+      '10.0.0.2/',
+      'http://10.0.0.2/path',
+      '  https://10.0.0.2//  ',
+    ]) {
+      await configure(enabled: true, host: raw, port: '7890');
+      expect(
+        VideoUtils.mpvProxyOptions(),
+        {'http-proxy': 'http://10.0.0.2:7890'},
+        reason: 'host="$raw" 应归一到 http://10.0.0.2:7890',
+      );
+    }
+  });
+
+  test('normalizeProxyHost 只接受合法主机名', () {
+    expect(VideoUtils.normalizeProxyHost('http://1.2.3.4/'), '1.2.3.4');
+    // 误贴路径：只取主机部分（路径对 mpv 的 http-proxy 是非法值）
+    expect(VideoUtils.normalizeProxyHost('http://1.2.3.4/my.pac'), '1.2.3.4');
+    expect(VideoUtils.normalizeProxyHost(' proxy.lan '), 'proxy.lan');
+    expect(VideoUtils.normalizeProxyHost('http://'), isNull);
+    expect(VideoUtils.normalizeProxyHost('http:///path'), isNull);
+  });
+
+  test('host 里粘进了端口 / 路径外的垃圾 ⇒ 不下发（不留 http://h:p:p）', () async {
+    for (final raw in [
+      'http://10.0.0.2:7890',
+      '10.0.0.2:7890',
+      'socks5://10.0.0.2',
+      '10.0.0.2 7890',
+      '10.0.0.2?x=1',
+    ]) {
+      await configure(enabled: true, host: raw, port: '7890');
+      expect(
+        VideoUtils.mpvProxyOptions(),
+        isEmpty,
+        reason: 'host="$raw" 不能拼出非法 --http-proxy',
+      );
+    }
+  });
+
   test('host 为空 / 端口非法 / 端口越界 ⇒ 不下发（保持直连）', () async {
     for (final (host, port) in [
       ('', '7890'),
