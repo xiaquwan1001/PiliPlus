@@ -107,7 +107,7 @@ void main() {
   });
 
   group('Request.dioErrorResponse', () {
-    test('keeps server body, headers and marks dioErrorType', () async {
+    test('HTTP 4xx JSON body keeps its risk-control code', () async {
       final options = _options();
       final normalized = await Request.dioErrorResponse(
         DioException(
@@ -124,7 +124,7 @@ void main() {
         ),
       );
       expect(normalized.statusCode, 412);
-      expect(normalized.data['code'], -1);
+      expect(normalized.data['code'], -352);
       expect(normalized.data['message'], '风控校验失败');
       expect(normalized.headers.value('retry-after'), '3');
       expect(normalized.requestOptions.extra['dioErrorType'], 'badResponse');

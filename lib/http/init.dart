@@ -278,8 +278,9 @@ class Request {
     );
   }
 
-  /// DioException → 伪 Response：保留服务端 body/headers，code 统一为 -1，
-  /// 并通过 `extra['dioErrorType']` 保留可区分的错误类型（cancel 等）。
+  /// DioException → 伪 Response：保留服务端 body/headers，保留 body 内的 int
+  /// `code`（如 HTTP 4xx JSON 中的 -352/-412），无效时回填 -1，并通过
+  /// `extra['dioErrorType']` 保留可区分的错误类型（cancel 等）。
   @visibleForTesting
   static Future<Response> dioErrorResponse(DioException e) async {
     final options = e.requestOptions.copyWith(
@@ -287,16 +288,18 @@ class Request {
     );
     final message = await AccountManager.dioError(e);
     final raw = e.response?.data;
+    final rawCode = raw is Map ? raw['code'] : null;
+    final code = rawCode is int ? rawCode : -1;
     final Map data;
     if (raw is Map) {
       data = {
         ...raw,
-        'code': -1,
+        'code': code,
         if (!raw.containsKey('message')) 'message': message,
       };
     } else {
       data = {
-        'code': -1,
+        'code': code,
         'message': message,
         if (raw != null && raw != '') 'data': raw,
       };
