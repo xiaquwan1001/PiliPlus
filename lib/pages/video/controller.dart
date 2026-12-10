@@ -63,6 +63,7 @@ import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/reply_scheme_helper.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
@@ -337,11 +338,25 @@ class VideoDetailController extends GetxController
   final isLoginVideo = Accounts.get(AccountType.video).isLogin;
 
   late final watchProgress = GStorage.watchProgress;
+
+  /// 播放进度按账号隔离（AUDIT §1.3 P2）；匿名时 mid = 0，沿用旧键。
+  final progressMid = Accounts.get(AccountType.video).mid;
+
   void cacheLocalProgress() {
     if (plPlayerController.playerStatus.isCompleted) {
-      watchProgress.put(cid.value.toString(), entry.totalTimeMilli);
+      WatchProgressStore.save(
+        watchProgress,
+        mid: progressMid,
+        cid: cid.value,
+        progress: entry.totalTimeMilli,
+      );
     } else if (playedTime case final playedTime?) {
-      watchProgress.put(cid.value.toString(), playedTime.inMilliseconds);
+      WatchProgressStore.save(
+        watchProgress,
+        mid: progressMid,
+        cid: cid.value,
+        progress: playedTime.inMilliseconds,
+      );
     }
   }
 
@@ -386,7 +401,12 @@ class VideoDetailController extends GetxController
       width: entry.ep?.width ?? entry.pageData?.width ?? 1,
       height: entry.ep?.height ?? entry.pageData?.height ?? 1,
     );
-    if (watchProgress.get(cid.value.toString()) case final int progress?) {
+    if (WatchProgressStore.read(
+          watchProgress,
+          mid: progressMid,
+          cid: cid.value,
+        )
+        case final int progress?) {
       if (progress >= entry.totalTimeMilli - 400) {
         defaultST = Duration.zero;
       } else {

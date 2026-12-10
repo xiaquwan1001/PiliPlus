@@ -13,8 +13,10 @@ import 'package:PiliPlus/pages/download/detail/widgets/item.dart';
 import 'package:PiliPlus/pages/download/download/controller.dart';
 import 'package:PiliPlus/pages/download/download_action_mixin.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart'
@@ -157,7 +159,11 @@ class _DownloadDetailPageState extends State<DownloadDetailPage>
                                 removeList: true,
                               );
                             }
-                            GStorage.watchProgress.delete(entry.cid.toString());
+                            WatchProgressStore.delete(
+                              GStorage.watchProgress,
+                              mid: Accounts.video.mid,
+                              cids: [entry.cid],
+                            );
                           },
                           controller: this,
                         );
@@ -186,8 +192,10 @@ class _DownloadDetailPageState extends State<DownloadDetailPage>
         final isDeleteAll = allChecked.length == _downloadItems.length;
         await Future.wait([
           if (isDeleteAll) _closeSub(),
-          GStorage.watchProgress.deleteAll(
-            allChecked.map((e) => e.cid.toString()),
+          WatchProgressStore.delete(
+            GStorage.watchProgress,
+            mid: Accounts.video.mid,
+            cids: allChecked.map((e) => e.cid),
           ),
           for (final entry in allChecked)
             downloadService.deleteDownload(
