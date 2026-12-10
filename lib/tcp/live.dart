@@ -188,6 +188,11 @@ class LiveMessageStream {
   /// 单次断开后的最大连续重连次数
   static const int _defaultMaxReconnectAttempts = 5;
 
+  /// op=8 认证回包里表示 token 失效的 code（-101 未登录/token 非法、
+  /// -111 token 过期、-400 参数或房间非法）：服务端不会再推任何帧，
+  /// 只有重新进房换 token 才能恢复 ⇒ 立即停，不消耗重连预算。
+  static const Set<int> tokenInvalidCodes = {-101, -111, -400};
+
   final Duration heartbeatTimeout;
   final int maxReconnectAttempts;
 
@@ -386,7 +391,13 @@ class LiveMessageStream {
       if (header.operationCode == 8) {
         final code = _authCode(data, header);
         if (code != null && code != 0) {
-          _onAuthFailure(code);
+          // token 类失败靠重连恢复不了（服务端换 token 才可能好）；
+          // 其余非 0 code（风控/限流等）按普通断开走重连预算。
+          if (tokenInvalidCodes.contains(code)) {
+            _onAuthFailure(code);
+          } else {
+            _onDisconnected('认证回包 code=$code');
+          }
           return;
         }
         _heartBeat();
@@ -418,7 +429,7 @@ class LiveMessageStream {
     }
   }
 
-  /// op=8 认证回包里的 code（非 0 表示 token 失效）；解析不出则返回 null
+  /// op=8 认证回包里的 code（非 0 表示认证被拒）；解析不出则返回 null
   int? _authCode(Uint8List data, PackageHeaderRes header) {
     try {
       final body = jsonDecode(
@@ -435,6 +446,7 @@ class LiveMessageStream {
 
   /// token 失效时服务端不会推送任何帧，等 watchdog 超时再重连会静默 ~6 分钟；
   /// 认证失败必须立即停（不消耗重连配额）并提示用户重新进房。
+  /// 只对 [tokenInvalidCodes] 生效：其余非 0 code 走 [_onDisconnected]。
   void _onAuthFailure(int code) {
     _active = false;
     if (kDebugMode) logger.w("$logTag 认证失败 $hashCode: code=$code");

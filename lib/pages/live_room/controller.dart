@@ -288,6 +288,9 @@ class LiveRoomController extends GetxController
   @override
   void onClose() {
     stopService();
+    // 播放器是全进程单例：退出直播间后必须复位直播标记，否则返回视频页后
+    // 的点播 403 恢复会误判成直播、只重开同一失效地址。
+    plPlayerController.resetToVodSource();
     super.onClose();
   }
 

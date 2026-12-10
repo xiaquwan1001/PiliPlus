@@ -156,6 +156,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   final RxBool controlsLock = false.obs;
 
   final RxBool isFullScreen = false.obs;
+  /// 当前播放来源是不是直播。写入规则：只有明确的直播来源
+  /// （[getInstance] 的 `isLive: true`、`setDataSource(isLive: true)`）能置真，
+  /// 复位走 [resetToVodSource]。
   bool isLive = false;
 
   bool _isVertical = false;
@@ -712,11 +715,26 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   // 获取实例 传参
+  ///
+  /// [isLive] 只用于把实例标记成**直播来源**：本实例是单例，点播页面同样
+  /// 调用本方法（默认 `isLive: false`），如果在这里顺手复位，直播标记就会随
+  /// 调用顺序漂移（视频页→直播间→返回视频页的窗口期内点播 403 恢复会被
+  /// 误判成直播）。复位只有一个出口：[resetToVodSource]。
   static PlPlayerController getInstance({bool isLive = false}) {
     // 如果实例尚未创建，则创建一个新实例
-    return (_instance ??= PlPlayerController._())
-      ..isLive = isLive
-      .._playerCount += 1;
+    final instance = _instance ??= PlPlayerController._();
+    if (isLive) {
+      instance.isLive = true;
+    }
+    return instance.._playerCount += 1;
+  }
+
+  /// 直播间退出：共享实例回到点播语义。
+  ///
+  /// 单例被视频页与直播间共用，离开直播间后若不复位，返回视频页的点播
+  /// 403 恢复会走 [recoveryPathFor] 的直播分支——只重开同一失效地址。
+  void resetToVodSource() {
+    isLive = false;
   }
 
   bool _processing = false;

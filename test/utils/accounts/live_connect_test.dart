@@ -120,4 +120,56 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 1300));
     expect(server.connectionCount, 1);
   });
+
+  test('全部 token 类 code（-101/-111/-400）都快速停连', () async {
+    for (final code in const [-101, -111, -400]) {
+      final toasts = <String>[];
+      final server = _FakeDanmakuServer(authFailCode: code);
+      await server.start();
+      addTearDown(server.stop);
+      final stream = _stream(server, toast: toasts.add);
+      await stream.init();
+      await server.firstConnection;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      expect(toasts, hasLength(1), reason: 'code=$code');
+      expect(toasts.single, contains('认证失败'), reason: 'code=$code');
+      expect(server.sockets.single.readyState, WebSocket.closed);
+      await Future<void>.delayed(const Duration(milliseconds: 1300));
+      expect(server.connectionCount, 1, reason: 'code=$code');
+
+      stream.close();
+    }
+  });
+
+  test('非 token 类 op=8 失败码走重连预算，不永久停连', () async {
+    final toasts = <String>[];
+    // 风控/限流类 code：服务端可能下一条就放行，重连有意义
+    final server = _FakeDanmakuServer(authFailCode: 60004);
+    await server.start();
+    addTearDown(server.stop);
+
+    final stream = LiveMessageStream(
+      streamToken: 'token',
+      roomId: 1,
+      uid: 2,
+      servers: [server.url],
+      maxReconnectAttempts: 2,
+      toast: toasts.add,
+    );
+    await stream.init();
+    await server.firstConnection;
+    // 第一次重连退避 1s
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+
+    expect(
+      server.connectionCount,
+      greaterThanOrEqualTo(2),
+      reason: '非 token 类失败码必须靠重连预算重试，而不是一次就永久停',
+    );
+    // 也不该看到 token 失效那句「请重新进入直播间」
+    expect(toasts.where((t) => t.contains('认证失败')), isEmpty);
+
+    stream.close();
+  });
 }
