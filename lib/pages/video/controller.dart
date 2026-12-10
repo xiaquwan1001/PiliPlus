@@ -729,7 +729,8 @@ class VideoDetailController extends GetxController
     final currentVideoQa = this.currentVideoQa.value;
     if (currentVideoQa == null) return;
     if (!isFileSource && isPlayUrlStale) {
-      await queryVideoUrl(fromReset: true);
+      // 只重取地址，随即由下面的 playerInit 完成一次重开（避免双开）
+      await queryVideoUrl(fromReset: true, initPlayer: false);
       if (isClosed) return;
     }
     _autoPlay.value = true;
