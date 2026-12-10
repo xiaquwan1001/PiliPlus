@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/retry_interceptor.dart';
 import 'package:PiliPlus/http/user.dart';
@@ -59,45 +60,62 @@ class Request {
     }
   }
 
-  static Future<void> buvidActive(Account account) async {
-    // 这样线程不安全, 但仍按预期进行
-    if (account.activated) return;
-    account.activated = true;
+  /// 「先置位再请求」的互斥：请求失败必须回滚，否则本进程不会再重试 buvid 激活。
+  @visibleForTesting
+  static Future<void> activateTask({
+    required bool Function() isActivated,
+    required void Function(bool value) setActivated,
+    required Future<void> Function() task,
+  }) async {
+    if (isActivated()) return;
+    setActivated(true);
     try {
-      // final html = await Request().get(Api.dynamicSpmPrefix,
-      //     options: Options(extra: {'account': account}));
-      // final String spmPrefix = _spmPrefixExp.firstMatch(html.data)!.group(1)!;
-      final String randPngEnd = base64.encode([
-        ...Iterable<int>.generate(32, (_) => Utils.random.nextInt(256)),
-        0,
-        0,
-        0,
-        0,
-        73,
-        69,
-        78,
-        68,
-        ...Iterable<int>.generate(4, (_) => Utils.random.nextInt(256)),
-      ]);
+      await task();
+    } catch (_) {
+      setActivated(false);
+    }
+  }
 
-      final jsonData = json.encode({
-        '3064': 1,
-        '39c8': '333.1387.fp.risk',
-        '3c43': {
-          'adca': 'Linux',
-          'bfe9': randPngEnd.substring(randPngEnd.length - 50),
-        },
-      });
+  static Future<void> buvidActive(Account account) => activateTask(
+    isActivated: () => account.activated,
+    setActivated: (value) => account.activated = value,
+    task: () => _activateBuvid(account),
+  );
 
-      await Request().post(
-        Api.activateBuvidApi,
-        data: {'payload': jsonData},
-        options: Options(
-          extra: {'account': account},
-          contentType: Headers.jsonContentType,
-        ),
-      );
-    } catch (_) {}
+  static Future<void> _activateBuvid(Account account) async {
+    // final html = await Request().get(Api.dynamicSpmPrefix,
+    //     options: Options(extra: {'account': account}));
+    // final String spmPrefix = _spmPrefixExp.firstMatch(html.data)!.group(1)!;
+    final String randPngEnd = base64.encode([
+      ...Iterable<int>.generate(32, (_) => Utils.random.nextInt(256)),
+      0,
+      0,
+      0,
+      0,
+      73,
+      69,
+      78,
+      68,
+      ...Iterable<int>.generate(4, (_) => Utils.random.nextInt(256)),
+    ]);
+
+    final jsonData = json.encode({
+      '3064': 1,
+      '39c8': '333.1387.fp.risk',
+      '3c43': {
+        'adca': 'Linux',
+        'bfe9': randPngEnd.substring(randPngEnd.length - 50),
+      },
+    });
+
+    await Request().post(
+      Api.activateBuvidApi,
+      data: {'payload': jsonData},
+      options: Options(
+        extra: {'account': account},
+        contentType: Headers.jsonContentType,
+      ),
+    );
   }
 
   static Dio _cloneHttp11Dio() {
@@ -133,6 +151,15 @@ class Request {
     Connectivity().onConnectivityChanged.skip(1).listen(_onConnectivityChanged);
   }
 
+  /// 证书放宽的唯一开关：debug 或用户显式开启，代理模式不再额外放宽。
+  /// 与 `main.dart` 的 `_CustomHttpOverrides` 保持同一语义。
+  @visibleForTesting
+  static bool trustAnyCertificate({
+    required bool enableSystemProxy,
+    required bool debugMode,
+    required bool prefAllow,
+  }) => debugMode || prefAllow;
+
   static (IOHttpClientAdapter, ConnectionManager?) _createPool() {
     final bool enableSystemProxy;
     late final String systemProxyHost;
@@ -145,16 +172,21 @@ class Request {
       enableSystemProxy = false;
     }
 
+    final trustBadCertificate = trustAnyCertificate(
+      enableSystemProxy: enableSystemProxy,
+      debugMode: kDebugMode,
+      prefAllow: Pref.badCertificateCallback,
+    );
     final http11Adapter = IOHttpClientAdapter(
-      createHttpClient: enableSystemProxy
-          ? () => HttpClient()
-              ..idleTimeout = const Duration(seconds: 15)
-              ..autoUncompress = false
-              ..findProxy = ((_) => 'PROXY $systemProxyHost:$systemProxyPort')
-              ..badCertificateCallback = (cert, host, port) => true
-          : () => HttpClient()
-              ..idleTimeout = const Duration(seconds: 15)
-              ..autoUncompress = false, // Http2Adapter没有自动解压, 统一行为
+      createHttpClient: () => HttpClient()
+        ..idleTimeout = const Duration(seconds: 15)
+        ..autoUncompress = false // Http2Adapter没有自动解压, 统一行为
+        ..findProxy = enableSystemProxy
+            ? ((_) => 'PROXY $systemProxyHost:$systemProxyPort')
+            : null
+        ..badCertificateCallback = trustBadCertificate
+            ? (_, _, _) => true
+            : null,
     );
 
     final connectionManager = _enableHttp2
@@ -167,8 +199,10 @@ class Request {
                       host: systemProxyHost,
                       port: systemProxyPort,
                     )
-                    ..onBadCertificate = (_) => true
-                : Pref.badCertificateCallback
+                    ..onBadCertificate = trustBadCertificate
+                        ? (_) => true
+                        : null
+                : trustBadCertificate
                 ? (_, config) => config.onBadCertificate = (_) => true
                 : null,
           )
@@ -195,27 +229,37 @@ class Request {
     } catch (_) {}
   }
 
+  /// connect/receive/send 共用同一默认超时；单请求可用 `Options` 覆盖。
+  /// send 超时不可省：服务端不读 body 时上传会永久挂起。
+  @visibleForTesting
+  static const requestTimeout = Duration(milliseconds: 10000);
+
+  @visibleForTesting
+  static BaseOptions buildBaseOptions({required bool enableHttp2}) =>
+      BaseOptions(
+        //请求基地址,可以包含子路径
+        baseUrl: HttpString.apiBaseUrl,
+        //连接服务器超时时间，单位是毫秒.
+        connectTimeout: requestTimeout,
+        //响应流上前后两次接受到数据的间隔，单位为毫秒。
+        receiveTimeout: requestTimeout,
+        //发送请求体超时时间，单位为毫秒。
+        sendTimeout: requestTimeout,
+        //Http请求头.
+        headers: {
+          'user-agent': 'Dart/3.6 (dart:io)', // Http2Adapter不会自动添加标头
+          if (!enableHttp2) 'connection': 'keep-alive',
+          'accept-encoding': 'br,gzip',
+        },
+        responseDecoder: _responseDecoder, // Http2Adapter没有自动解压
+        persistentConnection: true,
+      );
+
   /*
    * config it and create
    */
   Request._internal() {
-    //BaseOptions、Options、RequestOptions 都可以配置参数，优先级别依次递增，且可以根据优先级别覆盖参数
-    BaseOptions options = BaseOptions(
-      //请求基地址,可以包含子路径
-      baseUrl: HttpString.apiBaseUrl,
-      //连接服务器超时时间，单位是毫秒.
-      connectTimeout: const Duration(milliseconds: 10000),
-      //响应流上前后两次接受到数据的间隔，单位为毫秒。
-      receiveTimeout: const Duration(milliseconds: 10000),
-      //Http请求头.
-      headers: {
-        'user-agent': 'Dart/3.6 (dart:io)', // Http2Adapter不会自动添加标头
-        if (!_enableHttp2) 'connection': 'keep-alive',
-        'accept-encoding': 'br,gzip',
-      },
-      responseDecoder: _responseDecoder, // Http2Adapter没有自动解压
-      persistentConnection: true,
-    );
+    final options = buildBaseOptions(enableHttp2: _enableHttp2);
 
     final (h11, connectionManager) = _createPool();
 
@@ -286,7 +330,10 @@ class Request {
     final options = e.requestOptions.copyWith(
       extra: {...e.requestOptions.extra, 'dioErrorType': e.type.name},
     );
-    final message = await AccountManager.dioError(e);
+    // 429/5xx 等 HTTP 状态码优先给风控/限流文案，其余回退到 dio 错误类型文案。
+    final message =
+        errorMessage(e.response?.statusCode) ??
+        await AccountManager.dioError(e);
     final raw = e.response?.data;
     final rawCode = raw is Map ? raw['code'] : null;
     final code = rawCode is int ? rawCode : -1;
