@@ -8,7 +8,7 @@ abstract class CommonDataController<R, T> extends CommonController<R, T> {
 
   @override
   Future<void> queryData([bool isRefresh = true]) async {
-    if (isLoading) return;
+    // 详情页没有分页，refresh 不再被在飞请求挡住（A2）：新请求获胜，旧响应按代际丢弃。
     final gen = beginReqGen();
     isLoading = true;
     try {

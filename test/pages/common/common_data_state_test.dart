@@ -24,7 +24,8 @@ class FakeDataController extends CommonDataController<String, String> {
   }
 
   @override
-  void onRefreshErrorToast(String? errMsg) => toasts.add(errMsg);
+  void onRefreshErrorToast(String? errMsg, {bool keptData = true}) =>
+      toasts.add(errMsg);
 }
 
 void main() {
@@ -85,6 +86,27 @@ void main() {
       await reload;
 
       expect(controller.loadingState.value.data, 'ok');
+      expect(controller.isLoading, isFalse);
+    });
+
+    test('refresh 在飞时再次 refresh → 旧响应丢弃、新响应生效', () async {
+      final controller = FakeDataController();
+
+      final stale = controller.queryData();
+      final latest = controller.onRefresh();
+      expect(controller.callCount, 2, reason: 'refresh 不得被在飞请求挡住');
+
+      controller.requests[0].complete(const Success('stale'));
+      await stale;
+      expect(
+        controller.loadingState.value,
+        isA<Loading>(),
+        reason: '旧代际响应必须丢弃',
+      );
+
+      controller.requests[1].complete(const Success('fresh'));
+      await latest;
+      expect(controller.loadingState.value.data, 'fresh');
       expect(controller.isLoading, isFalse);
     });
   });

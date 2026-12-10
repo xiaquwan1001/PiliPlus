@@ -36,7 +36,28 @@ class FakeListController extends CommonListController<String, String> {
   bool get endIfNullOrEmpty => false;
 
   @override
-  void onRefreshErrorToast(String? errMsg) => toasts.add(errMsg);
+  void onRefreshErrorToast(String? errMsg, {bool keptData = true}) =>
+      toasts.add(errMsg);
+}
+
+/// 子类自己接管页哨兵的形态：override onRefresh 后直接 queryData（page=0 表示首屏/换个 freshIdx）。
+class SentinelListController extends FakeListController {
+  @override
+  Future<void> onRefresh() {
+    page = 0;
+    return queryData();
+  }
+}
+
+/// 重写 handleError 并声称"已自行处理"的形态（rcmd 保留上次推荐、member 降级为 Success(null)）。
+class HandledListController extends FakeListController {
+  int handleErrorCalls = 0;
+
+  @override
+  bool handleError(String? errMsg) {
+    handleErrorCalls++;
+    return true;
+  }
 }
 
 void main() {
@@ -154,6 +175,66 @@ void main() {
       await retry;
       expect(controller.loadingState.value.data, ['fresh']);
       expect(controller.isLoading, isFalse);
+    });
+  });
+
+  group('CommonListController 页哨兵（子类 override onRefresh）', () {
+    test('子类 onRefresh 把 page 置 0 → customGetData 看到 page==0', () async {
+      final controller = SentinelListController();
+
+      final refresh = controller.onRefresh();
+      expect(
+        controller.requestedPages,
+        [0],
+        reason: '基类不得把子类的 page=0 首屏哨兵改写成 1',
+      );
+
+      controller.requests.single.complete(const Success('fresh'));
+      await refresh;
+      expect(controller.loadingState.value.data, ['fresh']);
+      expect(controller.page, 1, reason: '成功后按原语义 page++');
+    });
+
+    test('直接调 queryData()（onInit 路径，page 已是 0）不得被重置为 1', () async {
+      final controller = FakeListController()..page = 0;
+
+      final request = controller.queryData();
+      expect(controller.requestedPages, [0]);
+      expect(controller.page, 0);
+
+      controller.requests.single.complete(const Success('first'));
+      await request;
+      expect(controller.loadingState.value.data, ['first']);
+      expect(controller.page, 1);
+    });
+
+    test('首刷失败（无旧数据）仍先调 handleError；返回 true 则不置 Error', () async {
+      final controller = HandledListController();
+
+      final first = controller.queryData();
+      controller.requests.single.complete(const Error('boom'));
+      await first;
+
+      expect(controller.handleErrorCalls, 1, reason: '子类勾子必须保留（member 的 tab/用户名副作用）');
+      expect(controller.loadingState.value, isA<Loading>(), reason: '状态由子类决定');
+      expect(controller.toasts, ['boom']);
+      expect(controller.isLoading, isFalse);
+    });
+
+    test('有旧数据时 handleError 返回 true → 保留数据并提示', () async {
+      final controller = HandledListController();
+
+      final first = controller.queryData();
+      controller.requests[0].complete(const Success('p1'));
+      await first;
+
+      final refresh = controller.onRefresh();
+      controller.requests[1].complete(const Error('网络错误'));
+      await refresh;
+
+      expect(controller.handleErrorCalls, 1);
+      expect(controller.loadingState.value.data, ['p1']);
+      expect(controller.toasts, ['网络错误']);
     });
   });
 }
