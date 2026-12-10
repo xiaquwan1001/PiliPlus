@@ -75,6 +75,36 @@ const int _kMaxChatCount = 500;
 const int _kTrimCount = _kMaxChatCount + 50;
 const int _kSafeTrimIndex = 200;
 
+/// 直播取流的代际闸。
+///
+/// `queryLiveUrl` 的每个 `await` 之后都过一遍：`close()`（退出直播间）或
+/// `next()`（换画质/重取等新的一轮）之后，在飞的旧响应作废——不再
+/// `setDataSource(isLive: true)` 到全进程单例播放器、不再弹窗。
+class LiveUrlGeneration {
+  int _gen = 0;
+  bool _closed = false;
+
+  /// 开始新一轮取流，返回本轮代际号。
+  int next() => ++_gen;
+
+  /// 页面关闭：之后任何在飞的响应都作废。
+  void close() => _closed = true;
+
+  /// [gen] 这一轮取流的响应是否已作废。
+  bool isStale(int gen) => _closed || gen != _gen;
+}
+
+/// [CodecItem.urlInfo] 里除 [primaryIndex] 外的其余 host 拼成的备用 CDN 地址。
+///
+/// 直播单 host 403 时 `PlPlayerController._rotateCandidate` 要有候选才轮换，
+/// 之前 `NetworkSource(backups:)` 恒为空 ⇒ 直接落错误占位（F1-02）。
+List<String> liveBackupUrls(CodecItem item, String primary, int primaryIndex) {
+  return <String>[
+    for (var i = 0; i < item.urlInfo.length; i++)
+      if (i != primaryIndex) VideoUtils.getLiveCdnUrl(item, index: i),
+  ].where((url) => url != primary).toSet().toList(growable: false);
+}
+
 class LiveRoomController extends GetxController
     with
         _LiveDataMixin,
@@ -88,13 +118,29 @@ class LiveRoomController extends GetxController
         _LiveDMStreamMixin,
         _LiveSizeMixin,
         _LiveLikeMixin {
-  LiveRoomController(this.heroTag);
+  LiveRoomController(this.heroTag) {
+    // 字段初始化跑在构造体之前，这里同步覆盖共享单例上的 `refetchDataSource`，
+    // 早于 onInit 的第一次取流 ⇒ 直播期间播放器看到的恢复回调一定是本房间的。
+    // 视频页注入的回调（`pages/video/controller.dart:454`）在 [onClose] 复原。
+    _prevRefetchDataSource = plPlayerController.refetchDataSource;
+    plPlayerController.refetchDataSource = _refetchLiveSource;
+  }
   final String heroTag;
 
   @override
   int roomId = Get.arguments;
   @override
   final plPlayerController = PlPlayerController.getInstance(isLive: true);
+
+  /// 进入直播间前共享播放器上的恢复回调（通常是视频页的），退出时复原。
+  Future<DataSource> Function()? _prevRefetchDataSource;
+
+  /// 直播取流的代际闸：每个 `await` 之后都过一遍，关页/新一轮取流后
+  /// 在飞的旧响应一律作废。
+  final _liveUrlGen = LiveUrlGeneration();
+
+  /// 当前地址的备用 CDN（`url_info` 里除当前 index 外的其余 host）。
+  List<String> _liveBackups = const <String>[];
 
   void startService({bool startDM = true}) {
     _startLiveTimeTimer();
@@ -119,15 +165,30 @@ class LiveRoomController extends GetxController
     }
   }
 
+  /// 当前直播地址 + 备用 CDN；页面已关闭或还没取到地址时返回 null
+  /// （迟到的取流结果不得再 `setDataSource(isLive: true)` 到共享单例上）。
+  NetworkSource? _liveSource() {
+    final url = videoUrl;
+    if (isClosed || url == null) {
+      return null;
+    }
+    return NetworkSource(
+      videoSource: url,
+      audioSource: null,
+      backups: _liveBackups,
+    );
+  }
+
   Future<void>? playerInit({
     bool autoplay = true,
     bool autoFullScreenFlag = false,
   }) {
-    if (videoUrl == null) {
+    final source = _liveSource();
+    if (source == null) {
       return null;
     }
     return plPlayerController.setDataSource(
-      NetworkSource(videoSource: videoUrl!, audioSource: null),
+      source,
       isLive: true,
       autoplay: autoplay,
       isVertical: isPortrait.value,
@@ -135,17 +196,43 @@ class LiveRoomController extends GetxController
     );
   }
 
-  Future<void> queryLiveUrl({bool autoFullScreenFlag = false}) async {
+  /// 错误/看门狗恢复用的重取流回调：注入给共享单例播放器，
+  /// `player_error_policy.dart` 的 `recoveryPathFor` 因此对直播走
+  /// `RecoveryPath.refetchFromPage`（而不是重开同一失效地址）。
+  ///
+  /// 直播地址（`UrlInfo.extra` 是带签名的 query）会过期，重开同一地址
+  /// 永远救不回来（F1-01）；页面已关闭时抛错，不把别的页面的播放器开成
+  /// 本房间的流。
+  ///
+  /// `initPlayer: false`：只刷新地址，重开由调用方（`refetchAndPlay`）的
+  /// `_applyDataSource` 做——否则同一地址会被连开两次（与视频页
+  /// `queryVideoUrl(initPlayer: false)` 同一约定）。
+  Future<DataSource> _refetchLiveSource() async {
+    await queryLiveUrl(initPlayer: false);
+    final source = _liveSource();
+    if (source == null) {
+      throw StateError('直播间已退出或未取到播放地址');
+    }
+    return source;
+  }
+
+  Future<void> queryLiveUrl({
+    bool autoFullScreenFlag = false,
+    bool initPlayer = true,
+  }) async {
+    final gen = _liveUrlGen.next();
     currentQn.value ??= .fromCode(
       await ConnectivityUtils.isWiFi
           ? Pref.liveQuality
           : Pref.liveQualityCellular,
     );
+    if (_liveUrlGen.isStale(gen)) return;
     final res = await LiveHttp.liveRoomInfo(
       roomId: roomId,
       qn: currentQn.value!.code,
       onlyAudio: plPlayerController.onlyPlayAudio.value,
     );
+    if (_liveUrlGen.isStale(gen)) return;
     if (res case Success(:final response)) {
       if (response.liveStatus != 1) {
         _showDialog('当前直播间未开播');
@@ -178,9 +265,11 @@ class LiveRoomController extends GetxController
           formatIndex: formatIndex,
           codecIndex: codecIndex,
           liveUrlIndex: liveUrlIndex,
+          initPlayer: initPlayer,
         ),
         if (!isLoaded.value && isMainLogin) _fetchBlockRules(),
       ]);
+      if (_liveUrlGen.isStale(gen)) return;
       isLoaded.value = true;
     } else {
       _showDialog(res.toString());
@@ -225,7 +314,11 @@ class LiveRoomController extends GetxController
     int formatIndex = 0,
     int codecIndex = 0,
     int liveUrlIndex = 0,
+    bool initPlayer = true,
   }) {
+    if (isClosed) {
+      return null;
+    }
     this.streamIndex = streamIndex;
     this.formatIndex = formatIndex;
     this.codecIndex = codecIndex;
@@ -240,8 +333,10 @@ class LiveRoomController extends GetxController
     acceptQnList = item.acceptQn;
     // 以服务端返回的码率为准
     currentQn.value = item.currentQn;
-    videoUrl = VideoUtils.getLiveCdnUrl(item, index: liveUrlIndex);
-    return playerInit()?.whenComplete(_startSizeSub);
+    final primary = VideoUtils.getLiveCdnUrl(item, index: liveUrlIndex);
+    videoUrl = primary;
+    _liveBackups = liveBackupUrls(item, primary, liveUrlIndex);
+    return initPlayer ? playerInit()?.whenComplete(_startSizeSub) : null;
   }
 
   Future<void> queryLiveInfoH5() async {
@@ -257,6 +352,9 @@ class LiveRoomController extends GetxController
   }
 
   void _showDialog(String title) {
+    if (isClosed) {
+      return;
+    }
     showDialog(
       context: Get.context!,
       builder: (_) => AlertDialog(
@@ -287,10 +385,19 @@ class LiveRoomController extends GetxController
 
   @override
   void onClose() {
+    // 在飞的取流响应全部作废：迟到的 `queryLiveUrl` 不得把本房间的流
+    // `setDataSource(isLive: true)` 开进正在被别的页面使用的单例播放器，
+    // 也不得用 `Get.context!` 在别的页面弹窗（F1-03）。
+    _liveUrlGen.close();
     stopService();
     // 播放器是全进程单例：退出直播间后必须复位直播标记，否则返回视频页后
     // 的点播 403 恢复会误判成直播、只重开同一失效地址。
     plPlayerController.resetToVodSource();
+    // 只恢复自己装的回调：既不给单例留下已关闭直播间的闭包，也不剥掉
+    // 视频页原本注入的回调（REVIEW-PN P1-1 的劫持面反向）。
+    if (plPlayerController.refetchDataSource == _refetchLiveSource) {
+      plPlayerController.refetchDataSource = _prevRefetchDataSource;
+    }
     super.onClose();
   }
 

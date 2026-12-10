@@ -44,9 +44,51 @@ class ShutdownTimerService {
   int _durationInMinutes = 0;
   _ShutdownType _shutdownType = .pause;
 
-  bool _isWaiting = false;
-  bool get isWaiting => _isWaiting;
+  /// 到点后是否在等「当前视频播完」。等待态绑定到当时的媒体身份：
+  /// 换了视频 / 页面（cid 变了）就自动失效，不会让下一个视频播完时退出 App。
+  bool _waiting = false;
+  Object? _waitingMedia;
+
+  /// 媒体身份解析：默认取当前播放器的 cid；单测可替换。
+  /// 只有等待态用它判归属，定时器本身与页面无关。
+  Object? Function()? mediaKey;
+
+  bool get isWaiting =>
+      _waiting &&
+      (_waitingMedia == null || _waitingMedia == _currentMediaKey());
   bool _waitUntilCompleted = false;
+
+  /// 退出动作（单测可替换，避免在测试进程里直接 exit）。
+  VoidCallback? onExit;
+
+  Object? _currentMediaKey() {
+    final resolve = mediaKey;
+    return resolve != null ? resolve() : PlPlayerController.instance?.cid;
+  }
+
+  void _clearWaiting() {
+    _waiting = false;
+    _waitingMedia = null;
+  }
+
+  /// 进入等待态：计时已到点，只剩「等当前视频播完」。
+  /// 一并清 deadline，免得倒计时 UI 与全局状态还抱着一个已到点的 deadline。
+  void _enterWaiting() {
+    _waiting = true;
+    _waitingMedia = _currentMediaKey();
+    _durationInMinutes = 0;
+    _deadline = null;
+    _stopTimer();
+  }
+
+  /// 播放器 / 页面离开了当前媒体：只清属于它的等待态，
+  /// **不动**定时器与 deadline —— 定时关闭是全局设置，进一次音频页不该把它取消。
+  void onMediaDetached() {
+    if (!_waiting) return;
+    if (_waitingMedia == null || _waitingMedia == _currentMediaKey()) {
+      _clearWaiting();
+    }
+  }
 
   void _stopTimer() {
     if (_shutdownTimer != null) {
@@ -58,7 +100,7 @@ class ShutdownTimerService {
 
   void reset([int durationInMinutes = 0]) {
     _stopTimer();
-    _isWaiting = false;
+    _clearWaiting();
     _durationInMinutes = durationInMinutes;
   }
 
@@ -84,7 +126,7 @@ class ShutdownTimerService {
             this.isPlaying?.call() ?? player?.playerStatus.isPlaying ?? false;
         if (isPlaying) {
           if (_waitUntilCompleted) {
-            _isWaiting = true;
+            _enterWaiting();
           } else {
             _durationInMinutes = 0;
             (onPause ?? player?.pause)?.call();
@@ -98,7 +140,7 @@ class ShutdownTimerService {
               PlPlayerController.instance?.playerStatus.isPlaying ??
               false;
           if (isPlaying) {
-            _isWaiting = true;
+            _enterWaiting();
             return;
           }
         }
@@ -106,15 +148,24 @@ class ShutdownTimerService {
     }
   }
 
-  void handleWaiting() {
-    switch (_shutdownType) {
+  /// 当前媒体的播放结束：只消费归属这个媒体的等待态。
+  /// 等待态已过期（媒体换了 / 页面走了）就顺手清掉并返回 false，
+  /// 不再执行暂停或退出 —— 否则下一个视频刚播完 App 就自己退出（B2-03）。
+  bool handleWaiting() {
+    if (!isWaiting) {
+      _clearWaiting();
+      return false;
+    }
+    final type = _shutdownType;
+    _clearWaiting();
+    switch (type) {
       case .pause:
-        _isWaiting = false;
         _durationInMinutes = 0;
         SmartDialog.showToast('定时时间已到，已暂停');
       case .exit:
         _syncProgressAndExit();
     }
+    return true;
   }
 
   void _syncProgressAndExit() {
@@ -125,11 +176,39 @@ class ShutdownTimerService {
         isManual: true,
       );
       if (res != null) {
-        res.whenComplete(DeviceUtils.exitApp);
+        res.whenComplete(onExit ?? DeviceUtils.exitApp);
         return;
       }
     }
-    DeviceUtils.exitApp();
+    (onExit ?? DeviceUtils.exitApp)();
+  }
+
+  /// 单测入口：按面板同样的参数布置一次定时，不做 UI / toast（[fireImmediately]
+  /// 直接走一次到点处理，不依赖真实计时器）。
+  @visibleForTesting
+  void debugSchedule({
+    required int durationInMinutes,
+    required bool exit,
+    bool waitUntilCompleted = false,
+    bool isPlaying = false,
+    bool fireImmediately = false,
+    VoidCallback? onPause,
+  }) {
+    reset();
+    _durationInMinutes = durationInMinutes;
+    _shutdownType = exit ? _ShutdownType.exit : _ShutdownType.pause;
+    _waitUntilCompleted = waitUntilCompleted;
+    this.isPlaying = () => isPlaying;
+    this.onPause = onPause;
+    _deadline = DateTime.now().add(Duration(minutes: durationInMinutes));
+    if (fireImmediately) {
+      _handleShutdown();
+    } else {
+      _shutdownTimer = Timer(
+        Duration(minutes: durationInMinutes),
+        _handleShutdown,
+      );
+    }
   }
 
   static (int hour, int minute) _parseMinutes(int minutes) =>

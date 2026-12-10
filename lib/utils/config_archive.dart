@@ -19,6 +19,7 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:archive/archive.dart';
 import 'package:get/get.dart';
+import 'package:hive_ce/hive.dart';
 
 class ImportResult {
   const ImportResult({required this.applied, this.message});
@@ -133,7 +134,10 @@ abstract final class ConfigArchive {
     await apply(settingFileName, _importSettings);
     await apply(accountFileName, Accounts.importJsonAccount);
     await apply(blacklistFileName, _importBlacklist);
-    await apply(replyFileName, _importReply);
+    await apply(replyFileName, (dynamic data) async {
+      final message = await _importReply(data);
+      if (message != null) sb.writeln('$replyFileName：$message');
+    });
     await apply(searchFileName, _importSearch);
 
     if (archive.find(fontFileName) case final file?) {
@@ -246,12 +250,66 @@ abstract final class ConfigArchive {
 
   static String _exportBlacklist() => jsonEncode(Pref.blackMids.toList());
 
-  static String? _exportReply() {
-    final box = GStorage.reply;
+  static String? _exportReply() => exportReplyJson(
+    box: GStorage.reply,
+    meta: GStorage.localCache,
+    mid: Accounts.main.mid,
+  );
+
+  /// `reply.json` 的内容：`{mid, items[]}`。
+  ///
+  /// `items` 只装 [mid] 名下的评论（[ReplyCache.visibleEntries]），不整箱导出：
+  /// 归档离开这台设备后没有别的办法判断某条评论属于谁，所以归属必须写进包内
+  /// 才能让导入端写回原来的账号（B3-02）。未登录（`mid <= 0`）时 `items` 只
+  /// 含匿名旧键，`mid` 为 0，导入端会拒收。
+  static String? exportReplyJson({
+    required Box<Uint8List>? box,
+    required Box<dynamic> meta,
+    required int mid,
+  }) {
     if (box == null) return null;
-    return jsonEncode(
-      box.values.map((e) => ReplyInfo.fromBuffer(e).toProto3Json()).toList(),
-    );
+    final entries = ReplyCache(
+      box: box,
+      meta: meta,
+      mid: mid,
+    ).visibleEntries();
+    return jsonEncode({
+      'mid': mid,
+      'items': [
+        for (final value in entries.values)
+          ReplyInfo.fromBuffer(value).toProto3Json(),
+      ],
+    });
+  }
+
+  /// 导入 `reply.json`，返回给用户的提示（无需提示时为 null）。
+  ///
+  /// 条目只落到归档所属账号的 scoped 键（`<mid>_<rpid>`），**不产生裸 rpid
+  /// 键**：裸键会被 `ReplyCache.adoptLegacyKeys` 当成「身份不明的旧数据」
+  /// 收编给之后第一个打开「我的评论」的账号。没有归属的归档（`mid <= 0`、
+  /// 升级前的裸数组）整个跳过，宁可不导也不把数据写成谁的都不是。
+  static Future<String?> importReplyJson(
+    Object? data, {
+    required Box<Uint8List> box,
+    required Box<dynamic> meta,
+  }) async {
+    if (data is! Map) {
+      return '旧格式归档里的评论没有账号归属，已跳过';
+    }
+    final mid = safeToInt(data['mid']) ?? 0;
+    if (mid <= 0) {
+      return '归档里的评论没有账号归属（未登录时导出），已跳过';
+    }
+    final items = data['items'];
+    if (items is! List) {
+      return '评论数据格式不正确，已跳过';
+    }
+    await ReplyCache(
+      box: box,
+      meta: meta,
+      mid: mid,
+    ).putAll(MyReply.json2ReplyProto(items));
+    return null;
   }
 
   static String _exportSearch() {
@@ -299,10 +357,10 @@ abstract final class ConfigArchive {
     Pref.blackMids = set;
   }
 
-  static void _importReply(List<dynamic> list) {
+  static Future<String?> _importReply(Object? data) async {
     final box = GStorage.reply;
-    if (box == null) return;
-    box.putAll(MyReply.json2ReplyProto(list));
+    if (box == null) return null;
+    return importReplyJson(data, box: box, meta: GStorage.localCache);
   }
 
   static void _importSearch(List<dynamic> list) {

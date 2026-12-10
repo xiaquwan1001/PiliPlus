@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/foundation.dart';
 import 'package:tray_manager/tray_manager.dart' as tray_manager show Image;
 import 'package:tray_manager/tray_manager.dart';
 
@@ -20,13 +21,23 @@ class TrayController {
 
   final bool showTrayIcon = Pref.showTrayIcon;
 
+  /// 托盘图标是否真的挂上了。`showTrayIcon` 只是用户设置，`TrayIcon.create()`
+  /// 失败（老 tray_manager 无 SNI watcher）时它是 true 但根本没有入口 ⇒
+  /// 「关闭即隐藏」必须按这个 getter 判，否则窗口藏了就无法恢复（Batch4 F3-03）。
+  bool get available => _trayIcon != null;
+
   void init() {
     if (!showTrayIcon) return;
 
     assert(_trayIcon == null);
 
     final trayIcon = TrayIcon.create();
-    if (trayIcon == null) return;
+    if (trayIcon == null) {
+      if (kDebugMode) {
+        debugPrint('TrayIcon.create() returned null: 关闭窗口将直接退出');
+      }
+      return;
+    }
 
     _trayIcon = trayIcon;
     _trayListenerId = trayIcon.addListener(_trayListener);

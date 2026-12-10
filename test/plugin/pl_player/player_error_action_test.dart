@@ -140,14 +140,19 @@ void main() {
     });
   });
 
-  group('recoveryPathFor（refetchAndPlay 的路径选择，P1-1）', () {
-    test('直播即使带着视频页的 refetch 回调也只重连当前地址', () {
-      // 真实场景：视频页仍在路由栈上 ⇒ 单例里的 refetchDataSource != null。
-      // 旧实现按「有没有回调」判断，会把直播劫持去拉那个视频的 playurl。
+  group('recoveryPathFor（refetchAndPlay 的路径选择）', () {
+    test('直播带自己注入的 refetch 回调 ⇒ 走页面重取（F1-01）', () {
+      // 直播地址 `UrlInfo.extra` 是带签名的 query，会过期：重开同一地址永远
+      // 救不回来。直播间在构造时就把回调换成「重新 queryLiveUrl」
+      // （`live_room/controller.dart`），所以选路不再对 isLive 特判。
+      // 阴性对照：改回 `isLive || !hasRefetchDataSource ? ...`，本条必红。
       expect(
         recoveryPathFor(isLive: true, hasRefetchDataSource: true),
-        RecoveryPath.reopenCurrent,
+        RecoveryPath.refetchFromPage,
       );
+    });
+
+    test('直播没有 refetch 回调时退化为重开当前地址', () {
       expect(
         recoveryPathFor(isLive: true, hasRefetchDataSource: false),
         RecoveryPath.reopenCurrent,

@@ -162,6 +162,7 @@ class LiveMessageStream {
     required this.uid,
     required this.servers,
     this.heartbeatTimeout = _defaultHeartbeatTimeout,
+    this.handshakeTimeout = _defaultHandshakeTimeout,
     this.maxReconnectAttempts = _defaultMaxReconnectAttempts,
     this.toast = SmartDialog.showToast,
   });
@@ -185,6 +186,11 @@ class LiveMessageStream {
   static const Duration _defaultHeartbeatTimeout = Duration(seconds: 75);
   static const Duration _watchdogInterval = Duration(seconds: 15);
 
+  /// 单个 host 从发起连接到 WS 升级完成的上限。
+  /// 没有它时 `channel.ready` 只能等 OS 的 TCP 重传耗尽（Linux 约 127s），
+  /// 这段窗口里 [_watchdogTimer]/[_reconnectTimer] 都还没建，页面内无法自愈。
+  static const Duration _defaultHandshakeTimeout = Duration(seconds: 8);
+
   /// 单次断开后的最大连续重连次数
   static const int _defaultMaxReconnectAttempts = 5;
 
@@ -194,10 +200,27 @@ class LiveMessageStream {
   static const Set<int> tokenInvalidCodes = {-101, -111, -400};
 
   final Duration heartbeatTimeout;
+
+  /// 单 host 握手超时；一轮连接的时长上限是 `servers.length × handshakeTimeout`
+  final Duration handshakeTimeout;
   final int maxReconnectAttempts;
 
   /// 失败提示出口；测试注入以便在不拉起 UI 的情况下断言“已告知用户”
   final void Function(String message) toast;
+
+  /// 认证失败（token 失效）时的失效通知：页面据此作废缓存的弹幕凭证，
+  /// 否则暂停/恢复、二级页返回都会拿同一个死 token 重建连接。
+  /// 在 [_onAuthFailure] 里、[toast] 之后调用。
+  void Function(int code)? onAuthFailed;
+
+  /// 最近一次断开的描述（含失败的 host），测试用来断言失败被记录
+  @visibleForTesting
+  String? get lastDisconnectReason => _lastDisconnectReason;
+  String? _lastDisconnectReason;
+
+  /// 连续重连次数（认证回包成功后归零），测试用来断言握手超时进入了重连
+  @visibleForTesting
+  int get reconnectAttempt => _reconnectAttempt;
 
   Future<void> init() => _connect();
 
@@ -213,15 +236,30 @@ class LiveMessageStream {
     ),
   );
 
+  /// 顺序遍历 [servers]，每个 host 单独限时 [handshakeTimeout]：
+  /// 一个坏 host 最多拖住一轮里的一个超时窗口，失败逐个记下来继续下一个。
   Future<WebSocketChannel> _getSocket() async {
+    final failures = <String>[];
     for (final server in servers) {
+      WebSocketChannel? channel;
       try {
-        final channel = WebSocketChannel.connect(Uri.parse(server));
-        await channel.ready;
+        channel = WebSocketChannel.connect(Uri.parse(server));
+        await channel.ready.timeout(handshakeTimeout);
         return channel;
-      } catch (_) {}
+      } catch (e) {
+        failures.add('$server -> $e');
+        logger.w("$logTag 握手失败 host=$server timeout=$handshakeTimeout: $e");
+        // 超时的 socket 不关会一直挂到 OS 放弃；关掉才能真的离开这个 host
+        try {
+          channel?.sink.close();
+        } catch (_) {}
+      }
     }
-    throw Exception("all servers connect failed");
+    throw Exception(
+      failures.isEmpty
+          ? 'all servers connect failed: no server'
+          : 'all servers connect failed: ${failures.join(', ')}',
+    );
   }
 
   Future<void> _connect() async {
@@ -271,6 +309,7 @@ class LiveMessageStream {
   }
 
   void _onDisconnected(String reason) {
+    _lastDisconnectReason = reason;
     if (!_active) {
       _teardown();
       return;
@@ -445,15 +484,16 @@ class LiveMessageStream {
   }
 
   /// token 失效时服务端不会推送任何帧，等 watchdog 超时再重连会静默 ~6 分钟；
-  /// 认证失败必须立即停（不消耗重连配额）并提示用户重新进房。
+  /// 认证失败必须立即停（不消耗重连配额）并通知上层换 token。
   /// 只对 [tokenInvalidCodes] 生效：其余非 0 code 走 [_onDisconnected]。
   void _onAuthFailure(int code) {
     _active = false;
-    if (kDebugMode) logger.w("$logTag 认证失败 $hashCode: code=$code");
+    logger.w("$logTag 认证失败 $hashCode: code=$code");
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _teardown();
-    toast('弹幕连接认证失败，请重新进入直播间');
+    toast('弹幕连接认证失败，正在重新获取弹幕凭证');
+    onAuthFailed?.call(code);
   }
 
   void close() {

@@ -22,6 +22,29 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 登录页四个提交入口，各自独立计在途（发码在途不该挡住「登录」）。
+enum LoginSubmitEntry { cookie, password, smsCode, smsSendCode }
+
+/// 同一入口的在途守卫：连点/双击时第二次调用直接丢弃。
+///
+/// 没有它时两个并发登录都会成功并各跑一遍 `setAccount`，并各执行一次
+/// `Get.back()`——第二次 pop 会弹掉登录页下面那一层。
+class LoginSubmitGuard {
+  final RxSet<LoginSubmitEntry> inFlight = RxSet();
+
+  bool isInFlight(LoginSubmitEntry entry) => inFlight.contains(entry);
+
+  /// 已在途则不执行 [body]；否则登记后执行，结束（含异常）后释放。
+  Future<void> run(LoginSubmitEntry entry, Future<void> Function() body) async {
+    if (!inFlight.add(entry)) return;
+    try {
+      await body();
+    } finally {
+      inFlight.remove(entry);
+    }
+  }
+}
+
 class LoginPageController extends GetxController
     with GetSingleTickerProviderStateMixin {
   final TextEditingController telTextController = TextEditingController();
@@ -50,6 +73,8 @@ class LoginPageController extends GetxController
 
   bool _isReq = false;
   bool _isVerifyingCaptcha = false;
+
+  final LoginSubmitGuard submitGuard = LoginSubmitGuard();
 
   @override
   void onInit() {
@@ -99,6 +124,7 @@ class LoginPageController extends GetxController
               value['data'],
               value['data']['cookie_info']['cookies'],
             );
+            if (isClosed) return;
             Get.back();
           } else if (value['code'] == 86038) {
             t.cancel();
@@ -209,7 +235,10 @@ class LoginPageController extends GetxController
   }
 
   // cookie登录
-  Future<void> loginByCookie() async {
+  Future<void> loginByCookie() =>
+      submitGuard.run(LoginSubmitEntry.cookie, _loginByCookie);
+
+  Future<void> _loginByCookie() async {
     if (cookieTextController.text.isEmpty) {
       SmartDialog.showToast('cookie不能为空');
       return;
@@ -240,7 +269,7 @@ class LoginPageController extends GetxController
           ).onChange();
           if (!Accounts.main.isLogin) await switchAccountDialog(Get.context!);
           SmartDialog.showToast('登录成功');
-          Get.back();
+          if (!isClosed) Get.back();
         } catch (e) {
           SmartDialog.showToast("登录失败: $e");
         }
@@ -253,7 +282,10 @@ class LoginPageController extends GetxController
   }
 
   // app端密码登录
-  Future<void> loginByPassword() async {
+  Future<void> loginByPassword() =>
+      submitGuard.run(LoginSubmitEntry.password, _loginByPassword);
+
+  Future<void> _loginByPassword() async {
     String username = usernameTextController.text;
     String password = passwordTextController.text;
     if (username.isEmpty || password.isEmpty) {
@@ -456,6 +488,7 @@ class LoginPageController extends GetxController
                     data['token_info'],
                     data['cookie_info']['cookies'],
                   );
+                  if (isClosed) return;
                   Get.back();
                 },
                 child: const Text("确认"),
@@ -475,7 +508,7 @@ class LoginPageController extends GetxController
       SmartDialog.showToast('正在保存身份信息');
       TextInput.finishAutofillContext();
       await setAccount(data['token_info'], data['cookie_info']['cookies']);
-      Get.back();
+      if (!isClosed) Get.back();
     } else {
       // handle login result
       switch (res['code']) {
@@ -501,7 +534,10 @@ class LoginPageController extends GetxController
   }
 
   // 短信验证码登录
-  Future<void> loginBySmsCode() async {
+  Future<void> loginBySmsCode() =>
+      submitGuard.run(LoginSubmitEntry.smsCode, _loginBySmsCode);
+
+  Future<void> _loginBySmsCode() async {
     if (telTextController.text.isEmpty) {
       SmartDialog.showToast('手机号不能为空');
       return;
@@ -536,14 +572,17 @@ class LoginPageController extends GetxController
       SmartDialog.showToast('登录成功');
       final data = res['data'];
       await setAccount(data['token_info'], data['cookie_info']['cookies']);
-      Get.back();
+      if (!isClosed) Get.back();
     } else {
       SmartDialog.showToast(res['msg']);
     }
   }
 
   // app端验证码
-  Future<void> sendSmsCode() async {
+  Future<void> sendSmsCode() =>
+      submitGuard.run(LoginSubmitEntry.smsSendCode, _sendSmsCode);
+
+  Future<void> _sendSmsCode() async {
     if (telTextController.text.isEmpty) {
       SmartDialog.showToast('手机号不能为空');
       return;
@@ -604,14 +643,19 @@ class LoginPageController extends GetxController
       smsSendTimestamp = DateTime.now().millisecondsSinceEpoch;
       smsSendCooldown.value = 60;
       captchaKey = res['data']['captcha_key'];
+      // 旧倒计时可能仍在跑（重发/失败重试）：先 cancel，否则两个 1s 定时器
+      // 同时写 smsSendCooldown，且旧 timer 再也没有引用，onClose 停不掉它。
+      smsSendCooldownTimer?.cancel();
       smsSendCooldownTimer = Timer.periodic(const Duration(seconds: 1), (
         timer,
       ) {
-        smsSendCooldown.value = 60 - timer.tick;
-        if (smsSendCooldown <= 0) {
-          smsSendCooldownTimer?.cancel();
+        final left = 60 - timer.tick;
+        if (left <= 0) {
+          timer.cancel();
           smsSendCooldown.value = 0;
+          return;
         }
+        smsSendCooldown.value = left;
       });
     } else {
       // handle login result

@@ -10,6 +10,20 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:nativeapi/nativeapi.dart' as nativeapi;
 import 'package:window_manager/window_manager.dart';
 
+/// 点关闭时该做什么。
+///
+/// 只有托盘真的挂上了才允许「关闭即隐藏」：`minimizeOnExit` 默认为 true，而
+/// 托盘创建失败时窗口一藏就既不可见也不进 alt-tab，用户只能 `pkill`
+/// （Batch4 F3-03）。
+enum WindowCloseAction { hide, close }
+
+WindowCloseAction windowCloseAction({
+  required bool trayAvailable,
+  required bool minimizeOnExit,
+}) => trayAvailable && minimizeOnExit
+    ? WindowCloseAction.hide
+    : WindowCloseAction.close;
+
 class WindowController {
   WindowController._();
   static WindowController get instance => _instance;
@@ -81,7 +95,11 @@ class WindowController {
         break;
       case WindowCloseRequestedEvent():
         event.request.cancel();
-        if (TrayController.instance.showTrayIcon && minimizeOnExit) {
+        if (windowCloseAction(
+              trayAvailable: TrayController.instance.available,
+              minimizeOnExit: minimizeOnExit,
+            ) ==
+            WindowCloseAction.hide) {
           _hide();
         } else {
           onClose();

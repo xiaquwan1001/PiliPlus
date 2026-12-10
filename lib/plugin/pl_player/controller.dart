@@ -141,13 +141,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// `playing=false` 且 `userPaused=true`）。
   final _pauseIntent = PauseIntent();
 
-  bool get _userPaused => _pauseIntent.userPaused;
+  /// 用户此刻是否表达过「别放了」。音频焦点中断的恢复判定要读它：中断期间
+  /// 用户按暂停后，`end` 不得自动续播。
+  bool get userPaused => _pauseIntent.userPaused;
 
   /// 用户没暂停、位置已连续 [PlayerErrorPolicy.hintStallSeconds] 秒不前进：
   /// 浮层必须显示。Android 缓存暂停时 `playerStatus.isPlaying` 是 false，
   /// 旧的 `isBuffering && isPlaying` 渲染条件在真机断网时恒假。
   bool get stalledWhilePlaying =>
-      !_userPaused &&
+      !userPaused &&
       stallSeconds.value >= PlayerErrorPolicy.hintStallSeconds;
 
   Timer? _loadStatsTimer;
@@ -633,14 +635,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool isInterrupt = false,
     PauseSource source = PauseSource.system,
   }) {
-    if (_instance?.playerStatus.isPlaying ?? false) {
-      return _instance?.pause(
-        notify: notify,
-        isInterrupt: isInterrupt,
-        source: source,
-      );
+    // 只在「没有实例」时返回 null；有实例就下发暂停（见
+    // `shouldHaltExistingPlayer`：缓冲期 playerStatus 已是 .paused，按 isPlaying
+    // 早退会把拔耳机/通知暂停整条丢掉）。
+    final instance = _instance;
+    if (!shouldHaltExistingPlayer(hasPlayer: instance != null)) {
+      return null;
     }
-    return null;
+    return instance?.pause(
+      notify: notify,
+      isInterrupt: isInterrupt,
+      source: source,
+    );
   }
 
   static Future<void>? seekToIfExists(Duration position) {
@@ -1194,9 +1200,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _recovery.resetForNewMedia();
       _errorGate.resetForNewMedia();
     }
-    // 直播先判：`refetchDataSource` 是视频页在构造时注入、从不清空的全局回调
-    // （`PlPlayerController` 全进程单例），视频页还在路由栈上时直播也会看到非空
-    // 回调 ⇒ 去拉那个视频的 playurl 并把直播页开成它的流（REVIEW-PN P1-1）。
+    // 直播只有在**没有注入自己的重取回调**时才走重开当前地址：
+    // `refetchDataSource` 是进程单例上的字段，视频页注入后直播也看得见，
+    // 所以直播页会在进入时用自己的回调覆盖、离开时按 identical 复原，
+    // 避免拿起别的页面的 playurl（REVIEW-PN P1-1）。
     if (recoveryPathFor(isLive: isLive, hasRefetchDataSource: refetch != null) ==
         RecoveryPath.reopenCurrent) {
       // 没有播放器/没有当前 media 时重开是空操作，不算恢复成功。
@@ -1261,7 +1268,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 「重新联网后也不自动恢复」的第二个原因，所以这里补一次显式 `play()`。
   Future<void> _resumeAfterRecovery() async {
     final ctr = _videoPlayerController;
-    if (ctr == null || _userPaused) return;
+    if (ctr == null || userPaused) return;
     // 人不在场（切后台 / 压栈二级页 / 来电打断）不得在背后恢复播放：
     // 这些暂停是 [PauseSource.system]，不会置 `userPaused`，只能靠这里兜住。
     if (!canAutoRecover) {
@@ -1703,7 +1710,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         buffered: buffered.value,
         playing: playerStatus.isPlaying,
         buffering: isBuffering.value,
-        userPaused: _userPaused,
+        userPaused: userPaused,
         userPresent: canAutoRecover,
         completed: playerStatus.isCompleted,
         refetchCount: _recovery.autoRefetch,
@@ -1737,7 +1744,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         '[watchdog] positionAdvanced=${tick.positionAdvanced} '
         'playing=${playerStatus.isPlaying} buffering=${isBuffering.value} '
         'position=${position.value} buffered=${buffered.value} '
-        'stall=${tick.stallSeconds} userPaused=$_userPaused '
+        'stall=${tick.stallSeconds} userPaused=$userPaused '
         'present=$canAutoRecover refetch=${_recovery.autoRefetch} '
         'action=${action.name}',
       );
@@ -1750,7 +1757,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       errorActive: dataStatus.error,
       positionAdvanced: tick.positionAdvanced,
       playing: playerStatus.isPlaying,
-      userPaused: _userPaused,
+      userPaused: userPaused,
       completed: playerStatus.isCompleted,
     )) {
       _clearRecoveryError();
@@ -1875,9 +1882,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool isInterrupt = false,
     PauseSource source = PauseSource.system,
   }) async {
+    // 意图先记账再 await 播放器：mpv 已销毁/缓冲期时 `pause()` 可能抛错或拖住，
+    // 记为系统暂停会把用户按下的暂停吞掉（缓冲填满后自动续播）。
+    _pauseIntent.onPause(source);
     await _videoPlayerController?.pause();
     playerStatus = .paused;
-    _pauseIntent.onPause(source);
 
     // 主动暂停时让出音频焦点
     if (!isInterrupt) {
@@ -2340,6 +2349,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _videoPlayerController = null;
     _videoController = null;
     _instance = null;
+    // 播放器解绑：丢掉未消费的中断恢复意图，避免换页后拿陈旧意图给新播放器起播。
+    audioSessionHandler?.onPlayerDetached();
     videoPlayerServiceHandler?.clear();
   }
 
