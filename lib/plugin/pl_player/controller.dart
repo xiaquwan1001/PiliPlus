@@ -30,6 +30,7 @@ import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/load_stats.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
@@ -53,7 +54,6 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
-import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart'
     show DeviceOrientation, HapticFeedback, KeyDownEvent;
@@ -84,6 +84,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   final Rx<DataStatus> dataStatus = Rx(.none);
 
+  /// 最近一次用户可见的播放错误（UI 错误占位/浮层文案），null 表示正常。
+  final Rx<String?> lastPlayerError = Rx<String?>(null);
+
+  /// 重新解析播放地址的回调，由视频详情页注入。
+  ///
+  /// 返回包含最新地址的 [DataSource]；为 null 时 [refetchAndPlay]
+  /// 退化为重开当前 media。
+  Future<DataSource> Function()? refetchDataSource;
+
   Duration? seekToPos;
   bool hasToasted = false;
   final RxBool isSeeking = false.obs;
@@ -112,8 +121,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static const int stallHintSeconds = 30;
 
   Timer? _loadStatsTimer;
-  int _loadStatsBuffered = -1;
-  int _loadStatsPosition = -1;
 
   final RxInt duration = RxInt(0);
 
@@ -752,6 +759,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _autoPlay = autoplay;
       // 初始化数据加载状态
       dataStatus.value = DataStatus.loading;
+      _stopWatchdog();
+      _resetWatchdogCounters();
+      lastPlayerError.value = null;
       // 初始化全屏方向
       _isVertical = isVertical ?? false;
       _aid = aid;
@@ -789,6 +799,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _resetLoadStats();
 
       dataStatus.value = .loaded;
+      _startWatchdog();
 
       if (autoFullScreenFlag && autoEnterFullScreen) {
         triggerFullScreen(status: true);
@@ -976,6 +987,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     );
   }
 
+  /// 重开当前 media（同一个播放地址），保持旧语义。
   Future<void>? refreshPlayer() {
     if (dataSource is FileSource) {
       return null;
@@ -986,6 +998,55 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       return ctr.open(media, play: true);
     }
     return null;
+  }
+
+  bool _refetching = false;
+
+  /// 重新获取播放地址后重开：[refetchDataSource] 由页面注入；
+  /// 未注入时退化为 [refreshPlayer]（重开同一地址）。
+  Future<void> refetchAndPlay() async {
+    if (dataSource is FileSource || _refetching) return;
+    final refetch = refetchDataSource;
+    if (refetch == null) {
+      await refreshPlayer();
+      return;
+    }
+    _refetching = true;
+    try {
+      final seekTo = isLive ? null : _videoPlayerController?.state.position;
+      final source = await refetch();
+      if (_instance == null) return;
+      lastPlayerError.value = null;
+      await _applyDataSource(source, seekTo: seekTo);
+    } catch (err) {
+      lastPlayerError.value = '重新获取播放地址失败';
+      if (kDebugMode) debugPrint('refetchAndPlay failed: $err');
+    } finally {
+      _refetching = false;
+    }
+  }
+
+  /// 用新的 [DataSource] 走完整 [setDataSource] 流程，保留当前播放位置与元数据。
+  Future<void> _applyDataSource(DataSource source, {Duration? seekTo}) {
+    return setDataSource(
+      source,
+      isLive: isLive,
+      autoplay: true,
+      seekTo: seekTo,
+      width: width,
+      height: height,
+      duration: durationInMilliseconds > 0
+          ? Duration(milliseconds: durationInMilliseconds)
+          : null,
+      isVertical: _isVertical,
+      aid: _aid,
+      bvid: _bvid,
+      cid: cid,
+      epid: _epid,
+      seasonId: _seasonId,
+      pgcType: _pgcType,
+      videoType: _videoType,
+    );
   }
 
   // 开始播放
@@ -1154,46 +1215,83 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           }
           return;
         }
-        if (event.startsWith("Failed to open https://") ||
-            event.startsWith("Can not open external file https://") ||
-            //tcp: ffurl_read returned 0xdfb9b0bb
-            //tcp: ffurl_read returned 0xffffff99
-            event.startsWith('tcp: ffurl_read returned ')) {
-          EasyThrottle.throttle(
-            'controllerStream.error.listen',
-            const Duration(milliseconds: 10000),
-            () => Timer(const Duration(milliseconds: 3000), () {
-              // if (kDebugMode) {
-              //   debugPrint("isBuffering.value: ${isBuffering.value}");
-              // }
-              // if (kDebugMode) {
-              //   debugPrint("_buffered.value: ${_buffered.value}");
-              // }
-              if (isBuffering.value && buffered.value == 0) {
-                SmartDialog.showToast(
-                  '视频链接打开失败，重试中',
-                  displayTime: const Duration(milliseconds: 500),
-                );
-                refreshPlayer();
-              }
-            }),
-          );
-        } else if (event.startsWith('Could not open codec')) {
-          SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
-        } else if (!onlyPlayAudio.value) {
-          if (event.startsWith("error running") ||
-              event.startsWith("Failed to open .") ||
-              event.startsWith("Cannot open") ||
-              event.startsWith("Can not open")) {
-            return;
-          }
-          if (!kDebugMode) {
-            Utils.reportError('$event\n${player.state.playlist}');
-          }
-          // SmartDialog.showToast('视频加载错误, $event');
-        }
+        _handlePlayerError(event, player);
       }),
     ];
+  }
+
+  Timer? _retryTimer;
+  Timer? _watchdogTimer;
+  int _watchdogPosition = -1;
+  int _watchdogBuffered = -1;
+  int _urlInvalidAttempts = 0;
+  int _transientAttempts = 0;
+  int _autoRefetchCount = 0;
+  bool _gaveUp = false;
+
+  /// stream.error 分类行动（见 [PlayerErrorPolicy]）。
+  void _handlePlayerError(String event, Player player) {
+    final kind = PlayerErrorPolicy.classifyPlayerError(event);
+    switch (kind) {
+      case PlayerErrorKind.codec:
+        lastPlayerError.value = '无法加载解码器，可尝试切换软解';
+        SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
+      case PlayerErrorKind.urlInvalid:
+        if (_retryTimer != null) return;
+        final decision = PlayerErrorPolicy.decideRetry(
+          kind,
+          _urlInvalidAttempts,
+        );
+        if (!decision.shouldRetry) {
+          lastPlayerError.value = '播放地址已失效，重新获取失败';
+          return;
+        }
+        _urlInvalidAttempts += 1;
+        _scheduleRetry(decision.delay!, () {
+          SmartDialog.showToast('播放地址已失效，正在重新获取');
+          refetchAndPlay();
+        });
+      case PlayerErrorKind.transient:
+        if (_retryTimer != null) return;
+        final decision = PlayerErrorPolicy.decideRetry(
+          kind,
+          _transientAttempts,
+        );
+        if (!decision.shouldRetry) {
+          lastPlayerError.value = '网络连接不稳定，重试次数已用完';
+          return;
+        }
+        _transientAttempts += 1;
+        _scheduleRetry(decision.delay!, () {
+          if (isBuffering.value && buffered.value == 0) {
+            SmartDialog.showToast(
+              '视频链接打开失败，重试中',
+              displayTime: const Duration(milliseconds: 500),
+            );
+            refreshPlayer();
+          }
+        });
+      case PlayerErrorKind.other:
+        if (onlyPlayAudio.value) return;
+        if (event.startsWith("error running") ||
+            event.startsWith("Failed to open .") ||
+            event.startsWith("Cannot open") ||
+            event.startsWith("Can not open")) {
+          return;
+        }
+        if (!kDebugMode) {
+          Utils.reportError('$event\n${player.state.playlist}');
+        }
+    }
+  }
+
+  void _scheduleRetry(Duration delay, VoidCallback action) {
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
+      if (_instance == null || _videoPlayerController == null) return;
+      action();
+    });
   }
 
   /// 加载观测：只在缓冲中采样（mpv cache-speed 为 1s 窗口，开销是一次属性查询）
@@ -1212,8 +1310,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _resetLoadStats() {
-    _loadStatsBuffered = -1;
-    _loadStatsPosition = -1;
     loadSpeedBps.value = 0;
     stallSeconds.value = 0;
     stallEta.value = null;
@@ -1241,27 +1337,92 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       loadSpeedBps.value = speed < 0 ? 0 : speed;
     }
 
-    // 进度＝缓冲时长或播放位置任一前进（两者都是秒级，1s 采样够用）。
-    final bufferedSecs = buffered.value;
-    final positionSecs = position.value;
-    final advanced =
-        bufferedSecs != _loadStatsBuffered ||
-        positionSecs != _loadStatsPosition;
-    _loadStatsBuffered = bufferedSecs;
-    _loadStatsPosition = positionSecs;
-    stallSeconds.value = advanced ? 0 : stallSeconds.value + 1;
-
     stallEta.value = LoadStats.estimateResumeWait(
       speedBps: loadSpeedBps.value,
       fileSizeBytes: _mpvIntProperty('file-size') ?? 0,
       durationSecs: duration.value.toDouble(),
-      cacheAheadSecs: max(0, bufferedSecs - positionSecs).toDouble(),
+      cacheAheadSecs: max(0, buffered.value - position.value).toDouble(),
     );
+  }
+
+  /// 看门狗：独立 2s 采样，不依赖 buffering 事件。
+  /// position/buffered 前进即复位卡住计数；30s 自动 refetch（≤2 次）；
+  /// 90s 置错误态。
+  void _startWatchdog() {
+    _watchdogTimer ??= Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _tickWatchdog(),
+    );
+  }
+
+  void _stopWatchdog() {
+    _watchdogTimer?.cancel();
+    _watchdogTimer = null;
+    _watchdogPosition = -1;
+    _watchdogBuffered = -1;
+  }
+
+  void _resetWatchdogCounters() {
+    _autoRefetchCount = 0;
+    _urlInvalidAttempts = 0;
+    _transientAttempts = 0;
+    _gaveUp = false;
+  }
+
+  void _tickWatchdog() {
+    if (_videoPlayerController == null) return;
+
+    final advanced =
+        position.value != _watchdogPosition ||
+        buffered.value != _watchdogBuffered;
+    _watchdogPosition = position.value;
+    _watchdogBuffered = buffered.value;
+
+    if (advanced) {
+      stallSeconds.value = 0;
+      stallEta.value = null;
+      _resetWatchdogCounters();
+      if (!dataStatus.error) {
+        lastPlayerError.value = null;
+      }
+      return;
+    }
+
+    if (!playerStatus.isPlaying) {
+      stallSeconds.value = 0;
+      return;
+    }
+
+    stallSeconds.value += 2;
+    final action = PlayerErrorPolicy.watchdogAction(
+      playing: true,
+      buffering: isBuffering.value,
+      stallSecs: stallSeconds.value,
+      positionAdvanced: false,
+      refetchCount: _autoRefetchCount,
+    );
+    switch (action) {
+      case WatchdogAction.none:
+      case WatchdogAction.hint:
+        break;
+      case WatchdogAction.autoRefetch:
+        _autoRefetchCount += 1;
+        lastPlayerError.value = '正在重新获取播放地址';
+        refetchAndPlay();
+      case WatchdogAction.giveUp:
+        if (_gaveUp) return;
+        _gaveUp = true;
+        lastPlayerError.value = '播放卡住，自动恢复已停止';
+        dataStatus.value = DataStatus.error;
+    }
   }
 
   /// 移除事件监听
   void _removeListeners() {
     _stopLoadStatsTimer();
+    _stopWatchdog();
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _resetLoadStats();
     _subscriptions?.forEach((e) => e.cancel());
     _subscriptions?.clear();
