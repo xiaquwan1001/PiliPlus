@@ -145,27 +145,14 @@ void main() {
   });
 
   group('watchdogAction', () {
-    WatchdogAction action({
-      bool playing = true,
-      bool buffering = true,
-      required int stallSecs,
-      bool positionAdvanced = false,
-      int refetchCount = 0,
-    }) => PlayerErrorPolicy.watchdogAction(
-      playing: playing,
-      buffering: buffering,
-      stallSecs: stallSecs,
-      positionAdvanced: positionAdvanced,
-      refetchCount: refetchCount,
-    );
+    WatchdogAction action({required int stallSecs, int refetchCount = 0}) =>
+        PlayerErrorPolicy.watchdogAction(
+          stallSecs: stallSecs,
+          refetchCount: refetchCount,
+        );
 
-    test('不卡 / 已前进 → none', () {
+    test('不卡 → none', () {
       expect(action(stallSecs: 0), WatchdogAction.none);
-      expect(action(stallSecs: 40, positionAdvanced: true), WatchdogAction.none);
-    });
-
-    test('未播放 → none（暂停不算卡死）', () {
-      expect(action(playing: false, stallSecs: 40), WatchdogAction.none);
     });
 
     test('>=10s → hint', () {
@@ -188,11 +175,8 @@ void main() {
       expect(action(stallSecs: 200, refetchCount: 2), WatchdogAction.giveUp);
     });
 
-    test('解复用卡住（buffering=false）同样判定', () {
-      expect(
-        action(buffering: false, stallSecs: 30),
-        WatchdogAction.autoRefetch,
-      );
-    });
+    // 「playing=false / buffering=false 是否算卡死」的判定已移到
+    // WatchdogTracker（见 test/plugin/pl_player/watchdog_tracker_test.dart），
+    // 本函数只按已累计秒数映射档位。
   });
 }

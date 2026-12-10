@@ -1900,7 +1900,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               ),
             );
           }
+          // 卡住浮层：`stalledWhilePlaying` 让「用户没暂停但位置不推进」也能显示。
+          // Android 上 mpv 缓存耗尽会发 playing=false，旧的 `buffering &&
+          // playing` 条件在真机断网时恒假 —— 画面冻住却完全没浮层。
           if (plPlayerController.dataStatus.loading ||
+              plPlayerController.stalledWhilePlaying ||
               (plPlayerController.isBuffering.value &&
                   plPlayerController.playerStatus.isPlaying)) {
             return Center(
@@ -1924,7 +1928,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         semanticLabel: "加载中",
                         color: Colors.white,
                       ),
-                      if (plPlayerController.isBuffering.value)
+                      if (plPlayerController.isBuffering.value ||
+                          plPlayerController.stalledWhilePlaying)
                         Obx(() {
                           final buffered = plPlayerController.buffered.value;
                           final speed = plPlayerController.loadSpeedBps.value;

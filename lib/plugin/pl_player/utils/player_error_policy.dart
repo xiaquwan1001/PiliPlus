@@ -89,18 +89,16 @@ abstract final class PlayerErrorPolicy {
     return RetryDecision(action, delay: retryBackoff[index]);
   }
 
-  /// 看门狗每 2s 采样一次进度后的决策。
+  /// 看门狗按已累计的卡住秒数给出动作（档位映射）。
   ///
-  /// 只在「正在播放且进度未前进」时计数；[positionAdvanced] 为 true
-  /// 表示本次采样 position/buffered 有前进，调用方应已把卡住秒数清零。
+  /// 是否计数（位置前进 / 用户暂停 / 播放结束）由 `WatchdogTracker` 判断：
+  /// 这里**没有** `playing` 参数，因为 Android 上 mpv 缓存耗尽会发
+  /// `playing=false`，把它当「暂停」会让看门狗永远不报卡死。
   static WatchdogAction watchdogAction({
-    required bool playing,
-    required bool buffering,
     required int stallSecs,
-    required bool positionAdvanced,
     required int refetchCount,
   }) {
-    if (!playing || positionAdvanced || stallSecs <= 0) {
+    if (stallSecs <= 0) {
       return WatchdogAction.none;
     }
     if (stallSecs >= giveUpStallSeconds) {
