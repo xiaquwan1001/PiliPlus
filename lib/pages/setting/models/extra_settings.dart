@@ -262,7 +262,8 @@ List<SettingsModel> get extraSettings => [
   NormalModel(
     title: '最大缓存大小',
     getSubtitle: () =>
-        '当前最大缓存大小: 「${Pref.maxCacheSize.formatSize}」\n修改需重启生效',
+        '当前最大缓存大小: 「${Pref.maxCacheSize.formatSize}」\n'
+        '超出后自动清理，修改无需重启（约 2 分钟内按新值生效）',
     leading: const Icon(Icons.delete_outlined),
     onTap: _showCacheDialog,
   ),
