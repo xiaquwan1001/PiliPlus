@@ -78,22 +78,26 @@ class LoginAccount extends Account {
   @override
   bool activated = false;
 
+  /// 未登录/凭据缺失时返回 0，不再抛 [FormatException]
   @override
-  late final int mid = int.parse(_midStr);
+  int get mid => int.tryParse(_midStr) ?? 0;
 
   @override
-  late final Map<String, String> headers = {
+  Map<String, String> get headers => {
     ...Constants.baseHeaders,
-    'x-bili-mid': _midStr,
-    'x-bili-aurora-eid': IdUtils.genAuroraEid(mid),
+    // mid 为 0 表示 cookie 里已没有 DedeUserID，此时不能伪造 x-bili-mid: '0'
+    if (mid != 0) ...{
+      'x-bili-mid': _midStr,
+      'x-bili-aurora-eid': IdUtils.genAuroraEid(mid),
+    },
   };
 
   @override
   late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(this);
 
+  /// cookie 刷新后 bili_jct 会轮换，必须每次从 cookie jar 派生；缺失时返回空串
   @override
-  late final String csrf =
-      cookieJar.domainCookies['bilibili.com']!['/']!['bili_jct']!.cookie.value;
+  String get csrf => _cookieValue('bili_jct') ?? '';
 
   bool _hasDelete = false;
 
@@ -106,8 +110,15 @@ class LoginAccount extends Account {
   @override
   Future<void>? onChange() {
     if (_hasDelete) return null;
-    return _box.put(_midStr, this);
+    final midStr = _midStr;
+    // 没有 DedeUserID 就没有可用 key，写入空 key 会在下次启动伪造一个空账号
+    if (midStr.isEmpty) return null;
+    return _box.put(midStr, this);
   }
+
+  /// 读取 `bilibili.com` 根路径下的 cookie 值，缺失返回 null
+  String? _cookieValue(String name) =>
+      cookieJar.domainCookies['bilibili.com']?['/']?[name]?.cookie.value;
 
   @override
   Map<String, dynamic>? toJson() => {
@@ -118,10 +129,16 @@ class LoginAccount extends Account {
     'type': type.map((i) => i.index).toList(),
   };
 
-  late final String _midStr = cookieJar
-      .domainCookies['bilibili.com']!['/']!['DedeUserID']!
-      .cookie
-      .value;
+  /// 最近一次读到的 DedeUserID，cookie 缺失时兜底，保证 box key 稳定（不写入空 key）
+  String? _lastMidStr;
+
+  /// DedeUserID 派生值：cookie 刷新后跟随更新，缺失时退化为上次读到的值/空串
+  String get _midStr {
+    if (_cookieValue('DedeUserID') case final mid? when mid.isNotEmpty) {
+      return _lastMidStr = mid;
+    }
+    return _lastMidStr ?? '';
+  }
 
   late final Box<LoginAccount> _box = Accounts.account;
 
