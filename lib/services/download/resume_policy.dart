@@ -24,8 +24,9 @@ final _contentRangeTotal = RegExp(r'^bytes\s+\*/(\d+)$');
 /// - `received == 0`：本地为空，200/206 都从头写（此时 append 等价于覆盖）。
 /// - `received > 0 && 206`：服务端遵守了 Range，追加剩余分片。
 /// - `received > 0 && 200`：服务端忽略了 Range，直接追加会拼出坏文件，必须截断重写。
-/// - `416`：只有 `Content-Range: bytes */N` 的 N（缺失时退回 Content-Length）
-///   等于本地长度，才说明本地已完整；否则失败重下。
+/// - `416`：只认 `Content-Range: bytes */N` 且 N 等于本地长度才说明本地已完整；
+///   缺失/非法时失败。416 响应体自身的 Content-Length 与文件总长无关，
+///   `contentLength` 参数不参与该判定。
 /// - 其他状态码：失败。
 ResumeDecision decideResume({
   required int statusCode,
@@ -45,12 +46,13 @@ ResumeDecision decideResume({
     return ResumeDecision.truncateAndWrite;
   }
   if (statusCode == 416) {
+    // 只认 `Content-Range: bytes */N` 且 N == 本地长度；416 响应体自身的
+    // Content-Length 是错误体的长度，不能当作文件总长，否则本地半截文件恰好
+    // 等于错误体长度时会把坏文件静默标成完成。
     final match = contentRange == null
         ? null
         : _contentRangeTotal.firstMatch(contentRange.trim());
-    final total =
-        int.tryParse(match?.group(1) ?? '') ??
-        ((contentLength != null && contentLength >= 0) ? contentLength : null);
+    final total = match == null ? null : int.tryParse(match.group(1)!);
     return total == received ? ResumeDecision.complete : ResumeDecision.fail;
   }
   return ResumeDecision.fail;

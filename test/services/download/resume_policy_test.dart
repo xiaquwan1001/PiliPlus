@@ -108,6 +108,30 @@ void main() {
       );
     });
 
+    test('416 且无 contentRange 时，contentLength == 本地长度也不算完成', () {
+      expect(
+        decideResume(
+          statusCode: 416,
+          received: 4096,
+          contentLength: 4096,
+          contentRange: null,
+        ),
+        ResumeDecision.fail,
+      );
+    });
+
+    test('416 且无 contentRange 时，contentLength != 本地长度 → 失败', () {
+      expect(
+        decideResume(
+          statusCode: 416,
+          received: 4096,
+          contentLength: 18,
+          contentRange: null,
+        ),
+        ResumeDecision.fail,
+      );
+    });
+
     test('非法 contentRange → 失败', () {
       expect(
         decideResume(
