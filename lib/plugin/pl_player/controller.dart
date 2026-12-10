@@ -29,6 +29,7 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/error_placeholder.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/error_report_gate.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/load_stats.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
@@ -913,6 +914,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       // refetch 是同一媒体会话的恢复动作，不得清零重试额度。
       if (!_refetching) {
         _recovery.resetForNewMedia();
+        _errorGate.resetForNewMedia();
       }
       lastPlayerError.value = null;
       // 初始化全屏方向
@@ -1190,6 +1192,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (dataSource is FileSource || _refetching) return;
     if (manual) {
       _recovery.resetForNewMedia();
+      _errorGate.resetForNewMedia();
     }
     // 直播先判：`refetchDataSource` 是视频页在构造时注入、从不清空的全局回调
     // （`PlPlayerController` 全进程单例），视频页还在路由栈上时直播也会看到非空
@@ -1505,10 +1508,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (kDebugMode)
         stream.log.listen(((PlayerLog log) {
           if (log.level == 'error' || log.level == 'fatal') {
-            Utils.reportError(
-              '${log.level}: ${log.prefix}: ${log.text}\n${player.state.playlist}',
-              null,
-            );
+            // 真机：一次断网会反复 open，同一条 ffmpeg 错误会在 debug 下每轮弹一次。
+            final key = 'log:${log.prefix}:${log.text}';
+            if (_errorGate.shouldReport(key)) {
+              Utils.reportError(
+                '${log.level}: ${log.prefix}: ${log.text}\n${player.state.playlist}',
+                null,
+              );
+            }
           } else {
             debugPrint(log.toString());
           }
@@ -1532,6 +1539,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   final _recovery = RecoveryBudget();
   final _selfRecovery = SelfRecoveryGate();
 
+  /// 报错通道去重（同一错误 10s 内只报一次；解码器提示每媒体只说一次）。
+  final _errorGate = ErrorReportGate();
+
   /// stream.error 的接线：分类 + 动作全部由 [PlayerErrorPolicy.decideAction]
   /// 决定（直播/点播的差异也在那里，纯函数可离线单测），这里只落地动作。
   ///
@@ -1553,12 +1563,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             event.startsWith("Can not open")) {
           return;
         }
-        if (!kDebugMode) {
+        if (!kDebugMode && _errorGate.shouldReport('event:$event')) {
           Utils.reportError('$event\n${player.state.playlist}');
         }
       case PlayerErrorActionKind.hintCodec:
         lastPlayerError.value = '无法加载解码器，可尝试切换软解';
-        SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
+        // 解码器错误会在每次 open 重试时重发；每次都弹 toast 就会变成“报错队列”。
+        if (_errorGate.oncePerMedia('hintCodec')) {
+          SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
+        }
       case PlayerErrorActionKind.refetch:
         if (_retryTimer != null) return;
         _recovery.urlInvalid += 1;
