@@ -5,9 +5,19 @@ import 'dart:typed_data';
 
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/services/logger.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
+
+/// 重连退避：第 [attempt] 次（从 1 开始）重连前的等待时长，1s 起步翻倍、封顶 30s
+@visibleForTesting
+Duration reconnectDelay(int attempt) {
+  const baseMs = 1000;
+  const maxMs = 30000;
+  if (attempt <= 1) return const Duration(milliseconds: baseMs);
+  final ms = baseMs << (attempt - 1 > 5 ? 5 : attempt - 1);
+  return Duration(milliseconds: ms > maxMs ? maxMs : ms);
+}
 
 class PackageHeader {
   final int protocolVer;
@@ -159,57 +169,136 @@ class LiveMessageStream {
   WebSocketChannel? _channel;
   StreamSubscription? _socketSubscription;
   Timer? _timer;
+  Timer? _reconnectTimer;
+  Timer? _watchdogTimer;
+  DateTime _lastMessageAt = DateTime.now();
+  int _reconnectAttempt = 0;
   static const String logTag = "LiveStreamService";
 
-  Future<void> init() async {
-    final authPackage = AuthPackage(
-      header: const PackageHeader(
-        protocolVer: 1,
-        operationCode: 7,
-        seq: 1,
-      ),
-      body: AuthMessage(
-        roomid: roomId,
-        uid: uid,
-        protover: 3,
-        platform: 'web',
-        type: 2,
-        key: streamToken,
-      ),
-    );
+  /// 心跳间隔（服务端 op=8 认证回包后启动）
+  static const Duration _heartbeatInterval = Duration(seconds: 30);
 
-    // final marshaledData = authPackage.marshal();
-    // logger.d(marshaledData);
-    try {
-      Future<WebSocketChannel> getSocket() async {
-        for (final server in servers) {
-          try {
-            final channel = WebSocketChannel.connect(Uri.parse(server));
-            await channel.ready;
-            return channel;
-          } catch (_) {}
-        }
-        throw Exception("all servers connect failed");
-      }
+  /// 超过该时长没收到任何帧即判定为半开连接，主动重连
+  static const Duration _heartbeatTimeout = Duration(seconds: 75);
+  static const Duration _watchdogInterval = Duration(seconds: 15);
 
-      _channel = await getSocket();
-      if (!_active) {
-        if (kDebugMode) logger.i("$logTag init inactive $hashCode");
-        close();
-        return;
-      }
-      // logger
-      //   ..d('$logTag ===> TCP连接建立')
-      //   ..d('$logTag ===> 发送认证包');
-      _socketSubscription = _channel?.stream.listen(
-        onData,
-        onDone: close,
-        onError: (_) => close(),
-      );
-      _channel?.sink.add(authPackage.marshal());
-    } catch (e) {
-      SmartDialog.showToast("弹幕地址链接失败: $e");
+  /// 单次断开后的最大连续重连次数
+  static const int _maxReconnectAttempts = 5;
+
+  Future<void> init() => _connect();
+
+  AuthPackage _authPackage() => AuthPackage(
+    header: const PackageHeader(protocolVer: 1, operationCode: 7, seq: 1),
+    body: AuthMessage(
+      roomid: roomId,
+      uid: uid,
+      protover: 3,
+      platform: 'web',
+      type: 2,
+      key: streamToken,
+    ),
+  );
+
+  Future<WebSocketChannel> _getSocket() async {
+    for (final server in servers) {
+      try {
+        final channel = WebSocketChannel.connect(Uri.parse(server));
+        await channel.ready;
+        return channel;
+      } catch (_) {}
     }
+    throw Exception("all servers connect failed");
+  }
+
+  Future<void> _connect() async {
+    if (!_active) return;
+
+    final WebSocketChannel channel;
+    try {
+      channel = await _getSocket();
+    } catch (e) {
+      _onDisconnected("连接失败: $e");
+      return;
+    }
+
+    if (!_active) {
+      if (kDebugMode) logger.i("$logTag init inactive $hashCode");
+      channel.sink.close();
+      return;
+    }
+
+    _channel = channel;
+    _lastMessageAt = DateTime.now();
+    _socketSubscription = channel.stream.listen(
+      onData,
+      onDone: () => _onDisconnected('连接已关闭'),
+      onError: (Object _) => _onDisconnected('连接出错'),
+      cancelOnError: true,
+    );
+    try {
+      channel.sink.add(_authPackage().marshal());
+    } catch (e) {
+      _onDisconnected("认证包发送失败: $e");
+      return;
+    }
+    _watchdogTimer ??= Timer.periodic(_watchdogInterval, _checkAlive);
+  }
+
+  /// 心跳 watchdog：半开连接（TCP 还在但服务端不再推数据）不会触发 onDone/onError
+  void _checkAlive(Timer timer) {
+    if (!_active) {
+      timer.cancel();
+      _watchdogTimer = null;
+      return;
+    }
+    if (DateTime.now().difference(_lastMessageAt) > _heartbeatTimeout) {
+      _onDisconnected('心跳超时');
+    }
+  }
+
+  void _onDisconnected(String reason) {
+    if (!_active) {
+      _teardown();
+      return;
+    }
+    if (kDebugMode) logger.i("$logTag 断开 $hashCode: $reason");
+    _teardown();
+    _scheduleReconnect(reason);
+  }
+
+  void _scheduleReconnect(String reason) {
+    if (!_active) return;
+    _reconnectTimer?.cancel();
+    _reconnectAttempt++;
+    if (_reconnectAttempt > _maxReconnectAttempts) {
+      // 放弃重连，不再静默重试；页面需重新进房才能再建立连接
+      _active = false;
+      if (kDebugMode) logger.w("$logTag 重连达上限 $hashCode: $reason");
+      SmartDialog.showToast("弹幕连接已断开，重连失败");
+      return;
+    }
+    final delay = reconnectDelay(_reconnectAttempt);
+    if (kDebugMode) {
+      logger.i(
+        "$logTag ${delay.inMilliseconds}ms 后第 $_reconnectAttempt 次重连 $hashCode: $reason",
+      );
+    }
+    _reconnectTimer = Timer(delay, () {
+      _reconnectTimer = null;
+      _connect();
+    });
+  }
+
+  /// 只清连接相关的资源，保留 [_eventListeners]（重连期间页面仍持有本对象）
+  void _teardown() {
+    _timer?.cancel();
+    _timer = null;
+    _watchdogTimer?.cancel();
+    _watchdogTimer = null;
+    _socketSubscription?.cancel();
+    _socketSubscription = null;
+    _channel?.sink.close();
+    _channel = null;
   }
 
   @pragma('vm:notify-debugger-on-exception')
@@ -241,16 +330,18 @@ class LiveMessageStream {
   Future<void> _heartBeat() async {
     if (!_active) {
       if (kDebugMode) logger.i("$logTag init heartBeat inactive $hashCode");
-      close();
+      _teardown();
       return;
     }
     if (kDebugMode) logger.i("$logTag 直播间信息流认证成功 $hashCode");
+    // 认证回包说明连接健康，重置退避计数
+    _reconnectAttempt = 0;
     int heartBeatCount = 1;
-    _timer ??= Timer.periodic(const Duration(seconds: 30), (timer) {
+    _timer ??= Timer.periodic(_heartbeatInterval, (timer) {
       if (!_active) {
         if (kDebugMode) logger.i("$logTag heartBeat inactive $hashCode");
         timer.cancel();
-        close();
+        _teardown();
         return;
       }
       if (kDebugMode) logger.i("$logTag heartBeat $hashCode");
@@ -265,6 +356,8 @@ class LiveMessageStream {
         _channel?.sink.add(package.marshal());
       } catch (_) {
         timer.cancel();
+        _timer = null;
+        _onDisconnected('心跳发送失败');
       }
       heartBeatCount++;
     });
@@ -276,6 +369,7 @@ class LiveMessageStream {
 
   @pragma('vm:notify-debugger-on-exception')
   void onData(dynamic data) {
+    _lastMessageAt = DateTime.now();
     final header = PackageHeaderRes.fromBytesData(data as Uint8List);
     if (header != null) {
       //心跳包回复不用处理
@@ -311,14 +405,12 @@ class LiveMessageStream {
   }
 
   void close() {
+    // 先置位：在飞的 _connect/重连定时器会看到 false 而不再恢复连接
     _active = false;
     if (kDebugMode) logger.i("$logTag close $hashCode");
-    _timer?.cancel();
-    _timer = null;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _teardown();
     _eventListeners.clear();
-    _socketSubscription?.cancel();
-    _socketSubscription = null;
-    _channel?.sink.close();
-    _channel = null;
   }
 }
