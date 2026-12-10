@@ -298,7 +298,7 @@ abstract final class AccountScopedKey {
       mid > 0 ? '${mid}_$cid' : '$cid';
 
   /// 观看历史暂停状态的**服务端快照**（`GStorage.localCache`）。
-  /// 注意 `Pref.historyPause` 是另一个独立的全局开关，与账号无关，不要 scope。
+  /// `Pref.historyPause` 读的就是当前账号的这一份（`HistoryPauseStore`）。
   static String historyPause(int mid) => mid > 0
       ? '${LocalCacheKey.historyPause}_$mid'
       : LocalCacheKey.historyPause;
@@ -318,8 +318,21 @@ abstract final class AccountScopedKey {
 /// `GStorage.watchProgress` 的账号维度读写。
 /// 播放页与下载页都必须走这里，任一处用裸 cid 就会覆盖别人的进度。
 abstract final class WatchProgressStore {
-  static int? read(Box<int> box, {required int mid, required int cid}) =>
-      box.get(AccountScopedKey.watchProgress(mid: mid, cid: cid));
+  /// 读 [mid] 名下 [cid] 的进度。
+  ///
+  /// 升级前的键只有 cid（全账号共用），登录态下摊上一个 mid 就没有记录
+  /// ⇒ 离线下载视频的续播位置与「已看」标记会整体归零。所以 scoped 键命中
+  /// 失败时把旧键的值搬到当前 mid 名下（每对 `<mid>_<cid>` 只搬一次）；
+  /// **不删旧键**，匿名态（`mid <= 0` 直接读旧键）照旧可读。
+  static int? read(Box<int> box, {required int mid, required int cid}) {
+    final key = AccountScopedKey.watchProgress(mid: mid, cid: cid);
+    final scoped = box.get(key);
+    if (scoped != null || mid <= 0) return scoped;
+    final legacy = box.get('$cid');
+    if (legacy == null) return null;
+    box.put(key, legacy);
+    return legacy;
+  }
 
   static Future<void> save(
     Box<int> box, {
@@ -338,6 +351,41 @@ abstract final class WatchProgressStore {
   }) => box.deleteAll(
     cids.map((cid) => AccountScopedKey.watchProgress(mid: mid, cid: cid)),
   );
+}
+
+/// 「观看历史已暂停」的服务端快照（`GStorage.localCache`），一条 `bool`。
+///
+/// 写侧是 `UserHttp.pauseHistory` / `UserHttp.historyStatus` 的结果；读侧是
+/// `Pref.historyPause`（心跳、直播、专栏的史上上报开关）。升级前只有一个
+/// 不带 mid 的全局键，若读侧只认旧键，曾暂停过历史的用户会永久停在已暂停
+/// （键值跨升级持久，之后在 App 内恢复历史也无效）。
+abstract final class HistoryPauseStore {
+  /// 当前 [mid] 的快照。旧键（升级前身份不明的全局值）搬到第一个读它的
+  /// 登录账号名下并清掉 —— 只有一次归属，别的账号不会继承；匿名态先读旧键。
+  /// 读失败（箱未初始化/已关闭）一律按「未暂停」处理：这里只产出一个上报
+  /// 提示，不值得让调用方崩。
+  static bool read(Box<dynamic> box, {required int mid}) {
+    final key = AccountScopedKey.historyPause(mid);
+    try {
+      final scoped = box.get(key);
+      if (scoped is bool) return scoped;
+      if (mid <= 0) return false;
+      final legacy = box.get(LocalCacheKey.historyPause);
+      if (legacy is! bool) return false;
+      box
+        ..put(key, legacy)
+        ..delete(LocalCacheKey.historyPause);
+      return legacy;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> save(
+    Box<dynamic> box, {
+    required int mid,
+    required bool paused,
+  }) => box.put(AccountScopedKey.historyPause(mid), paused);
 }
 
 /// `GStorage.reply`（本地「我的评论」缓存，开关 `Pref.saveReply`）的
