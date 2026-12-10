@@ -87,21 +87,31 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           child,
-          Row(
-            spacing: 10,
-            children: [
-              if (widget.upName case final upName?)
-                Text(
-                  upName,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.white,
+          // 全屏且窄屏（vivo 逻辑宽 ~300dp）时这一行只能分到几十 dp，四段
+          // 文本会把 Row 撑出 RIGHT OVERFLOWED：统一单行省略，昵称先占位，
+          // 观众数/开播时长依次被截。
+          DefaultTextStyle.merge(
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            child: Row(
+              spacing: 10,
+              children: [
+                if (widget.upName case final upName?)
+                  Flexible(
+                    flex: 0,
+                    child: Text(
+                      upName,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
-                ),
-              liveController.watchedWidget,
-              widget.onlineWidget,
-              liveController.timeWidget,
-            ],
+                Flexible(child: liveController.watchedWidget),
+                Flexible(child: widget.onlineWidget),
+                Flexible(child: liveController.timeWidget),
+              ],
+            ),
           ),
         ],
       );
