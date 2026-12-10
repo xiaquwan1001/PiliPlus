@@ -48,17 +48,26 @@ mixin _LiveDMStreamMixin
 
   Future<void> initDm(LiveDmInfoData info) async {
     if (info.hostList.isEmpty) return;
-    _msgStream =
-        LiveMessageStream(
-            streamToken: info.token,
-            roomId: roomId,
-            uid: Accounts.heartbeat.mid,
-            servers: info.hostList
-                .map((host) => 'wss://${host.host}:${host.wssPort}/sub')
-                .toList(),
-          )
-          ..addEventListener(_danmakuListener)
-          ..init();
+    final stream = LiveMessageStream(
+      streamToken: info.token,
+      roomId: roomId,
+      uid: Accounts.heartbeat.mid,
+      servers: info.hostList
+          .map((host) => 'wss://${host.host}:${host.wssPort}/sub')
+          .toList(),
+    )..addEventListener(_danmakuListener);
+    stream.onAuthFailed = (_) => _onDmAuthFailed(stream);
+    _msgStream = stream;
+    stream.init();
+  }
+
+  /// token 失效：[dmInfo] 里的旧凭证不能再拿来重建，否则暂停/恢复、二级页返回
+  /// 都会拿同一个死 token 再换回一条认证失败。缓存和流对象一起作废，
+  /// 下一次 [startLiveMsgStream]（上面那些路径都会走到）重新拉 token。
+  void _onDmAuthFailed(LiveMessageStream stream) {
+    if (!identical(_msgStream, stream)) return;
+    dmInfo = null;
+    _msgStream = null;
   }
 
   void addDm(dynamic msg, [DanmakuContentItem<DanmakuExtra>? item]) {
