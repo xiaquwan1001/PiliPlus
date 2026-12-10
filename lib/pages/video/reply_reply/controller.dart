@@ -368,12 +368,16 @@ class VideoReplyReplyController extends ReplyController
   }
 
   @override
-  Future<void> onRefresh() {
-    if (replyTree.rawValue != null) return Future.syncValue(null);
+  Future<void> onRefresh() async {
+    if (replyTree.rawValue != null) return;
     // 取消自动重排：停 timer + 自增代际，让在飞的那一轮回来后不再排下一轮。
     _cancelReplyTimer();
     _replyCancelGen++;
     _replyRetryCount = 0;
+    // 再等它在飞的那一轮落地。`loadFoldList` 走 grpc，没有基类的代际判断，
+    // 它晚于刷新结果返回就会把旧折页 addAll 进刷新后的新列表并污染 count；
+    // 这里把折页 append 串行化到整表替换之前（代际已自增，不会续排）。
+    if (_inflightReply case final inflight?) await inflight;
     return super.onRefresh();
   }
 

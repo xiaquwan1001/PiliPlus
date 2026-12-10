@@ -29,6 +29,12 @@ class RcmdController extends CommonListController with RefreshImplMixin {
   @override
   bool get isEnd => false;
 
+  /// `handleError` 只在“保留旧数据”时返回 true；关掉保留开关后必须让基类
+  /// 真正走 `Error`，否则 `enableSaveLastData == false && 有旧列表` 会被基类的
+  /// “刷新失败保留上次内容”分支悄悄兜住，设置项形同无效。
+  @override
+  bool get keepDataOnRefreshError => enableSaveLastData;
+
   @override
   void onInit() {
     super.onInit();

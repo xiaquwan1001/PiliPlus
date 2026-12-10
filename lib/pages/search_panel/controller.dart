@@ -135,10 +135,12 @@ class SearchPanelController<R extends SearchNumData<T>, T>
 
   /// gaia 风控复查的重放：这是“必须执行”的请求，不能撞上在飞请求的
   /// `isLoading` 守卫被静默吞掉（旧实现丢重放 ⇒ 停在空/错误结果）。
-  /// 丢弃在飞响应（代际自增）后立即按原分页语义重发。
+  /// `isEnd` 同样要复位：`queryData(false)` 的守卫是 `isLoading || isEnd`，
+  /// 翻页到末页后重放否则仍会被静默吞掉。复位后按原分页语义重发。
   @visibleForTesting
   Future<void> replayQuery() {
     isLoading = false;
+    isEnd = false;
     beginReqGen();
     return queryData(page == 1);
   }
