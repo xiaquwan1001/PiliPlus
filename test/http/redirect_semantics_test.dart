@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:PiliPlus/http/retry_interceptor.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,6 +88,17 @@ void main() {
     });
   });
 
+  group('isReplayableBody', () {
+    test('只有 null/String/List<int>/Map 可重放', () {
+      expect(isReplayableBody(null), isTrue);
+      expect(isReplayableBody('payload'), isTrue);
+      expect(isReplayableBody(<int>[1, 2]), isTrue);
+      expect(isReplayableBody({'a': 1}), isTrue);
+      expect(isReplayableBody(FormData.fromMap({'a': 'b'})), isFalse);
+      expect(isReplayableBody(Stream<int>.fromIterable([1])), isFalse);
+    });
+  });
+
   group('RetryInterceptor 跟随重定向', () {
     test('POST + 302 → 第二跳是 GET 且不带 body', () async {
       late RequestOptions second;
@@ -140,6 +153,42 @@ void main() {
       final res = await dio.get<dynamic>('/api');
       expect(res.statusCode, 200);
       expect(second.method, 'GET');
+    });
+
+    test('POST + 307（String body）原样重发且 method 不变', () async {
+      late RequestOptions second;
+      final adapter = ScriptedAdapter((options, call) {
+        if (call == 1) return _redirect(307, '/moved');
+        second = options;
+        return _ok();
+      });
+      final dio = testDio(adapter);
+      final res = await dio.post<dynamic>('/api', data: 'payload');
+
+      expect(res.statusCode, 200);
+      expect(adapter.calls, 2);
+      expect(second.method, 'POST');
+      expect(second.data, 'payload');
+    });
+
+    test('POST + 307（FormData body）不重发，错误如实上抛', () async {
+      final adapter = ScriptedAdapter(
+        (_, _) => _redirect(307, '/moved'),
+      );
+      final dio = testDio(adapter);
+      final form = FormData.fromMap({'a': 'b'});
+
+      await expectLater(
+        dio.post<dynamic>('/api', data: form),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.response?.statusCode,
+            'statusCode',
+            307,
+          ),
+        ),
+      );
+      expect(adapter.calls, 1, reason: '不可重放的 body 不得按 307 重发');
     });
 
     test('304 带 location 不是重定向，不跟第二跳', () async {

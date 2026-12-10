@@ -83,9 +83,18 @@ void main() {
   });
 
   group('跨请求 429 熔断', () {
-    test('写操作 429 不重试但开闸，随后的读请求在建连前就失败', () async {
+    test('写操作 429 不重试也不开闸，随后的读请求照常发出', () async {
       final adapter = ScriptedAdapter(
-        (_, _) => jsonBody({'code': -429, 'message': 'too many'}, 429),
+        (_, call) => call == 1
+            ? ResponseBody.fromString(
+                '{"code": -429, "message": "too many"}',
+                429,
+                headers: {
+                  Headers.contentTypeHeader: [Headers.jsonContentType],
+                  'retry-after': ['30'],
+                },
+              )
+            : jsonBody({'code': 0, 'data': 'ok'}, 200),
       );
       final gate = RateLimitGate(clock: () => _frozen);
       final dio = _dioWithGate(adapter, gate);
@@ -96,13 +105,24 @@ void main() {
         throwsA(_isHttp429()),
       );
       expect(adapter.calls, 1, reason: '写操作不得重试');
-      expect(gate.isOpen, isTrue, reason: '429 必须开闸');
+      expect(gate.isOpen, isFalse, reason: '不安排重试就不得开闸');
 
-      await expectLater(
-        dio.get<dynamic>('/api'),
-        throwsA(_isRateLimited()),
+      // 写操作 429 不能把全 App 拉黑：紧随的读请求必须真的发出去。
+      final res = await dio.get<dynamic>('/api');
+      expect(res.statusCode, 200);
+      expect(adapter.calls, 2, reason: '读请求不得被本地熔断拦掉');
+    });
+
+    test('重试用尽的 429 也不开闸', () async {
+      final adapter = ScriptedAdapter(
+        (_, _) => jsonBody({'code': -429}, 429),
       );
-      expect(adapter.calls, 1, reason: '熔断期内的请求不应发出');
+      final gate = RateLimitGate(clock: () => _frozen);
+      final dio = _dioWithGate(adapter, gate, retryCount: 0);
+
+      await expectLater(dio.get<dynamic>('/api'), throwsA(_isHttp429()));
+      expect(adapter.calls, 1);
+      expect(gate.isOpen, isFalse, reason: '不排重试就不得开闸');
     });
 
     test('一条在退避时，另一条 429 不排队第二条退避', () async {
@@ -124,6 +144,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 2));
       }
       expect(interceptor.pendingRetries, 1);
+      expect(gate.isOpen, isTrue, reason: 'GET 429 必须单飞退避');
       token.cancel('test');
       await firstExpectation;
       // 取消是异步落地的：等一拍再断言挂起的 Timer 已清掉。

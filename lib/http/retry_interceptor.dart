@@ -162,6 +162,11 @@ bool isRedirectStatus(int? status) =>
   }
 }
 
+/// 307/308 必须原样重发 body，但 `FormData`/`Stream` 这类 body 是一次性/不可
+/// 重放的：重发会发出空实体或直接抛错。只有这几个简单类型可以按原样重发。
+bool isReplayableBody(Object? data) =>
+    data == null || data is String || data is List<int> || data is Map;
+
 /// 把 [redirectRequestShape] 落到请求上：丢 body 时同时剥掉 content-type/
 /// content-length，否则重定向后的 GET 会带一个空 body 的实体头。
 void applyRedirectShape(RequestOptions options, int status) {
@@ -252,12 +257,21 @@ class RetryInterceptor extends Interceptor {
           isRedirectStatus(status)) {
         final location = response.headers.value('location');
         if (location != null) {
+          final redirectStatus = status!;
+          final shape = redirectRequestShape(
+            status: redirectStatus,
+            method: options.method,
+          );
+          // 307/308 保留 body：不可重放的 body 重发会发空实体或抛错，如实上抛。
+          if (!shape.dropBody && !isReplayableBody(options.data)) {
+            return handler.next(err);
+          }
           var uri = Uri.parse(location);
           if (!uri.hasScheme) {
             uri = options.uri.resolveUri(uri);
           }
           final method = options.method;
-          applyRedirectShape(options, status!);
+          applyRedirectShape(options, redirectStatus);
           options
             ..path = uri.toString()
             ..maxRedirects = options.maxRedirects - 1;
@@ -276,6 +290,12 @@ class RetryInterceptor extends Interceptor {
       }
       if (status == 429) {
         final attempt = (options.extra['_rt'] as int?) ?? 0;
+        // 只有真会安排重试的请求才允许占用退避窗口：写操作（弹幕/评论/投币）
+        // 与已用尽重试的请求不重试，若开闸就会把全 App 的请求一起拒掉。
+        if (!shouldRetryStatus(status: status, method: options.method) ||
+            attempt >= _count) {
+          return handler.next(err);
+        }
         final delay = resolveRetryDelay(
           attempt: attempt,
           baseDelayMs: _delay,
@@ -285,9 +305,6 @@ class RetryInterceptor extends Interceptor {
         if (!rateLimitGate.tryEnter(delay)) {
           // 已有一条在退避：其余请求立即失败，不再排新的退避窗口。
           return handler.reject(rateLimitedError(options));
-        }
-        if (!shouldRetryStatus(status: status, method: options.method)) {
-          return handler.next(err);
         }
         return _scheduleRetry(err, handler, delay: delay);
       }
