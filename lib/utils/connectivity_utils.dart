@@ -101,11 +101,16 @@ abstract final class ConnectivityUtils {
   /// 接线：连通性变化 → 防抖 → 重建连接池 → （若刚从断网恢复）广播信号。
   ///
   /// [rebuildPool] 由 `Request` 提供，必须真的重建而不是只 `close()`。
+  /// **幂等**：重复调用不会重复订阅（调用方是 `Request.startNetworkWatch()`，
+  /// 必须在 `WidgetsFlutterBinding.ensureInitialized()` 之后）。
+  static bool _watching = false;
+
   static void watchConnectivity(
     void Function() rebuildPool, {
     Duration debounce = const Duration(milliseconds: 500),
   }) {
-    if (!canWatchConnectivity) return;
+    if (!canWatchConnectivity || _watching) return;
+    _watching = true;
     try {
       Connectivity().onConnectivityChanged.skip(1).listen((result) {
         if (isOffline(result)) {

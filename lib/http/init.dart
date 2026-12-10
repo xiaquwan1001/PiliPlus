@@ -196,6 +196,22 @@ class Request {
   }
 
   @pragma('vm:notify-debugger-on-exception')
+  /// 连通性变化时重建连接池并广播恢复信号。
+  ///
+  /// 只由 [startNetworkWatch] 调用：`Request` 的构造在**纯 Dart 测试里也会发生**，
+  /// 而 `Connectivity().onConnectivityChanged` 依赖 `ServicesBinding`（平台
+  /// EventChannel），在未初始化 binding 的测试中会抛
+  /// `Binding has not yet been initialized`（Batch3 集成时真实打红过 gate int）。
+  static void resetAdaptersForNetworkChange() {
+    _resetAdaptersForNetworkChange();
+  }
+
+  /// 启动连通性监听（必须在 `WidgetsFlutterBinding.ensureInitialized()` 之后）。
+  /// 幂等：重复调用无副作用。
+  static void startNetworkWatch() {
+    ConnectivityUtils.watchConnectivity(_resetAdaptersForNetworkChange);
+  }
+
   static void _resetAdaptersForNetworkChange() {
     try {
       final (h11, connectionManager) = _createPool();
@@ -285,8 +301,6 @@ class Request {
       ..options.validateStatus = (int? status) {
         return status != null && status >= 200 && status < 300;
       };
-
-    ConnectivityUtils.watchConnectivity(_resetAdaptersForNetworkChange);
   }
 
   /// 统一响应格式：非 Map body（且未显式豁免）落地为可读错误，

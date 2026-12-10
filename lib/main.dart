@@ -173,6 +173,9 @@ void main() async {
   }
 
   Request();
+  // 连通性监听必须在 binding 初始化之后显式启动：放到 Request 构造里会让纯 Dart 测试
+  // （构造 Request 但不初始化 binding）抛 `Binding has not yet been initialized`。
+  Request.startNetworkWatch();
   Request.setCookie();
   RequestUtils.syncHistoryStatus();
 
