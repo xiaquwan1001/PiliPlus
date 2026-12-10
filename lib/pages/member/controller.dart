@@ -24,6 +24,10 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 空间页失败降级决策（纯函数，便于单测）：仍有可展示的空间数据就保留，
+/// 否则交给基类进入 Error（真正的错误页 + 重试）。
+bool shouldKeepMemberData(SpaceData? data) => data != null;
+
 class MemberController extends CommonDataController<SpaceData, SpaceData?>
     with GetTickerProviderStateMixin {
   MemberController({required this.mid});
@@ -165,25 +169,12 @@ class MemberController extends CommonDataController<SpaceData, SpaceData?>
 
   @override
   bool handleError(String? errMsg) {
-    tab2 = const [
-      SpaceTab2(title: '动态', param: 'dynamic'),
-      SpaceTab2(
-        title: '投稿',
-        param: 'contribute',
-        items: [SpaceTab2Item(title: '视频', param: 'video')],
-      ),
-      SpaceTab2(title: '收藏', param: 'favorite'),
-      SpaceTab2(title: '追番', param: 'bangumi'),
-    ];
-    tabs = tab2!.map((item) => Tab(text: item.title)).toList();
-    tabController?.dispose();
-    tabController = TabController(
-      vsync: this,
-      length: tabs.length,
-    );
-    username = errMsg;
-    loadingState.value = const Success(null);
-    return true;
+    // 刷新失败：已有空间数据就保留（基类会朋一次提示），不再把错误文本塞进用户名，
+    // 也不再 dispose/重建 TabController（那会把用户当前 tab 重置回 0）。
+    if (shouldKeepMemberData(loadingState.value.dataOrNull)) return true;
+    // 首次加载失败：交回基类置 Error，由错误页的“重试”（onReload）真正重发，
+    // 而不是降级成一个没有数据的“空空间”。
+    return false;
   }
 
   @override
