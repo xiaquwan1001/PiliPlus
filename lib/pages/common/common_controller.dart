@@ -79,20 +79,22 @@ abstract class CommonController<R, T> extends GetxController
 
   /// 刷新失败但保留了旧数据时的用户提示（测试可覆盖以避免依赖 UI）。
   @protected
-  void onRefreshErrorToast(String? errMsg) {
-    SmartDialog.showToast('刷新失败，已保留上次内容');
+  void onRefreshErrorToast(String? errMsg, {bool keptData = true}) {
+    SmartDialog.showToast(keptData ? '刷新失败，已保留上次内容' : '刷新失败');
   }
 
   /// 请求失败：refresh 有旧数据则保留 + 提示，无旧数据才置 Error；
   /// loadMore 失败不改状态（保持原语义，交由下次加载继续）。
+  /// 子类重写 `handleError` 并返回 true 时（rcmd 保留上次推荐、member 降级为
+  /// 空 Success）状态由子类决定，基类不再覆盖——与基线语义一致。
   @protected
   void handleQueryError(bool isRefresh, String? errMsg) {
     if (!isRefresh) return;
-    if (loadingState.value is! Success) {
-      loadingState.value = Error(errMsg);
+    if (handleError(errMsg)) {
+      onRefreshErrorToast(errMsg, keptData: false);
       return;
     }
-    if (!handleError(errMsg) && !keepDataOnRefreshError) {
+    if (loadingState.value is! Success || !keepDataOnRefreshError) {
       loadingState.value = Error(errMsg);
       return;
     }

@@ -23,13 +23,10 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
   @override
   Future<void> queryData([bool isRefresh = true]) async {
     // refresh 不被在飞的请求挡住（旧响应按代际丢弃）；loadMore 仍受单一 in-flight 保护。
-    // page/isEnd 在请求真正发出时才复位，不在 onRefresh 里提前改，避免被在飞 loadMore 的 page++ 推错。
+    // 注意：page/isEnd 的复位不在这里做，由 onRefresh() 负责——子类用 page 当页哨兵
+    // （rcmd/member_video 的 page=0、video/member 的 page==1），基类不得改写页号。
     if (!isRefresh && (isLoading || isEnd)) return;
     final gen = beginReqGen();
-    if (isRefresh) {
-      page = 1;
-      isEnd = false;
-    }
     isLoading = true;
     try {
       final LoadingState<R> res;
@@ -70,6 +67,13 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
       // 只有最新代际才允许复位；旧代际的 finally 不得清掉新请求的 in-flight 标记。
       if (gen == reqGen) isLoading = false;
     }
+  }
+
+  @override
+  Future<void> onRefresh() {
+    page = 1;
+    isEnd = false;
+    return super.onRefresh();
   }
 
   @override
