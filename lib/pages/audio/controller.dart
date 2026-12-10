@@ -48,7 +48,7 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:fixnum/fixnum.dart' show Int64;
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show VoidCallback, kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -193,8 +193,12 @@ class AudioController extends GetxController
     ConnectivityUtils.isWiFi.then((isWiFi) {
       cacheAudioQa = isWiFi ? Pref.defaultAudioQa : Pref.defaultAudioQaCellular;
       if (!hasAudioUrl) {
-        _queryPlayUrl();
+        _reloadPlayUrl();
       }
+    }).catchError((Object err) {
+      // 取不到网络类型不该让首播卡住：退回蜂窝音质继续取地址
+      cacheAudioQa = Pref.defaultAudioQaCellular;
+      if (!hasAudioUrl) _reloadPlayUrl();
     });
     videoPlayerServiceHandler
       ?..onPlay = onPlay
@@ -371,28 +375,47 @@ class AudioController extends GetxController
         SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
       case PlayerErrorKind.urlInvalid:
       case PlayerErrorKind.transient:
-        if (_playUrlExhausted || _playUrlRetryTimer != null) return;
-        final decision = PlayerErrorPolicy.decideRetry(kind, _playUrlAttempts);
-        if (!decision.shouldRetry) {
-          _playUrlExhausted = true;
-          SmartDialog.showToast('音频加载失败，已停止自动重试');
-          return;
-        }
-        _playUrlAttempts += 1;
-        _playUrlRetryTimer = Timer(decision.delay!, () {
-          _playUrlRetryTimer = null;
-          if (isClosed) return;
-          SmartDialog.showToast(
-            kind == PlayerErrorKind.urlInvalid
-                ? '播放地址已失效，正在重新获取'
-                : '音频加载失败，重试中',
-          );
-          _queryPlayUrl();
-        });
+        _schedulePlayUrlRetry(kind);
       case PlayerErrorKind.other:
         if (!kDebugMode) {
           Utils.reportError(event);
         }
+    }
+  }
+
+  /// 统一的重试入口：流错误、playurl 异常、打开 media 失败共用
+  /// [_playUrlAttempts] 预算与同一个可取消 Timer。
+  void _schedulePlayUrlRetry(PlayerErrorKind kind) {
+    if (_playUrlExhausted || _playUrlRetryTimer != null) return;
+    final decision = PlayerErrorPolicy.decideRetry(kind, _playUrlAttempts);
+    if (!decision.shouldRetry) {
+      _playUrlExhausted = true;
+      SmartDialog.showToast('音频加载失败，已停止自动重试');
+      return;
+    }
+    _playUrlAttempts += 1;
+    _playUrlRetryTimer = Timer(decision.delay!, () {
+      _playUrlRetryTimer = null;
+      if (isClosed) return;
+      SmartDialog.showToast(
+        kind == PlayerErrorKind.urlInvalid
+            ? '播放地址已失效，正在重新获取'
+            : '音频加载失败，重试中',
+      );
+      _reloadPlayUrl();
+    });
+  }
+
+  /// playurl 重取（调用方不 await）：异常在这里落地成统一预算重试，
+  /// 不再让 `.then` 里抛出的错误变成未捕获异步异常。
+  Future<void> _reloadPlayUrl({VoidCallback? onSuccess}) async {
+    try {
+      final ok = await _queryPlayUrl();
+      if (!ok || isClosed) return;
+      onSuccess?.call();
+    } catch (err, stackTrace) {
+      if (kDebugMode) debugPrint('audio playurl error: $err\n$stackTrace');
+      if (!isClosed) _schedulePlayUrlRetry(PlayerErrorKind.transient);
     }
   }
 
@@ -434,25 +457,35 @@ class AudioController extends GetxController
     }
   }
 
+  /// 打开 media。失败（Player.create / open 抛异常）时进入统一重试预算，
+  /// 而不是让一个没人 await 的 Future 抛未捕获异步异常
+  /// （表现为「点了没声音也没提示」）。
   Future<void> _onOpenMedia(
     String url, {
     String ua = Constants.userAgentApp,
     String? referer,
     http_model.Volume? volume,
   }) async {
-    await _initPlayerIfNeeded();
-    if (player == null) return;
-    player!.setMediaHeader(
-      userAgent: ua,
-      // mpv cannot clear referer option
-      headers: {'Referer': ?referer},
-    );
-    await player!.open(
-      Media(url, start: _start, extras: audioFilterExtras(volume)),
-      play: false,
-    );
-    await onPlay();
-    _start = null;
+    _warnProxyChanged();
+    try {
+      await _initPlayerIfNeeded();
+      if (player == null || isClosed) return;
+      player!.setMediaHeader(
+        userAgent: ua,
+        // mpv cannot clear referer option
+        headers: {'Referer': ?referer},
+      );
+      await player!.open(
+        Media(url, start: _start, extras: audioFilterExtras(volume)),
+        play: false,
+      );
+      await onPlay();
+      _start = null;
+    } catch (err, stackTrace) {
+      if (isClosed) return;
+      if (kDebugMode) debugPrint('audio open media failed: $err\n$stackTrace');
+      _schedulePlayUrlRetry(PlayerErrorKind.transient);
+    }
   }
 
   PlayerStatus _playerStatus = .paused;
@@ -469,10 +502,25 @@ class AudioController extends GetxController
 
   bool _initializing = false;
 
+  /// `Player.create` 时实际下发给 mpv 的 `--http-proxy`（空串 = 直连），
+  /// 代理只在建 Player 时生效，改设置后靠 [_warnProxyChanged] 提示。
+  String? _appliedProxy;
+
+  void _warnProxyChanged() {
+    final applied = _appliedProxy;
+    if (applied == null) return;
+    if ((VideoUtils.mpvProxyOptions()['http-proxy'] ?? '') == applied) return;
+    SmartDialog.showToast(
+      '代理设置已修改，重新进入播放页后生效',
+      displayTime: const Duration(seconds: 3),
+    );
+  }
+
   Future<void> _initPlayerIfNeeded() async {
     if (_hasInit || _initializing) return;
     _initializing = true;
     assert(player == null);
+    final proxyOptions = VideoUtils.mpvProxyOptions();
     final Player created;
     try {
       created = await Player.create(
@@ -480,13 +528,14 @@ class AudioController extends GetxController
           options: {
             if (Platform.isAndroid) 'ao': Pref.audioOutput,
             ...Pref.initBuffer(),
-            ...VideoUtils.mpvProxyOptions(),
+            ...proxyOptions,
           },
         ),
       );
     } finally {
       _initializing = false;
     }
+    _appliedProxy = proxyOptions['http-proxy'] ?? '';
     player = created;
     // create 成功后才置位：失败时允许下次重新初始化
     _hasInit = true;
@@ -818,11 +867,7 @@ class AudioController extends GetxController
             final nextPart = parts[nextIndex];
             oid = nextPart.oid;
             this.subId = [nextPart.subId];
-            _queryPlayUrl().then((res) {
-              if (res) {
-                _videoDetailController = null;
-              }
-            });
+            _reloadPlayUrl(onSuccess: () => _videoDetailController = null);
             return true;
           }
         }
@@ -852,12 +897,12 @@ class AudioController extends GetxController
         subId ??
         (item.subId.isNotEmpty ? item.subId : [audioItem.parts.first.subId]);
     itemType = item.itemType;
-    _queryPlayUrl().then((res) {
-      if (res) {
+    _reloadPlayUrl(
+      onSuccess: () {
         _videoDetailController = null;
         _updateCurrItem(audioItem);
-      }
-    });
+      },
+    );
   }
 
   @override
