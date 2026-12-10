@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io' show HttpDate;
 import 'dart:math';
 
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http2/http2.dart';
@@ -65,19 +67,176 @@ Duration retryDelay({
   return backoff;
 }
 
+/// `Retry-After` 的等待上限：服务端给一个荒谬值（如 3600s）时不能把请求挂死。
+@visibleForTesting
+const maxRetryAfter = Duration(seconds: 30);
+
+/// 解析 `Retry-After`（RFC 9110 §10.2.3）：既允许 delta-seconds（`120`），
+/// 也允许 HTTP-date（`Wed, 21 Oct 2015 07:28:00 GMT`）。
+///
+/// 返回 null 表示缺失/不可解析（调用方回退到指数退避）；负值夹到 0，超过
+/// [maxRetryAfter] 夹到上限。
+Duration? parseRetryAfter(
+  String? value, {
+  DateTime Function() clock = DateTime.now,
+}) {
+  final raw = value?.trim();
+  if (raw == null || raw.isEmpty) return null;
+  Duration? parsed;
+  final seconds = int.tryParse(raw);
+  if (seconds != null) {
+    parsed = Duration(seconds: seconds);
+  } else {
+    try {
+      parsed = HttpDate.parse(raw).difference(clock());
+    } on Exception {
+      return null;
+    }
+  }
+  if (parsed.isNegative) return Duration.zero;
+  return parsed > maxRetryAfter ? maxRetryAfter : parsed;
+}
+
+/// 取单值响应头：`Headers.value` 在多值头时会抛异常，而拦截器里抛异常会把
+/// 错误路径搅乱，这里只取第一个值。
+String? singleHeaderValue(Headers? headers, String name) {
+  final values = headers?[name];
+  return values == null || values.isEmpty ? null : values.first;
+}
+
+/// 服务端显式给了 `Retry-After` 就听它的，否则回退到 [retryDelay]。
+///
+/// 只接受正数：`Retry-After: 0` 与「已过期的 date」等于没有退避要求，
+/// 仍应保留 [rateLimitBackoff] 的 429 地板。
+Duration resolveRetryDelay({
+  required int attempt,
+  required int baseDelayMs,
+  int? status,
+  Headers? headers,
+  DateTime Function() clock = DateTime.now,
+  Random? random,
+}) {
+  final retryAfter = parseRetryAfter(
+    singleHeaderValue(headers, 'retry-after'),
+    clock: clock,
+  );
+  if (retryAfter != null && retryAfter > Duration.zero) return retryAfter;
+  return retryDelay(
+    attempt: attempt,
+    baseDelayMs: baseDelayMs,
+    status: status,
+    random: random,
+  );
+}
+
+const _redirectStatuses = {301, 302, 303, 307, 308};
+
+/// 需要手动跟随的 3xx：304/305/306 不是重定向，旧实现把它们也当重定向处理。
+bool isRedirectStatus(int? status) =>
+    status != null && _redirectStatuses.contains(status);
+
+/// 重定向后的请求形态（RFC 9110 §15.4 + 浏览器惯例）：
+///
+/// - 301/302：非 GET/HEAD 降级为 GET 并丢弃 body。历史上把 POST 原样重放到
+///   新地址（含 body）会改变语义，两端实现（浏览器/dio/okhttp）都按 GET 处理。
+/// - 303：一律 GET（HEAD 仍 HEAD），丢弃 body。
+/// - 307/308：必须保 method 与 body，308 还是永久重定向。改 method 即语义错误。
+@visibleForTesting
+({String method, bool dropBody}) redirectRequestShape({
+  required int status,
+  required String method,
+}) {
+  final upper = method.toUpperCase();
+  switch (status) {
+    case 303:
+      return (method: upper == 'HEAD' ? 'HEAD' : 'GET', dropBody: true);
+    case 301:
+    case 302:
+      if (upper == 'GET' || upper == 'HEAD') {
+        return (method: upper, dropBody: false);
+      }
+      return (method: 'GET', dropBody: true);
+    default:
+      // 307/308（以及未知状态）保持原样。
+      return (method: upper, dropBody: false);
+  }
+}
+
+/// 把 [redirectRequestShape] 落到请求上：丢 body 时同时剥掉 content-type/
+/// content-length，否则重定向后的 GET 会带一个空 body 的实体头。
+void applyRedirectShape(RequestOptions options, int status) {
+  final shape = redirectRequestShape(status: status, method: options.method);
+  if (shape.dropBody) {
+    options
+      ..data = null
+      ..headers.remove(Headers.contentTypeHeader)
+      ..headers.remove(Headers.contentLengthHeader);
+  }
+  options.method = shape.method;
+}
+
+/// 跨请求 429 熔断：任一时刻只允许一条请求在退避，其余请求立即失败。
+///
+/// 否则并发的每条请求都会各自撞 429、各自重试，退避窗口重叠，对风控接口
+/// 只会「越退越紧」。时钟可注入，便于测试不依赖真实时间。
+@visibleForTesting
+class RateLimitGate {
+  RateLimitGate({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
+  DateTime? _openUntil;
+
+  /// 剩余退避时长；未熔断时为 [Duration.zero]。
+  Duration get remaining {
+    final until = _openUntil;
+    if (until == null) return Duration.zero;
+    final left = until.difference(_clock());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  bool get isOpen => remaining > Duration.zero;
+
+  /// 尝试占用唯一的退避名额；已在退避中返回 false（调用方应立即失败）。
+  bool tryEnter(Duration backoff) {
+    if (isOpen) return false;
+    _openUntil = _clock().add(backoff);
+    return true;
+  }
+
+  void reset() => _openUntil = null;
+}
+
 class RetryInterceptor extends Interceptor {
   final Dio _client;
   final int _count;
   final int _delay;
 
+  /// 429 熔断闸门：http2 客户端与 http11 克隆共享同一个（见 [copyWith]）。
+  final RateLimitGate rateLimitGate;
+
   /// 已排定但未触发的重试 Timer：CancelToken 取消时必须停掉。
   final Set<Timer> _pendingTimers = {};
 
-  RetryInterceptor(this._client, this._count, this._delay);
+  RetryInterceptor(
+    this._client,
+    this._count,
+    this._delay, {
+    RateLimitGate? rateLimitGate,
+  }) : rateLimitGate = rateLimitGate ?? RateLimitGate();
 
   /// 已排定但未触发的重试数：取消/完成后必须回落到 0。
   @visibleForTesting
   int get pendingRetries => _pendingTimers.length;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    final remaining = rateLimitGate.remaining;
+    if (remaining > Duration.zero) {
+      // 熔断期内的新请求不再发出：立刻失败，文案与其他 429 一致。
+      return handler.reject(rateLimitedError(options));
+    }
+    handler.next(options);
+  }
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
@@ -88,39 +247,49 @@ class RetryInterceptor extends Interceptor {
     final response = err.response;
     final status = response?.statusCode;
     if (response != null) {
-      if (options.followRedirects && options.maxRedirects > 0) {
-        final redirectStatus = response.statusCode;
-        if (redirectStatus != null &&
-            300 <= redirectStatus &&
-            redirectStatus < 400) {
-          var redirectUrl = response.headers.value('location');
-          if (redirectUrl != null) {
-            var uri = Uri.parse(redirectUrl);
-            if (!uri.hasScheme) {
-              uri = options.uri.resolveUri(uri);
-              redirectUrl = uri.toString();
-            }
-            (options..path = redirectUrl).maxRedirects--;
-            if (redirectStatus == 303) {
-              options
-                ..data = null
-                ..method = 'GET';
-            }
-            _client
-                .fetch(options)
-                .then(
-                  (i) => handler.resolve(
-                    i
-                      ..redirects.add(
-                        RedirectRecord(redirectStatus, options.method, uri),
-                      )
-                      ..isRedirect = true,
-                  ),
-                )
-                .onError<DioException>((error, _) => handler.next(error));
-            return;
+      if (options.followRedirects &&
+          options.maxRedirects > 0 &&
+          isRedirectStatus(status)) {
+        final location = response.headers.value('location');
+        if (location != null) {
+          var uri = Uri.parse(location);
+          if (!uri.hasScheme) {
+            uri = options.uri.resolveUri(uri);
           }
+          final method = options.method;
+          applyRedirectShape(options, status!);
+          options
+            ..path = uri.toString()
+            ..maxRedirects = options.maxRedirects - 1;
+          _client
+              .fetch(options)
+              .then(
+                (i) => handler.resolve(
+                  i
+                    ..redirects.add(RedirectRecord(status, method, uri))
+                    ..isRedirect = true,
+                ),
+              )
+              .onError<DioException>((error, _) => handler.next(error));
+          return;
         }
+      }
+      if (status == 429) {
+        final attempt = (options.extra['_rt'] as int?) ?? 0;
+        final delay = resolveRetryDelay(
+          attempt: attempt,
+          baseDelayMs: _delay,
+          status: status,
+          headers: response.headers,
+        );
+        if (!rateLimitGate.tryEnter(delay)) {
+          // 已有一条在退避：其余请求立即失败，不再排新的退避窗口。
+          return handler.reject(rateLimitedError(options));
+        }
+        if (!shouldRetryStatus(status: status, method: options.method)) {
+          return handler.next(err);
+        }
+        return _scheduleRetry(err, handler, delay: delay);
       }
       if (!shouldRetryStatus(status: status, method: options.method)) {
         return handler.next(err);
@@ -143,6 +312,7 @@ class RetryInterceptor extends Interceptor {
     DioException err,
     ErrorInterceptorHandler handler, {
     int? status,
+    Duration? delay,
   }) {
     final options = err.requestOptions;
     final retried = (options.extra['_rt'] as int?) ?? 0;
@@ -152,12 +322,10 @@ class RetryInterceptor extends Interceptor {
     final cancelToken = options.cancelToken;
     options.extra['_rt'] = retried + 1;
     late final Timer timer;
-    final delay = retryDelay(
-      attempt: retried,
-      baseDelayMs: _delay,
-      status: status,
-    );
-    timer = Timer(delay, () async {
+    final wait =
+        delay ??
+        retryDelay(attempt: retried, baseDelayMs: _delay, status: status);
+    timer = Timer(wait, () async {
       _pendingTimers.remove(timer);
       try {
         handler.resolve(await _client.fetch(options));
@@ -174,5 +342,24 @@ class RetryInterceptor extends Interceptor {
   }
 
   RetryInterceptor copyWith({Dio? client, int? count, int? delay}) =>
-      .new(client ?? _client, count ?? _count, delay ?? _delay);
+      RetryInterceptor(
+        client ?? _client,
+        count ?? _count,
+        delay ?? _delay,
+        rateLimitGate: rateLimitGate,
+      );
 }
+
+/// 熔断/被挤掉的 429 用的统一失败：合成一个 429 响应，让上层
+/// `Request.dioErrorResponse` 走 [errorMessage] 拿到同一句文案。
+@visibleForTesting
+DioException rateLimitedError(RequestOptions options) => DioException(
+  requestOptions: options,
+  response: Response(
+    requestOptions: options,
+    statusCode: 429,
+    data: {'code': -429, 'message': rateLimitMessage},
+  ),
+  type: DioExceptionType.badResponse,
+  error: rateLimitMessage,
+);

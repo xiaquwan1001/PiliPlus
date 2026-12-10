@@ -11,17 +11,16 @@ import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
+import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:brotli/brotli.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
-import 'package:flutter/foundation.dart'
-    show kDebugMode, listEquals, visibleForTesting;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 
 class Request {
   static final gzip = ZLibDecoder(gzip: true);
@@ -134,23 +133,6 @@ class Request {
     return h11;
   }
 
-  static Timer? _networkChangeDebounce;
-
-  static void _onConnectivityChanged(List<ConnectivityResult> result) {
-    if (listEquals(result, const [ConnectivityResult.none])) {
-      return;
-    }
-    _networkChangeDebounce?.cancel();
-    _networkChangeDebounce = Timer(
-      const Duration(milliseconds: 500),
-      _resetAdaptersForNetworkChange,
-    );
-  }
-
-  static void _watchConnectivity() {
-    Connectivity().onConnectivityChanged.skip(1).listen(_onConnectivityChanged);
-  }
-
   /// 证书放宽的唯一开关：debug 或用户显式开启，代理模式不再额外放宽。
   /// 与 `main.dart` 的 `_CustomHttpOverrides` 保持同一语义。
   ///
@@ -217,17 +199,20 @@ class Request {
   static void _resetAdaptersForNetworkChange() {
     try {
       final (h11, connectionManager) = _createPool();
-      if (connectionManager != null) {
-        (dio.httpClientAdapter as Http2Adapter)
-          ..connectionManager.close(force: true)
+      final old = dio.httpClientAdapter;
+      if (old is Http2Adapter && connectionManager != null) {
+        final oldManager = old.connectionManager;
+        final oldFallback = old.fallbackAdapter;
+        old
           ..connectionManager = connectionManager
-          ..fallbackAdapter.close(force: true)
           ..fallbackAdapter = h11;
+        // 优雅关闭：`force: true` 会强杀在途请求，下载会留下半截文件。
+        oldManager.close();
+        oldFallback.close();
         _http11Dio?.httpClientAdapter = h11;
       } else {
-        dio
-          ..httpClientAdapter.close(force: true)
-          ..httpClientAdapter = h11;
+        dio.httpClientAdapter = h11;
+        old.close();
       }
     } catch (_) {}
   }
@@ -301,7 +286,7 @@ class Request {
         return status != null && status >= 200 && status < 300;
       };
 
-    if (Platform.isIOS) _watchConnectivity();
+    ConnectivityUtils.watchConnectivity(_resetAdaptersForNetworkChange);
   }
 
   /// 统一响应格式：非 Map body（且未显式豁免）落地为可读错误，
