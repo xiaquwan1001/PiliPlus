@@ -46,6 +46,25 @@ Duration retryBackoff({
   return Duration(milliseconds: (cappedMs * jitter).round());
 }
 
+/// 429 的最小退避：B 站风控下 500ms/1s 就重发属于「越退越紧」。
+const rateLimitBackoff = Duration(seconds: 3);
+
+/// 一次重试的实际等待时长：429 在 [retryBackoff] 之上给 [rateLimitBackoff] 地板。
+Duration retryDelay({
+  required int attempt,
+  required int baseDelayMs,
+  int? status,
+  Random? random,
+}) {
+  final backoff = retryBackoff(
+    attempt: attempt,
+    baseDelayMs: baseDelayMs,
+    random: random,
+  );
+  if (status == 429 && backoff < rateLimitBackoff) return rateLimitBackoff;
+  return backoff;
+}
+
 class RetryInterceptor extends Interceptor {
   final Dio _client;
   final int _count;
@@ -67,10 +86,13 @@ class RetryInterceptor extends Interceptor {
       return handler.next(err);
     }
     final response = err.response;
+    final status = response?.statusCode;
     if (response != null) {
       if (options.followRedirects && options.maxRedirects > 0) {
-        final status = response.statusCode;
-        if (status != null && 300 <= status && status < 400) {
+        final redirectStatus = response.statusCode;
+        if (redirectStatus != null &&
+            300 <= redirectStatus &&
+            redirectStatus < 400) {
           var redirectUrl = response.headers.value('location');
           if (redirectUrl != null) {
             var uri = Uri.parse(redirectUrl);
@@ -79,7 +101,7 @@ class RetryInterceptor extends Interceptor {
               redirectUrl = uri.toString();
             }
             (options..path = redirectUrl).maxRedirects--;
-            if (status == 303) {
+            if (redirectStatus == 303) {
               options
                 ..data = null
                 ..method = 'GET';
@@ -90,7 +112,7 @@ class RetryInterceptor extends Interceptor {
                   (i) => handler.resolve(
                     i
                       ..redirects.add(
-                        RedirectRecord(status, options.method, uri),
+                        RedirectRecord(redirectStatus, options.method, uri),
                       )
                       ..isRedirect = true,
                   ),
@@ -100,10 +122,7 @@ class RetryInterceptor extends Interceptor {
           }
         }
       }
-      if (!shouldRetryStatus(
-        status: response.statusCode,
-        method: options.method,
-      )) {
+      if (!shouldRetryStatus(status: status, method: options.method)) {
         return handler.next(err);
       }
     } else {
@@ -117,10 +136,14 @@ class RetryInterceptor extends Interceptor {
         return handler.next(err);
       }
     }
-    _scheduleRetry(err, handler);
+    _scheduleRetry(err, handler, status: status);
   }
 
-  void _scheduleRetry(DioException err, ErrorInterceptorHandler handler) {
+  void _scheduleRetry(
+    DioException err,
+    ErrorInterceptorHandler handler, {
+    int? status,
+  }) {
     final options = err.requestOptions;
     final retried = (options.extra['_rt'] as int?) ?? 0;
     if (retried >= _count) {
@@ -129,7 +152,12 @@ class RetryInterceptor extends Interceptor {
     final cancelToken = options.cancelToken;
     options.extra['_rt'] = retried + 1;
     late final Timer timer;
-    timer = Timer(retryBackoff(attempt: retried, baseDelayMs: _delay), () async {
+    final delay = retryDelay(
+      attempt: retried,
+      baseDelayMs: _delay,
+      status: status,
+    );
+    timer = Timer(delay, () async {
       _pendingTimers.remove(timer);
       try {
         handler.resolve(await _client.fetch(options));

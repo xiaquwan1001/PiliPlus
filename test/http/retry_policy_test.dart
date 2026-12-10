@@ -119,20 +119,30 @@ void main() {
 
     test('delay grows exponentially', () {
       final random = _FixedRandom(0.5);
-      expect(retryBackoff(attempt: 1, baseDelayMs: 500, random: random),
-          const Duration(milliseconds: 1000));
-      expect(retryBackoff(attempt: 2, baseDelayMs: 500, random: random),
-          const Duration(milliseconds: 2000));
-      expect(retryBackoff(attempt: 3, baseDelayMs: 500, random: random),
-          const Duration(milliseconds: 4000));
+      expect(
+        retryBackoff(attempt: 1, baseDelayMs: 500, random: random),
+        const Duration(milliseconds: 1000),
+      );
+      expect(
+        retryBackoff(attempt: 2, baseDelayMs: 500, random: random),
+        const Duration(milliseconds: 2000),
+      );
+      expect(
+        retryBackoff(attempt: 3, baseDelayMs: 500, random: random),
+        const Duration(milliseconds: 4000),
+      );
     });
 
     test('cap is 8000ms before jitter', () {
       final random = _FixedRandom(0.5);
-      expect(retryBackoff(attempt: 4, baseDelayMs: 500, random: random),
-          const Duration(milliseconds: 8000));
-      expect(retryBackoff(attempt: 8, baseDelayMs: 500, random: random),
-          const Duration(milliseconds: 8000));
+      expect(
+        retryBackoff(attempt: 4, baseDelayMs: 500, random: random),
+        const Duration(milliseconds: 8000),
+      );
+      expect(
+        retryBackoff(attempt: 8, baseDelayMs: 500, random: random),
+        const Duration(milliseconds: 8000),
+      );
       // jitter is applied after the cap (+/-20%)
       expect(
         retryBackoff(
@@ -152,10 +162,59 @@ void main() {
           baseDelayMs: 500,
           random: random,
         ).inMilliseconds;
-        final capped =
-            min(500 * (1 << attempt), 8000).toDouble();
+        final capped = min(500 * (1 << attempt), 8000).toDouble();
         expect(delay, greaterThanOrEqualTo((capped * 0.8).round()));
         expect(delay, lessThanOrEqualTo((capped * 1.2).round()));
+      }
+    });
+  });
+
+  group('retryDelay (429 floor)', () {
+    test('429 waits at least 3s even when the base delay is 500ms', () {
+      final random = _FixedRandom(0);
+      for (var attempt = 0; attempt < 3; attempt++) {
+        expect(
+          retryDelay(
+            attempt: attempt,
+            baseDelayMs: 500,
+            status: 429,
+            random: random,
+          ),
+          rateLimitBackoff,
+          reason: 'attempt=$attempt 旧行为是 400/800/1600ms，越退越紧',
+        );
+      }
+      expect(
+        rateLimitBackoff,
+        greaterThanOrEqualTo(const Duration(seconds: 3)),
+      );
+    });
+
+    test('429 keeps the exponential backoff once it exceeds the floor', () {
+      final random = _FixedRandom(0.5);
+      final delay = retryDelay(
+        attempt: 3,
+        baseDelayMs: 500,
+        status: 429,
+        random: random,
+      );
+      expect(delay, const Duration(milliseconds: 4000));
+      expect(delay, greaterThan(rateLimitBackoff));
+    });
+
+    test('5xx and transport errors keep the plain exponential backoff', () {
+      final random = _FixedRandom(0.5);
+      for (final status in [null, 500, 503]) {
+        expect(
+          retryDelay(
+            attempt: 0,
+            baseDelayMs: 500,
+            status: status,
+            random: random,
+          ),
+          const Duration(milliseconds: 500),
+          reason: 'status=$status 不应被 429 地板影响',
+        );
       }
     });
   });

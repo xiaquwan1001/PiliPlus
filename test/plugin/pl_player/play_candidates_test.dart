@@ -1,3 +1,4 @@
+import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/play_candidates.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -56,6 +57,59 @@ void main() {
         PlayCandidates.nextCandidate(primary, [primary, '', '  ', backup2]),
         backup2,
       );
+    });
+  });
+
+  group('buildRotatedSource（_rotateCandidate 的唯一构造点）', () {
+    const audio = 'https://upos-sz-mirrorcosov.bilivideo.com/a.m4s?audio=1';
+
+    test('轮换只换视频地址，音频与备用列表原样保留', () {
+      final source = NetworkSource(
+        videoSource: primary,
+        audioSource: audio,
+        backups: const [primary, backup1, backup2],
+      );
+      final rotated = PlayCandidates.buildRotatedSource(
+        source: source,
+        next: backup1,
+      );
+      expect(rotated.videoSource, backup1);
+      expect(rotated.audioSource, audio);
+      expect(rotated.backups, [primary, backup1, backup2]);
+    });
+
+    test('nextCandidate → buildRotatedSource 的接线：真 source 推出下一个地址', () {
+      final source = NetworkSource(
+        videoSource: primary,
+        audioSource: audio,
+        backups: const [primary, backup1, backup2],
+      );
+      final next = PlayCandidates.nextCandidate(
+        source.videoSource,
+        source.backups,
+      );
+      expect(next, isNotNull);
+      final rotated = PlayCandidates.buildRotatedSource(
+        source: source,
+        next: next!,
+      );
+      // 阴性对照：buildRotatedSource 若退化成沿用 source.videoSource，这里必红。
+      expect(rotated.videoSource, backup1);
+      expect(rotated.videoSource, isNot(source.videoSource));
+      expect(rotated.backups, source.backups);
+    });
+
+    test('没有可用候选时不会轮换（原 source 保持不变）', () {
+      final source = NetworkSource(
+        videoSource: primary,
+        audioSource: null,
+        backups: const [primary],
+      );
+      final next = PlayCandidates.nextCandidate(
+        source.videoSource,
+        source.backups,
+      );
+      expect(next, isNull);
     });
   });
 }

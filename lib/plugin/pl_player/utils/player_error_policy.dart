@@ -115,10 +115,140 @@ abstract final class PlayerErrorPolicy {
     }
     return WatchdogAction.none;
   }
+
+  /// 一次 `stream.error` 的完整处理决定：`PlPlayerController._handlePlayerError`
+  /// 只按返回的 [PlayerErrorAction] 接线，不再自己判断直播/点播。
+  ///
+  /// [budget] 只读；占额度（`urlInvalid += 1` / `transient += 1`）由调用方在
+  /// 真正排定重试时写入，因此本函数可重复调用、便于单测。
+  ///
+  /// 直播与点播共用分类/退避/预算，差别只在动作：
+  /// - 直播 `urlInvalid` = 重新拉流、`transient` = 重连当前地址，且都不受
+  ///   「缓冲中且 buffered == 0」限制；
+  /// - 点播 `transient` 只在缓冲中且无数据时才重开，避免打断已自行恢复的播放；
+  /// - 预算用尽时直播额外置 `DataStatus.error`：直播页没有错误占位之外的
+  ///   兜底，否则会一直停在「加载中」（AUDIT §2.1 P0-3）。
+  static PlayerErrorAction decideAction({
+    required bool isLive,
+    required PlayerErrorKind kind,
+    required RecoveryBudget budget,
+  }) {
+    switch (kind) {
+      case PlayerErrorKind.codec:
+        return const PlayerErrorAction(PlayerErrorActionKind.hintCodec);
+      case PlayerErrorKind.other:
+        return const PlayerErrorAction(PlayerErrorActionKind.report);
+      case PlayerErrorKind.urlInvalid:
+      case PlayerErrorKind.transient:
+        break;
+    }
+    final attempts = kind == PlayerErrorKind.urlInvalid
+        ? budget.urlInvalid
+        : budget.transient;
+    final decision = decideRetry(kind, attempts);
+    if (!decision.shouldRetry) {
+      return PlayerErrorAction(
+        PlayerErrorActionKind.exhausted,
+        errorText: kind == PlayerErrorKind.urlInvalid
+            ? '播放地址已失效，重新获取失败'
+            : '网络连接不稳定，重试次数已用完',
+        tryCandidateRotation: kind == PlayerErrorKind.urlInvalid,
+        setErrorState: isLive,
+      );
+    }
+    if (kind == PlayerErrorKind.urlInvalid) {
+      return PlayerErrorAction(
+        PlayerErrorActionKind.refetch,
+        delay: decision.delay,
+        toast: isLive ? '直播连接中断，正在重连' : '播放地址已失效，正在重新获取',
+      );
+    }
+    return PlayerErrorAction(
+      PlayerErrorActionKind.reopen,
+      delay: decision.delay,
+      toast: isLive ? '直播连接中断，正在重连' : '视频链接打开失败，重试中',
+      requiresBufferStall: !isLive,
+    );
+  }
 }
 
 /// 播放错误分类。
 enum PlayerErrorKind { urlInvalid, transient, codec, other }
+
+/// `refetchAndPlay` 的恢复路径选择。
+///
+/// [refetchDataSource] 由视频页在构造时注入且**从不清空**，而
+/// `PlPlayerController` 是全进程单例 —— 视频页还在路由栈上时（`Get.toNamed`
+/// 压栈进直播间）直播也会看到非空回调。按「有没有 refetch 回调」判断会把
+/// 直播劫持去拉那个视频的 playurl 并用 `isLive: true` 重开，所以直播必须先判、
+/// 只走重开当前地址。
+enum RecoveryPath {
+  /// 重开当前 media（直播的唯一恢复路径）。
+  reopenCurrent,
+
+  /// 调页面注入的 refetch 取新地址。
+  refetchFromPage,
+}
+
+/// `refetchDataSource` 可能来自别的页面，因此 [isLive] 优先于
+/// [hasRefetchDataSource]（REVIEW-PN P1-1）。
+RecoveryPath recoveryPathFor({
+  required bool isLive,
+  required bool hasRefetchDataSource,
+}) => isLive || !hasRefetchDataSource
+    ? RecoveryPath.reopenCurrent
+    : RecoveryPath.refetchFromPage;
+
+/// `stream.error` 的处理档位（[PlayerErrorPolicy.decideAction] 的结果）。
+enum PlayerErrorActionKind {
+  /// 只上报日志，不做恢复动作。
+  report,
+
+  /// 解码器不可用：提示切换软解，不重试。
+  hintCodec,
+
+  /// 退避后重新获取播放地址（直播为「重连」）。
+  refetch,
+
+  /// 退避后重开同一地址。
+  reopen,
+
+  /// 预算用尽：先试 `backup_url` 候选（可选），再把错误落到 UI。
+  exhausted,
+}
+
+/// [PlayerErrorPolicy.decideAction] 的结果；控制器只读字段、不再自行判断。
+class PlayerErrorAction {
+  const PlayerErrorAction(
+    this.kind, {
+    this.delay,
+    this.toast,
+    this.requiresBufferStall = false,
+    this.errorText,
+    this.tryCandidateRotation = false,
+    this.setErrorState = false,
+  });
+
+  final PlayerErrorActionKind kind;
+
+  /// [PlayerErrorActionKind.refetch] / [PlayerErrorActionKind.reopen] 的退避时长。
+  final Duration? delay;
+
+  /// 排定重试时给用户的提示；null 表示不提示。
+  final String? toast;
+
+  /// 只有「缓冲中且 `buffered == 0`」时才真正重开（点播 transient 的既有语义）。
+  final bool requiresBufferStall;
+
+  /// [PlayerErrorActionKind.exhausted] 的错误占位文案。
+  final String? errorText;
+
+  /// [PlayerErrorActionKind.exhausted] 时是否先试备用地址轮换。
+  final bool tryCandidateRotation;
+
+  /// [PlayerErrorActionKind.exhausted] 时是否置 `DataStatus.error`。
+  final bool setErrorState;
+}
 
 /// 一次重试动作。
 enum RetryAction { refetch, reopen, none }

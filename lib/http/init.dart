@@ -153,9 +153,13 @@ class Request {
 
   /// 证书放宽的唯一开关：debug 或用户显式开启，代理模式不再额外放宽。
   /// 与 `main.dart` 的 `_CustomHttpOverrides` 保持同一语义。
+  ///
+  /// 刻意**不**收 `enableSystemProxy`：代理只决定 `findProxy` /
+  /// `ConnectionManager` 的连接方式，不参与「要不要信任任意证书」的判断。
+  /// 旧参数是死参，让 `test/http/request_config_test.dart` 能断言一个
+  /// 并不存在的接线（恒真）。
   @visibleForTesting
   static bool trustAnyCertificate({
-    required bool enableSystemProxy,
     required bool debugMode,
     required bool prefAllow,
   }) => debugMode || prefAllow;
@@ -173,7 +177,6 @@ class Request {
     }
 
     final trustBadCertificate = trustAnyCertificate(
-      enableSystemProxy: enableSystemProxy,
       debugMode: kDebugMode,
       prefAllow: Pref.badCertificateCallback,
     );
@@ -229,10 +232,16 @@ class Request {
     } catch (_) {}
   }
 
-  /// connect/receive/send 共用同一默认超时；单请求可用 `Options` 覆盖。
+  /// connect/receive/send 的默认超时；单请求可用 `Options` 覆盖。
   /// send 超时不可省：服务端不读 body 时上传会永久挂起。
   @visibleForTesting
   static const requestTimeout = Duration(milliseconds: 10000);
+
+  /// 上传请求体的墙钟上限（dio 的 `sendTimeout` 是整个 body 的时长，不是空闲
+  /// 超时）。不能与 [requestTimeout] 共用 10s：弱网 1.5Mbps 传 2MB 头像要
+  /// ~11s，共用会掐死正常上传；60s 仍能兜住「服务端不读 body 永久挂起」。
+  @visibleForTesting
+  static const requestSendTimeout = Duration(seconds: 60);
 
   @visibleForTesting
   static BaseOptions buildBaseOptions({required bool enableHttp2}) =>
@@ -243,8 +252,8 @@ class Request {
         connectTimeout: requestTimeout,
         //响应流上前后两次接受到数据的间隔，单位为毫秒。
         receiveTimeout: requestTimeout,
-        //发送请求体超时时间，单位为毫秒。
-        sendTimeout: requestTimeout,
+        //发送请求体超时时间（整个 body，不是空闲间隔），单位为毫秒。
+        sendTimeout: requestSendTimeout,
         //Http请求头.
         headers: {
           'user-agent': 'Dart/3.6 (dart:io)', // Http2Adapter不会自动添加标头

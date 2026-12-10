@@ -730,6 +730,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 代理只在建 Player 时生效，设置变更后靠 [_warnProxyChanged] 提示用户。
   String? _appliedProxy;
 
+  /// 代理变更提示是否已经发过（每次重建 Player 时随 [_appliedProxy] 复位）。
+  bool _proxyWarned = false;
+
   // offline
   bool get isFileSource => dataSource is FileSource;
 
@@ -954,6 +957,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ...proxyOptions,
     };
     _appliedProxy = proxyOptions['http-proxy'] ?? '';
+    // 新 Player 才重新比对一次：旧的一次性提示标记随之复位。
+    _proxyWarned = false;
     final autosync = Pref.autosync;
     if (autosync != '0') {
       opt['autosync'] = autosync;
@@ -1099,14 +1104,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _recovery.resetForNewMedia();
     }
     final refetch = refetchDataSource;
-    if (refetch == null) {
+    // 直播先判：`refetchDataSource` 是视频页在构造时注入、从不清空的全局回调
+    // （`PlPlayerController` 全进程单例），视频页还在路由栈上时直播也会看到非空
+    // 回调 ⇒ 去拉那个视频的 playurl 并把直播页开成它的流（REVIEW-PN P1-1）。
+    if (recoveryPathFor(isLive: isLive, hasRefetchDataSource: refetch != null) ==
+        RecoveryPath.reopenCurrent) {
       await refreshPlayer();
       return;
     }
     _refetching = true;
     try {
       final seekTo = isLive ? null : _videoPlayerController?.state.position;
-      final source = await refetch();
+      final source = await refetch!();
       if (_instance == null) return;
       lastPlayerError.value = null;
       await _applyDataSource(source, seekTo: seekTo);
@@ -1135,11 +1144,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (next == null) return false;
 
     _candidateRotations += 1;
-    final rotated = NetworkSource(
-      videoSource: next,
-      audioSource: source.audioSource,
-      backups: source.backups,
-    );
+    final rotated = PlayCandidates.buildRotatedSource(source: source, next: next);
     if (kDebugMode) {
       debugPrint('rotate candidate -> ${Uri.tryParse(next)?.host}');
     }
@@ -1167,11 +1172,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 之后不重建 Player 会静默沿用旧代理（表现为「改了设置还是连不上/绕不过去」），
   /// 这里在每次起播时比对一次并提示「需重新进入播放页」。
   /// 设置页回调不在本 lane（`lib/pages/setting/`），见 LANE-P.md 待办。
+  /// 提示只发一次（[_proxyWarned]）：切集/换画质会反复走 `setDataSource`，
+  /// 每次都弹会把「起播」变成弹窗轰炸。
   void _warnProxyChanged() {
+    if (_proxyWarned) return;
     final applied = _appliedProxy;
     if (applied == null) return;
     final current = VideoUtils.mpvProxyOptions()['http-proxy'] ?? '';
     if (current == applied) return;
+    _proxyWarned = true;
     SmartDialog.showToast(
       '代理设置已修改，重新进入播放页后生效',
       displayTime: const Duration(seconds: 3),
@@ -1373,71 +1382,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   int _watchdogBuffered = -1;
   final _recovery = RecoveryBudget();
 
-  /// stream.error 分类行动（见 [PlayerErrorPolicy]），点播/直播共用。
+  /// stream.error 的接线：分类 + 动作全部由 [PlayerErrorPolicy.decideAction]
+  /// 决定（直播/点播的差异也在那里，纯函数可离线单测），这里只落地动作。
   ///
   /// 去抖：[_retryTimer] 非空表示已排了重试，同一批错误事件不再叠加。
   /// 上限：[RecoveryBudget] 的 urlInvalid/transient 计数；用尽后只置错误态。
   void _handlePlayerError(String event, Player player) {
     final kind = PlayerErrorPolicy.classifyPlayerError(event);
-    switch (kind) {
-      case PlayerErrorKind.codec:
-        lastPlayerError.value = '无法加载解码器，可尝试切换软解';
-        SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
-      case PlayerErrorKind.urlInvalid:
-        if (_retryTimer != null) return;
-        final decision = PlayerErrorPolicy.decideRetry(
-          kind,
-          _recovery.urlInvalid,
-        );
-        if (!decision.shouldRetry) {
-          // 重取额度用尽：先试 playurl 的 backup_url 候选（每媒体一次），
-          // 候选也没有才落到错误态（错误占位里的「重试」= manual refetch）。
-          lastPlayerError.value = '播放地址已失效，重新获取失败';
-          _rotateCandidate();
-          // 直播没有错误占位之外的兜底：不置错误态会一直停在「加载中」。
-          if (isLive) dataStatus.value = DataStatus.error;
-          return;
-        }
-        _recovery.urlInvalid += 1;
-        _scheduleRetry(decision.delay!, () {
-          // 直播页没有注入 refetchDataSource（lib/pages/live_room/），
-          // refetchAndPlay 会退化为重连当前地址，文案要说清是「重连」。
-          SmartDialog.showToast(
-            refetchDataSource == null ? '直播连接中断，正在重连' : '播放地址已失效，正在重新获取',
-          );
-          refetchAndPlay();
-        });
-      case PlayerErrorKind.transient:
-        if (_retryTimer != null) return;
-        final decision = PlayerErrorPolicy.decideRetry(
-          kind,
-          _recovery.transient,
-        );
-        if (!decision.shouldRetry) {
-          lastPlayerError.value = '网络连接不稳定，重试次数已用完';
-          if (isLive) dataStatus.value = DataStatus.error;
-          return;
-        }
-        _recovery.transient += 1;
-        _scheduleRetry(decision.delay!, () {
-          if (isLive) {
-            // 直播只有「重连」一条恢复路径（URL 由页面维护，无 refetch 回调）
-            SmartDialog.showToast(
-              '直播连接中断，正在重连',
-              displayTime: const Duration(milliseconds: 500),
-            );
-            refreshPlayer();
-            return;
-          }
-          if (isBuffering.value && buffered.value == 0) {
-            SmartDialog.showToast(
-              '视频链接打开失败，重试中',
-              displayTime: const Duration(milliseconds: 500),
-            );
-            refreshPlayer();
-          }
-        });
-      case PlayerErrorKind.other:
+    final action = PlayerErrorPolicy.decideAction(
+      isLive: isLive,
+      kind: kind,
+      budget: _recovery,
+    );
+    switch (action.kind) {
+      case PlayerErrorActionKind.report:
         if (onlyPlayAudio.value) return;
         if (event.startsWith("error running") ||
             event.startsWith("Failed to open .") ||
@@ -1448,6 +1406,42 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (!kDebugMode) {
           Utils.reportError('$event\n${player.state.playlist}');
         }
+      case PlayerErrorActionKind.hintCodec:
+        lastPlayerError.value = '无法加载解码器，可尝试切换软解';
+        SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
+      case PlayerErrorActionKind.refetch:
+        if (_retryTimer != null) return;
+        _recovery.urlInvalid += 1;
+        _scheduleRetry(action.delay!, () {
+          final toast = action.toast;
+          if (toast != null) SmartDialog.showToast(toast);
+          refetchAndPlay();
+        });
+      case PlayerErrorActionKind.reopen:
+        if (_retryTimer != null) return;
+        _recovery.transient += 1;
+        _scheduleRetry(action.delay!, () {
+          // 点播只在「缓冲中且无数据」时重开，不打断已自行恢复的播放；
+          // 直播没有 buffered 语义，直接重连。
+          if (action.requiresBufferStall &&
+              !(isBuffering.value && buffered.value == 0)) {
+            return;
+          }
+          final toast = action.toast;
+          if (toast != null) {
+            SmartDialog.showToast(
+              toast,
+              displayTime: const Duration(milliseconds: 500),
+            );
+          }
+          refreshPlayer();
+        });
+      case PlayerErrorActionKind.exhausted:
+        // 重取额度用尽：先试 playurl 的 backup_url 候选（每媒体一次），
+        // 候选也没有才落到错误占位（占位里的「重试」= manual refetch）。
+        lastPlayerError.value = action.errorText;
+        if (action.tryCandidateRotation) _rotateCandidate();
+        if (action.setErrorState) dataStatus.value = DataStatus.error;
     }
   }
 

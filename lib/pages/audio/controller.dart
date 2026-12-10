@@ -406,14 +406,16 @@ class AudioController extends GetxController
     });
   }
 
-  /// playurl 重取（调用方不 await）：异常在这里落地成统一预算重试，
-  /// 不再让 `.then` 里抛出的错误变成未捕获异步异常。
+  /// playurl 重取（调用方不 await）：`_queryPlayUrl` 内部已 `try/catch` 全包并
+  /// 返回 bool，重试用尽也只返回 false，因此这里没有会冒泡的异常——下面的
+  /// catch 仅是防御性兜底（不是「异常在这里落地成统一预算重试」的那层）。
   Future<void> _reloadPlayUrl({VoidCallback? onSuccess}) async {
     try {
       final ok = await _queryPlayUrl();
       if (!ok || isClosed) return;
       onSuccess?.call();
     } catch (err, stackTrace) {
+      // 防御性：_queryPlayUrl 目前不抛，新增抛异常路径时别让 Future 静默失败。
       if (kDebugMode) debugPrint('audio playurl error: $err\n$stackTrace');
       if (!isClosed) _schedulePlayUrlRetry(PlayerErrorKind.transient);
     }
@@ -506,10 +508,15 @@ class AudioController extends GetxController
   /// 代理只在建 Player 时生效，改设置后靠 [_warnProxyChanged] 提示。
   String? _appliedProxy;
 
+  /// 代理变更提示是否已经发过（每次重建 Player 时随 [_appliedProxy] 复位）。
+  bool _proxyWarned = false;
+
   void _warnProxyChanged() {
+    if (_proxyWarned) return;
     final applied = _appliedProxy;
     if (applied == null) return;
     if ((VideoUtils.mpvProxyOptions()['http-proxy'] ?? '') == applied) return;
+    _proxyWarned = true;
     SmartDialog.showToast(
       '代理设置已修改，重新进入播放页后生效',
       displayTime: const Duration(seconds: 3),
@@ -536,6 +543,8 @@ class AudioController extends GetxController
       _initializing = false;
     }
     _appliedProxy = proxyOptions['http-proxy'] ?? '';
+    // 新 Player 才重新比对一次：旧的一次性提示标记随之复位。
+    _proxyWarned = false;
     player = created;
     // create 成功后才置位：失败时允许下次重新初始化
     _hasInit = true;

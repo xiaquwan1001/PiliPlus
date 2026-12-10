@@ -10,22 +10,39 @@ import 'package:flutter_test/flutter_test.dart';
 ///   - 退避按 3s/6s/12s 递增；
 ///   - 用尽 [PlayerErrorPolicy.maxRetries] 后必须停（旧行为是无限重开）。
 void main() {
-  /// 模拟 controller 的 urlInvalid/transient 分支：返回每次重试的延迟，
-  /// 预算用尽返回 null（controller 此时置错误态且不再排 Timer）。
-  List<Duration?> runRetries(String event, {int limit = 10}) {
+  /// 直接驱动控制器实际使用的决策函数 [PlayerErrorPolicy.decideAction]：
+  /// 原先这里用 `decideRetry` 把决策循环重写了一遍，控制器改坏也不会红。
+  /// 返回每次重试的延迟；预算用尽（或本来就无动作）返回 null。
+  List<Duration?> runRetries(
+    String event, {
+    bool isLive = false,
+    int limit = 10,
+  }) {
     final kind = PlayerErrorPolicy.classifyPlayerError(event);
-    final attempts = <Duration?>[];
-    var count = 0;
+    final budget = RecoveryBudget();
+    final delays = <Duration?>[];
     for (var i = 0; i < limit; i++) {
-      final decision = PlayerErrorPolicy.decideRetry(kind, count);
-      if (!decision.shouldRetry) {
-        attempts.add(null);
+      final action = PlayerErrorPolicy.decideAction(
+        isLive: isLive,
+        kind: kind,
+        budget: budget,
+      );
+      if (action.delay == null) {
+        delays.add(null);
         break;
       }
-      count += 1;
-      attempts.add(decision.delay);
+      delays.add(action.delay);
+      switch (kind) {
+        case PlayerErrorKind.urlInvalid:
+          budget.urlInvalid += 1;
+        case PlayerErrorKind.transient:
+          budget.transient += 1;
+        case PlayerErrorKind.codec:
+        case PlayerErrorKind.other:
+          break;
+      }
     }
-    return attempts;
+    return delays;
   }
 
   group('直播 stream.error 走统一预算', () {
