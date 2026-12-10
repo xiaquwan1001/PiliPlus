@@ -975,10 +975,12 @@ class AudioController extends GetxController
     _stopStatusTimer();
     _playUrlRetryTimer?.cancel();
     _playUrlRetryTimer = null;
+    // 只清回调与属于本页的「等播完」等待态；定时关闭是全局设置，
+    // 不能因为关掉音频页就把 deadline 静默取消（B2-04）。
     shutdownTimerService
       ..onPause = null
       ..isPlaying = null
-      ..reset();
+      ..onMediaDetached();
     videoPlayerServiceHandler
       ?..onPlay = null
       ..onPause = null

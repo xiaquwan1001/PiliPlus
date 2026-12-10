@@ -147,8 +147,12 @@ class _DownloadDetailPageState extends State<DownloadDetailPage>
                           onDelete: () async {
                             if (_downloadItems.length == 1) {
                               await _closeSub();
-                              await downloadService.deletePage(
-                                pageDirPath: entry.pageDirPath,
+                              // 只删这一页：父目录（avid）下可能还有同视频的另一个 P
+                              // 正在下载 / 排队，删组目录会把它连带删掉（B2-07）。
+                              await downloadService.deleteDownload(
+                                entry: entry,
+                                removeList: true,
+                                removeQueue: true,
                               );
                               if (mounted) {
                                 Get.back();
