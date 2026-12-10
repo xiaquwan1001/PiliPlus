@@ -1,5 +1,6 @@
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show Offset, Size;
 import 'package:nativeapi/nativeapi.dart' as nativeapi;
 import 'package:screen_retriever/screen_retriever.dart';
@@ -7,14 +8,21 @@ import 'package:screen_retriever/screen_retriever.dart';
 const _displayManager = nativeapi.DisplayManager.instance;
 
 nativeapi.Rectangle calcWindowBounds() {
-  final windowSize = Pref.windowSize;
-  final clamped = calcWindowPosition(windowSize);
-  return nativeapi.Rectangle(
-    x: clamped.dx,
-    y: clamped.dy,
-    width: clamped.width,
-    height: clamped.height,
-  );
+  try {
+    final windowSize = Pref.windowSize;
+    final clamped = calcWindowPosition(windowSize);
+    return nativeapi.Rectangle(
+      x: clamped.dx,
+      y: clamped.dy,
+      width: clamped.width,
+      height: clamped.height,
+    );
+  } catch (e) {
+    // 拿不到显示器信息（无平台 host、合成器异常）时用默认尺寸居中，绝不让异常
+    // 冒到 `main()`：它后面的 `window.show()` 就不会执行，桌面端表现为无窗口。
+    if (kDebugMode) debugPrint('calcWindowBounds error: $e');
+    return const nativeapi.Rectangle(x: 0, y: 0, width: 1180, height: 720);
+  }
 }
 
 /// 恢复窗口位置时同步裁剪尺寸到显示器 workArea，避免窗口（尤其是历史遗留
