@@ -760,7 +760,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       // 初始化数据加载状态
       dataStatus.value = DataStatus.loading;
       _stopWatchdog();
-      _resetWatchdogCounters();
+      // 只有非 refetch（用户打开/切 P/换画质）才重置恢复预算；
+      // refetch 是同一媒体会话的恢复动作，不得清零重试额度。
+      if (!_refetching) {
+        _recovery.resetForNewMedia();
+      }
       lastPlayerError.value = null;
       // 初始化全屏方向
       _isVertical = isVertical ?? false;
@@ -1004,8 +1008,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 重新获取播放地址后重开：[refetchDataSource] 由页面注入；
   /// 未注入时退化为 [refreshPlayer]（重开同一地址）。
-  Future<void> refetchAndPlay() async {
+  ///
+  /// [manual] 为用户在错误占位页点「重试」：视为新的恢复会话，
+  /// 重置预算（含 [RecoveryBudget.gaveUp]）；自动恢复不动预算。
+  Future<void> refetchAndPlay({bool manual = false}) async {
     if (dataSource is FileSource || _refetching) return;
+    if (manual) {
+      _recovery.resetForNewMedia();
+    }
     final refetch = refetchDataSource;
     if (refetch == null) {
       await refreshPlayer();
@@ -1224,10 +1234,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Timer? _watchdogTimer;
   int _watchdogPosition = -1;
   int _watchdogBuffered = -1;
-  int _urlInvalidAttempts = 0;
-  int _transientAttempts = 0;
-  int _autoRefetchCount = 0;
-  bool _gaveUp = false;
+  final _recovery = RecoveryBudget();
 
   /// stream.error 分类行动（见 [PlayerErrorPolicy]）。
   void _handlePlayerError(String event, Player player) {
@@ -1240,13 +1247,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (_retryTimer != null) return;
         final decision = PlayerErrorPolicy.decideRetry(
           kind,
-          _urlInvalidAttempts,
+          _recovery.urlInvalid,
         );
         if (!decision.shouldRetry) {
           lastPlayerError.value = '播放地址已失效，重新获取失败';
           return;
         }
-        _urlInvalidAttempts += 1;
+        _recovery.urlInvalid += 1;
         _scheduleRetry(decision.delay!, () {
           SmartDialog.showToast('播放地址已失效，正在重新获取');
           refetchAndPlay();
@@ -1255,13 +1262,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (_retryTimer != null) return;
         final decision = PlayerErrorPolicy.decideRetry(
           kind,
-          _transientAttempts,
+          _recovery.transient,
         );
         if (!decision.shouldRetry) {
           lastPlayerError.value = '网络连接不稳定，重试次数已用完';
           return;
         }
-        _transientAttempts += 1;
+        _recovery.transient += 1;
         _scheduleRetry(decision.delay!, () {
           if (isBuffering.value && buffered.value == 0) {
             SmartDialog.showToast(
@@ -1362,13 +1369,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _watchdogBuffered = -1;
   }
 
-  void _resetWatchdogCounters() {
-    _autoRefetchCount = 0;
-    _urlInvalidAttempts = 0;
-    _transientAttempts = 0;
-    _gaveUp = false;
-  }
-
   void _tickWatchdog() {
     if (_videoPlayerController == null) return;
 
@@ -1381,7 +1381,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (advanced) {
       stallSeconds.value = 0;
       stallEta.value = null;
-      _resetWatchdogCounters();
+      // 恢复预算不因单次前进清零：连续健康前进累计满 30s 才衰减。
+      _recovery.onProgressTick();
       if (!dataStatus.error) {
         lastPlayerError.value = null;
       }
@@ -1394,24 +1395,25 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     stallSeconds.value += 2;
+    _recovery.onStallTick();
     final action = PlayerErrorPolicy.watchdogAction(
       playing: true,
       buffering: isBuffering.value,
       stallSecs: stallSeconds.value,
       positionAdvanced: false,
-      refetchCount: _autoRefetchCount,
+      refetchCount: _recovery.autoRefetch,
     );
     switch (action) {
       case WatchdogAction.none:
       case WatchdogAction.hint:
         break;
       case WatchdogAction.autoRefetch:
-        _autoRefetchCount += 1;
+        _recovery.onRefetchStarted();
         lastPlayerError.value = '正在重新获取播放地址';
         refetchAndPlay();
       case WatchdogAction.giveUp:
-        if (_gaveUp) return;
-        _gaveUp = true;
+        if (_recovery.gaveUp) return;
+        _recovery.giveUpNow();
         lastPlayerError.value = '播放卡住，自动恢复已停止';
         dataStatus.value = DataStatus.error;
     }
