@@ -39,7 +39,7 @@ void main() {
     final noisy = slice(
       'lib/services/audio_session.dart',
       'becomingNoisyEventStream.listen',
-      to: 'void _onInterrupted',
+      to: 'void onPlayerDetached',
     );
     expect(noisy, contains('PlPlayerController.pauseIfExists('));
     expect(
@@ -58,5 +58,36 @@ void main() {
     );
     expect(interrupted, contains('pause(isInterrupt: true)'));
     expect(interrupted, isNot(contains('PauseSource.user')));
+  });
+
+  // B2-01：接线正确但被 `isPlaying` 前置挡住 —— 缓冲期（playerStatus 已
+  // 是 .paused）拔耳机/通知暂停完全不生效，暂停意图也记不下来。
+  test('pauseIfExists 不再以 isPlaying 为前置（缓冲期暂停必须落地）', () {
+    final body = slice(
+      'lib/plugin/pl_player/controller.dart',
+      'static Future<void>? pauseIfExists',
+      to: 'static Future<void>? seekToIfExists',
+    );
+    expect(body, contains('shouldHaltExistingPlayer(hasPlayer:'));
+    expect(
+      body,
+      isNot(contains('playerStatus.isPlaying')),
+      reason: '缓冲期 playerStatus 已是 .paused；以 isPlaying 为前置会让暂停在早退里丢掉',
+    );
+    expect(body, contains('return null;'), reason: '无实例时仍返回 null');
+  });
+
+  test('pause() 先记账用户意图再 await 播放器', () {
+    // await 期间 mpv 抛错/拖住也不能丢用户意图（否则缓冲填满后自动续播）。
+    final body = slice(
+      'lib/plugin/pl_player/controller.dart',
+      'Future<void> pause({',
+      to: 'bool tripling',
+    );
+    final intentAt = body.indexOf('_pauseIntent.onPause(source)');
+    final awaitAt = body.indexOf('await _videoPlayerController?.pause()');
+    expect(intentAt, isNonNegative, reason: 'pause() 里找不到意图记账');
+    expect(awaitAt, isNonNegative, reason: 'pause() 里找不到播放器暂停');
+    expect(intentAt, lessThan(awaitAt));
   });
 }
