@@ -17,10 +17,7 @@ List<WatchdogAction> runWatchdogSequence(
       stallSecs += 2;
       budget.onStallTick();
       final action = PlayerErrorPolicy.watchdogAction(
-        playing: true,
-        buffering: true,
         stallSecs: stallSecs,
-        positionAdvanced: false,
         refetchCount: budget.autoRefetch,
       );
       actions.add(action);
