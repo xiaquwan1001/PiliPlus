@@ -9,6 +9,7 @@ WatchdogSample sample({
   bool playing = true,
   bool buffering = false,
   bool userPaused = false,
+  bool userPresent = true,
   bool completed = false,
   int refetchCount = 0,
 }) => WatchdogSample(
@@ -17,6 +18,7 @@ WatchdogSample sample({
   playing: playing,
   buffering: buffering,
   userPaused: userPaused,
+  userPresent: userPresent,
   completed: completed,
   refetchCount: refetchCount,
 );
@@ -100,6 +102,58 @@ void main() {
       expect(done.kind, WatchdogTickKind.completed);
       expect(done.action, WatchdogAction.none);
       expect(tracker.stallSeconds, 0);
+    });
+  });
+
+  group('人不在场（切后台 / 压栈二级页 / 来电）不计数、不自动恢复', () {
+    /// 后台/二级页冻住的采样：人不在场。
+    WatchdogSample away() => sample(
+      position: 100,
+      buffered: 200,
+      playing: false,
+      buffering: true,
+      userPresent: false,
+    );
+
+    test('userPresent=false：冻住 180s 也不出 hint/autoRefetch/giveUp，计数保持 0', () {
+      final tracker = WatchdogTracker();
+      for (var secs = 2; secs <= 180; secs += WatchdogTracker.tickSeconds) {
+        final tick = tracker.tick(away());
+        expect(tick.kind, WatchdogTickKind.absent, reason: 'secs=$secs');
+        expect(tick.stallSeconds, 0, reason: 'secs=$secs');
+        expect(tick.action, WatchdogAction.none, reason: 'secs=$secs');
+      }
+      expect(tracker.stallSeconds, 0);
+    });
+
+    test('人不在场期间累计的秒数不补打：回到前台从 2s 重新计时', () {
+      final tracker = WatchdogTracker();
+      // 先在前台卡住 4s（两拍），再切后台。
+      for (var i = 0; i < 2; i++) {
+        tracker.tick(sample(position: 100));
+      }
+      expect(tracker.stallSeconds, 4);
+
+      final awayTick = tracker.tick(away());
+      expect(awayTick.kind, WatchdogTickKind.absent);
+      expect(awayTick.stallSeconds, 0);
+      expect(tracker.stallSeconds, 0);
+
+      // 回来后画面仍冻着：从 2s 重新开始，而不是接手 4s 或「已经卡了很久」
+      // 立刻走到 autoRefetch/giveUp。
+      final back = tracker.tick(sample(position: 100));
+      expect(back.stallSeconds, 2);
+      expect(back.action, WatchdogAction.none);
+    });
+
+    test('反向对照：人还在（userPresent=true）同一串采样照旧 10s hint / 30s 重取', () {
+      final tracker = WatchdogTracker();
+      final actions = <int, WatchdogAction>{};
+      for (var secs = 2; secs <= 30; secs += WatchdogTracker.tickSeconds) {
+        actions[secs] = tracker.tick(frozenAndroid()).action;
+      }
+      expect(actions[10], WatchdogAction.hint);
+      expect(actions[30], WatchdogAction.autoRefetch);
     });
   });
 

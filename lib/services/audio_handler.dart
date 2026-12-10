@@ -15,6 +15,7 @@ import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -103,8 +104,13 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> pause() {
+    // 媒体通知 / 锁屏 / 耳机线控键的暂停按钮是**用户动作**，必须记成
+    // `PauseSource.user`：否则看门狗把它当成「卡住」，10s 出「卡住」浮层、
+    // 30s 自己把播放拉起来（声音在口袋里响）。
+    // 注意与耳机拔出（`audio_session.dart` 的 `becomingNoisy`）区分：那是
+    // 系统事件，仍归 `PauseSource.system`。
     return onPause?.call() ??
-        PlPlayerController.pauseIfExists() ??
+        PlPlayerController.pauseIfExists(source: PauseSource.user) ??
         Future.syncValue(null);
   }
 

@@ -34,6 +34,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/load_stats.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/play_candidates.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/recovery_presence.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/serial_gate.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/watchdog.dart';
 import 'package:PiliPlus/services/service_locator.dart';
@@ -660,6 +661,25 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   bool visible = true;
 
+  /// 窗口算「在前台」吗？
+  ///
+  /// 移动端：`visible` 由页面在 `didChangeAppLifecycleState` 里维护，后台是
+  /// `.paused`，可靠。
+  /// 桌面端：`AppLifecycleState.inactive` 只表示窗口失焦（视频照旧在放，也没有
+  /// 「后台不播」的概念），不能当成「人不在场」，否则桌面失焦 30s 后不再自愈。
+  bool get _windowInForeground => visible || !PlatformUtils.isMobile;
+
+  /// 现在允许自动恢复吗（人在看/听）？见 [RecoveryPresence]。
+  ///
+  /// 看门狗据此跳过计数（`WatchdogTickKind.absent`），两条恢复路径据此拒绝
+  /// 在背后起播、恢复动作的重开也不自动播放。
+  bool get canAutoRecover => RecoveryPresence.canAutoRecover(
+    isCurrVideoPage: _isCurrVideoPage,
+    visible: _windowInForeground,
+    inPipWindow: isPipMode || (Platform.isIOS && IOSPipHelper.isActive),
+    keepPlayInBackground: continuePlayInBackground.value,
+  );
+
   DeviceOrientation? _orientation;
   late final checkIsAutoRotate = Platform.isAndroid && mode != .gravity;
   StreamSubscription<OrientationParams>? _orientationListener;
@@ -870,10 +890,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       this.width = width;
       this.height = height;
       this.dataSource = dataSource;
-      _autoPlay = autoplay;
       // 自动播放 = 用户希望它在放（包括 refetch/轮换后的重开）。
       // 否则「用户暂停过 → 重开后真在放」时看门狗会一直跳过计数。
-      if (autoplay) _pauseIntent.onPlay();
+      // 但恢复动作（refetch / 轮换候选地址）在「人不在场」时不许自动起播：
+      // 后台/二级页/来电中重开会直接 `play()`，绕过 [_resumeAfterRecovery] 的
+      // 可见性守卫（声音在口袋里响）。
+      final autoplayNow = autoplay && (!_refetching || canAutoRecover);
+      _autoPlay = autoplayNow;
+      if (autoplayNow) _pauseIntent.onPlay();
       // 备用地址随 DataSource 一起换；新媒体才清零轮换计数（refetch /
       // 轮换后重开是同一会话的恢复动作）。
       _candidates = dataSource is NetworkSource
@@ -1235,6 +1259,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> _resumeAfterRecovery() async {
     final ctr = _videoPlayerController;
     if (ctr == null || _userPaused) return;
+    // 人不在场（切后台 / 压栈二级页 / 来电打断）不得在背后恢复播放：
+    // 这些暂停是 [PauseSource.system]，不会置 `userPaused`，只能靠这里兜住。
+    if (!canAutoRecover) {
+      if (kDebugMode) {
+        debugPrint(
+          '[watchdog] recovery resume skipped: 人不在场 '
+          'visible=$visible isCurrVideoPage=$_isCurrVideoPage '
+          'pip=$isPipMode background=${continuePlayInBackground.value}',
+        );
+      }
+      return;
+    }
     if (ctr.state.playing) return;
     if (kDebugMode) {
       debugPrint(
@@ -1655,6 +1691,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         playing: playerStatus.isPlaying,
         buffering: isBuffering.value,
         userPaused: _userPaused,
+        userPresent: canAutoRecover,
         completed: playerStatus.isCompleted,
         refetchCount: _recovery.autoRefetch,
       ),
@@ -1670,8 +1707,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           lastPlayerError.value = null;
         }
       case WatchdogTickKind.userPaused:
+      case WatchdogTickKind.absent:
       case WatchdogTickKind.completed:
-        // 用户暂停/播放结束：卡住计数与 ETA 都不再有意义。
+        // 用户暂停/人不在场/播放结束：卡住计数与 ETA 都不再有意义。
         _clearStall();
       case WatchdogTickKind.stalled:
         stallSeconds.value = tick.stallSeconds;
@@ -1687,24 +1725,28 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         'playing=${playerStatus.isPlaying} buffering=${isBuffering.value} '
         'position=${position.value} buffered=${buffered.value} '
         'stall=${tick.stallSeconds} userPaused=$_userPaused '
-        'refetch=${_recovery.autoRefetch} action=${action.name}',
+        'present=$canAutoRecover refetch=${_recovery.autoRefetch} '
+        'action=${action.name}',
       );
     }
 
     // 自发恢复：`giveUp` 之后网络恢复、mpv 自己续上播放时也要撤掉错误占位。
-    // 必须每拍都喂（未前进/暂停/结束要打断连续计数），清占位仍需连续 2 拍
-    // 前进的滞回，避免单次杂散 position 变化把刚置上的错误态抹掉。
+    // 必须每拍都喂（未前进/未播放/暂停/结束要打断连续计数），清占位仍需连续
+    // 2 拍前进的滞回，避免单次杂散 position 变化把刚置上的错误态抹掉。
     if (_selfRecovery.onWatchdogTick(
       errorActive: dataStatus.error,
       positionAdvanced: tick.positionAdvanced,
+      playing: playerStatus.isPlaying,
       userPaused: _userPaused,
       completed: playerStatus.isCompleted,
     )) {
       _clearRecoveryError();
+      // 自愈 = 新的恢复会话：解除 giveUp 并归还自动重取额度。
+      _recovery.onSelfRecovered();
       if (kDebugMode) {
         debugPrint(
           '[watchdog] selfRecover: 连续${_selfRecovery.requiredHealthyTicks}拍前进 → clear error '
-          'position=${position.value}',
+          'position=${position.value} budgetReset(gaveUp=false, refetch=0)',
         );
       }
     }

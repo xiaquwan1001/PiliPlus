@@ -65,15 +65,22 @@ class SelfRecoveryGate {
   ///
   /// 只在 [errorActive]（当前确实挂着错误态）下的健康前进才计数：错误态之外的
   /// 前进不该预存额度，否则 `giveUp` 刚置上错误态就会被下一拍立刻撤掉。
-  /// [userPaused] / [completed] / 位置未前进同样打断连续计数（用户暂停或播放
-  /// 结束期间的 position 变化不算「恢复播放」）。
+  /// [playing] / [userPaused] / [completed] / 位置未前进同样打断连续计数。
+  ///
+  /// [playing] 必须为真：`position` 还有非播放来源 —— 进度条的
+  /// `onSeek` 会**乐观赋值** `position.value`（`widgets/bottom_control.dart`），
+  /// 错误占位是居中小卡片、底部进度条仍可交互，所以「拖两次进度条、两次落在
+  /// 相邻两个 2s 采样窗」就能伪造两拍 advanced，把没回来的数据抹成已恢复。
+  /// 真恢复时 mpv 在放（`playerStatus.isPlaying`），seek 停住与缓存停顿都是
+  /// false，因此这条与 `positionAdvanced` 同时成立才算健康。
   bool onWatchdogTick({
     required bool errorActive,
     required bool positionAdvanced,
+    required bool playing,
     required bool userPaused,
     required bool completed,
   }) {
-    if (!errorActive || !positionAdvanced || userPaused || completed) {
+    if (!errorActive || !positionAdvanced || !playing || userPaused || completed) {
       _healthyTicks = 0;
       return false;
     }
