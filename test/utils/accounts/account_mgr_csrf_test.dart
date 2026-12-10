@@ -123,4 +123,26 @@ void main() {
 
     expect(message, contains('登录状态已失效'));
   });
+
+  test('biliCSRF 为空串的 POST（logout）同样在本地被拒发', () async {
+    final adapter = _RecordingAdapter();
+    final dio = Dio()
+      ..httpClientAdapter = adapter
+      ..interceptors.add(AccountManager());
+
+    await expectLater(
+      dio.post(
+        'https://passport.bilibili.com/login/exit/v2',
+        data: {'biliCSRF': ''},
+        options: Options(extra: {'account': _emptyCsrfAccount()}),
+      ),
+      throwsA(
+        isA<DioException>()
+            .having((e) => e.error, 'error', isA<EmptyCsrfError>())
+            .having((e) => e.type, 'type', DioExceptionType.cancel),
+      ),
+    );
+
+    expect(adapter.fetchCount, 0);
+  });
 }

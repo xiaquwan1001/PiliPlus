@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
+import 'package:PiliPlus/utils/config_archive.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,5 +110,37 @@ void main() {
     expect(json['cookies'], containsPair('DedeUserID', '123'));
     expect(json['cookies'], containsPair('bili_jct', 'csrf'));
     expect(json.containsKey('mid'), isFalse);
+  });
+
+  test('导出入口的凭据判定能识别 box 里的登录账号', () async {
+    // export_import.dart 传给 ConfigArchive.containsCredentials 的是
+    // jsonDecode(jsonEncode(Accounts.account.toMap()))，这里钉住这个数据形态
+    final account = LoginAccount(
+      BiliCookieJar.fromJson(const {'DedeUserID': '123', 'SESSDATA': 'sess'}),
+      null,
+      null,
+      null,
+      'buvid3',
+    );
+    await Accounts.account.put('123', account);
+
+    final exported = jsonDecode(jsonEncode(Accounts.account.toMap()));
+
+    expect(ConfigArchive.containsCredentials(exported), isTrue);
+  });
+
+  test('只有匿名 cookie 的账号不会被判定为含凭据', () async {
+    final account = LoginAccount(
+      BiliCookieJar.fromJson(const {'DedeUserID': '123'}),
+      null,
+      null,
+      null,
+      'buvid3',
+    );
+    await Accounts.account.put('123', account);
+
+    final exported = jsonDecode(jsonEncode(Accounts.account.toMap()));
+
+    expect(ConfigArchive.containsCredentials(exported), isFalse);
   });
 }

@@ -48,4 +48,33 @@ void main() {
       contains('KEEP'),
     );
   });
+
+  test('redactUrl 处理 cookie 串时保留分隔符', () {
+    final redacted = redactUrl('Cookie: SESSDATA=abc; bili_jct=def');
+
+    expect(redacted, isNot(contains('abc')));
+    expect(redacted, isNot(contains('def')));
+    // 分号不能被值吃掉，否则多个 cookie 会粘成一个不可读的串
+    expect(redacted, contains('SESSDATA=***;'));
+    expect(redacted, contains('bili_jct=***'));
+
+    final comma = redactUrl('Cookie: SESSDATA=abc,bili_jct=def');
+    expect(comma, contains('SESSDATA=***,'));
+    expect(comma, contains('bili_jct=***'));
+  });
+
+  test('redactUrl 遮蔽 JSON 形态的凭据字段', () {
+    final redacted = redactUrl(
+      '{"access_key":"SECRET","keep":1,"refresh_token":"R"}',
+    );
+
+    expect(redacted, isNot(contains('SECRET')));
+    expect(redacted, isNot(contains('"R"')));
+    expect(redacted, contains('"access_key":"***"'));
+    expect(redacted, contains('"refresh_token":"***"'));
+    // 普通字段与结构保持原样
+    expect(redacted, contains('"keep":1'));
+    expect(redacted.trim(), startsWith('{'));
+    expect(redacted.trim(), endsWith('}'));
+  });
 }
