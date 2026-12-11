@@ -5,6 +5,7 @@ import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
+import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/services/logger.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -15,6 +16,7 @@ import 'package:PiliPlus/utils/utils.dart';
 import 'package:catcher_2/catcher_2.dart';
 import 'package:catcher_2/utils/log_printer.dart';
 import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _snackBarDisplayDuration = Duration(seconds: 1);
@@ -31,11 +33,34 @@ class _LogsPageState extends State<LogsPage> {
   _ExpandedItem<_DeviceInfo>? _deviceInfo;
   late bool enableLog = Pref.enableLog;
 
+  /// 坏掉的下载元数据条数（`entry.json` 解不开、已改名 `.broken` 的那几条）。
+  int _brokenEntryCount = 0;
+
   @override
   void initState() {
     _initDeviceInfo();
+    _loadBrokenEntryCount();
     getLog();
     super.initState();
+  }
+
+  /// 读坏条目计数。
+  ///
+  /// `DownloadService` 由 `main.dart` 的 `lazyPut` 注册，`Get.isRegistered` 对
+  /// 「只注册、还没实例化」也返回 true（它就是 `_singl.containsKey`），紧跟的
+  /// `Get.find` 会**当场实例化**它并开始一次下载目录扫描（`onInit` →
+  /// `initDownloadList`）。`brokenEntryCount++` 发生在扫描的 await 之后，所以
+  /// 实例刚建好那一刻读到的必然是 0 —— 必须等 `waitForInitialization` 再读，
+  /// 否则「冷启动 → 设置 → 日志」这条最常见的路径永远显示 0。
+  ///
+  /// 没注册（单测 / 将来改成不注册）时静默不显示：日志页不能因为下载服务缺席
+  /// 而报错。
+  Future<void> _loadBrokenEntryCount() async {
+    if (!Get.isRegistered<DownloadService>()) return;
+    final service = Get.find<DownloadService>();
+    await service.waitForInitialization;
+    if (!mounted) return;
+    setState(() => _brokenEntryCount = service.brokenEntryCount);
   }
 
   void _initDeviceInfo() {
@@ -157,34 +182,53 @@ class _LogsPageState extends State<LogsPage> {
           const SizedBox(width: 6),
         ],
       ),
-      body: logsContent.isNotEmpty || _deviceInfo != null
-          ? Padding(
+      // 坏条目计数放在滚动区之外：日志被清空 / 还没写入时它也必须可见。
+      body: Column(
+        children: [
+          if (_brokenEntryCount > 0)
+            Padding(
               padding: EdgeInsets.only(
+                top: 12,
                 left: padding.left + 12,
                 right: padding.right + 12,
               ),
-              child: CustomScrollView(
-                slivers: [
-                  if (_deviceInfo != null)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const .only(bottom: 12),
-                        child: _InfoCard(info: _deviceInfo!),
-                      ),
+              child: _BrokenEntryCard(count: _brokenEntryCount),
+            ),
+          Expanded(
+            child: logsContent.isNotEmpty || _deviceInfo != null
+                ? Padding(
+                    padding: EdgeInsets.only(
+                      left: padding.left + 12,
+                      right: padding.right + 12,
                     ),
-                  SliverPadding(
-                    padding: EdgeInsets.only(bottom: padding.bottom + 100),
-                    sliver: SliverList.separated(
-                      itemCount: logsContent.length,
-                      itemBuilder: (context, index) =>
-                          _ReportCard(report: logsContent[index]),
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    child: CustomScrollView(
+                      slivers: [
+                        if (_deviceInfo != null)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const .only(bottom: 12),
+                              child: _InfoCard(info: _deviceInfo!),
+                            ),
+                          ),
+                        SliverPadding(
+                          padding: EdgeInsets.only(
+                            bottom: padding.bottom + 100,
+                          ),
+                          sliver: SliverList.separated(
+                            itemCount: logsContent.length,
+                            itemBuilder: (context, index) =>
+                                _ReportCard(report: logsContent[index]),
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 12),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
-            )
-          : scrollableError,
+                  )
+                : scrollableError,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -194,6 +238,39 @@ typedef _DeviceInfo = (
   Map<String, dynamic>,
   Map<String, dynamic>,
 );
+
+/// 「下载元数据损坏：N 条」提示条。
+///
+/// 只在 N > 0 时由页面插入：坏条目为 0 是常态，日志页每次打开都摆一行「0 条」
+/// 没有信息量；用户真正需要处理的是「坏了，去手动重下」这件事。
+class _BrokenEntryCard extends StatelessWidget {
+  final int count;
+
+  const _BrokenEntryCard({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return _card([
+      Row(
+        children: [
+          Icon(Icons.warning_amber_rounded, size: 22, color: colorScheme.error),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '下载元数据损坏：$count 条（已改名 .broken）',
+              style: TextStyle(
+                fontWeight: .bold,
+                fontSize: 15,
+                color: colorScheme.error,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ]);
+  }
+}
 
 class _InfoCard extends StatelessWidget {
   final _ExpandedItem<_DeviceInfo> info;
