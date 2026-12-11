@@ -28,7 +28,7 @@ import 'package:PiliPlus/common/widgets/image_viewer/loading_indicator.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/viewer.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarScrollPhysics;
-import 'package:PiliPlus/main.dart' show tmpPadding;
+import 'package:PiliPlus/main.dart' show systemBarPaddingHold;
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/utils/cache_policy.dart';
@@ -210,12 +210,18 @@ class _GalleryViewerState extends State<GalleryViewer>
       _padding = padding;
       _initHideSystemBar();
       if (_hideSystemBar) {
-        tmpPadding = padding;
-        hideSystemBar()!.whenComplete(
-          () => WidgetsBinding.instance.addPostFrameCallback(
-            (_) => tmpPadding = null,
-          ),
-        );
+        // 引用计数令牌（F3-08）：谁 hold 谁 release，交叉打开时不会互相清空。
+        final release = systemBarPaddingHold.hold(padding);
+        final hiding = hideSystemBar();
+        if (hiding == null) {
+          // 系统栏已经是隐藏态（视频全屏先藏了），没什么可等的，也不留 hold。
+          release();
+        } else {
+          hiding.whenComplete(
+            () =>
+                WidgetsBinding.instance.addPostFrameCallback((_) => release()),
+          );
+        }
       }
     }
   }
