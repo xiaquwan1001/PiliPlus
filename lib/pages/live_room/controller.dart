@@ -240,12 +240,12 @@ class LiveRoomController extends GetxController
     if (_liveUrlGen.isStale(gen)) return;
     if (res case Success(:final response)) {
       if (response.liveStatus != 1) {
-        _showDialog('当前直播间未开播');
+        _failToLoadLiveUrl('当前直播间未开播');
         return;
       }
       final playurl = response.playurlInfo?.playurl;
       if (playurl == null) {
-        _showDialog('无法获取播放地址');
+        _failToLoadLiveUrl('无法获取播放地址');
         return;
       }
 
@@ -276,8 +276,10 @@ class LiveRoomController extends GetxController
       ]);
       if (_liveUrlGen.isStale(gen)) return;
       isLoaded.value = true;
+      // 取流成功：撤掉上一次失败的错误占位。
+      plPlayerController.lastPlayerError.value = null;
     } else {
-      _showDialog(res.toString());
+      _failToLoadLiveUrl(res.toString());
     }
   }
 
@@ -356,6 +358,15 @@ class LiveRoomController extends GetxController
     }
   }
 
+  /// 取流失败：写入 `lastPlayerError`，由直播页的错误占位（文案 + 「重试」）
+  /// 持续可见（关掉对话框后不再是永久黑屏，F1-04）；对话框只负责把原因
+  /// 推到用户眼前，其主按钮同样是重试。成功时由 `queryLiveUrl` 清空。
+  void _failToLoadLiveUrl(String message) {
+    if (isClosed) return;
+    plPlayerController.lastPlayerError.value = message;
+    _showDialog(message);
+  }
+
   void _showDialog(String title) {
     if (isClosed) {
       return;
@@ -366,10 +377,13 @@ class LiveRoomController extends GetxController
         title: Text(title),
         actions: [
           TextButton(
-            onPressed: Get.back,
+            onPressed: () {
+              Get.back();
+              queryLiveUrl();
+            },
             child: Text(
-              '关闭',
-              style: TextStyle(color: ThemeUtils.theme.colorScheme.outline),
+              '重试',
+              style: TextStyle(color: ThemeUtils.theme.colorScheme.primary),
             ),
           ),
           TextButton(

@@ -30,6 +30,54 @@ class LikeMePage extends StatefulWidget {
 
 class _LikeMePageState extends State<LikeMePage> {
   final LikeMeController _likeMeController = Get.put(LikeMeController());
+  final ScrollController _scrollController = ScrollController();
+
+  /// 距列表底部多远开始预取。
+  static const double _loadMoreExtent = 300;
+
+  /// 上一次为「内容填不满视口」安排补拉的条目总数：内容不变就不重复安排，
+  /// 避免同一页反复空转。
+  int _shortContentNudgeCount = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    // 触发点必须在 build 之外：写在 itemBuilder 里时，任意一次重建（列表项
+    // 的 loadingState.refresh、父级 Obx、主题切换）都会再发一条同 cursor 的
+    // 请求，响应回来后同一页被 insertAll 两遍（F2-03）。
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - _loadMoreExtent) {
+      _likeMeController.onLoadMore();
+    }
+  }
+
+  /// 内容不足一屏时没有任何滚动事件，首帧后补一次预取；以条目总数为键保持
+  /// 幂等（同一内容只安排一次）。
+  void _scheduleShortContentLoadMore(int itemCount) {
+    if (itemCount == _shortContentNudgeCount) return;
+    _shortContentNudgeCount = itemCount;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final position = _scrollController.position;
+      if (!position.hasContentDimensions || position.maxScrollExtent > 0) {
+        return;
+      }
+      _likeMeController.onLoadMore();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +104,7 @@ class _LikeMePageState extends State<LikeMePage> {
       body: refreshIndicator(
         onRefresh: _likeMeController.onRefresh,
         child: CustomScrollView(
+          controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
@@ -95,19 +144,16 @@ class _LikeMePageState extends State<LikeMePage> {
             List<MsgLikeItem> latest = pair.first;
             List<MsgLikeItem> total = pair.second;
             if (latest.isNotEmpty || total.isNotEmpty) {
+              _scheduleShortContentLoadMore(latest.length + total.length);
               return SliverMainAxisGroup(
                 slivers: [
                   if (latest.isNotEmpty) ...[
                     _buildHeader(theme, '最新'),
                     SliverList.separated(
-                      itemBuilder: (context, index) {
-                        if (total.isEmpty && index == latest.length - 1) {
-                          _likeMeController.onLoadMore();
-                        }
-                        return _buildItem(theme, latest[index], (id) {
-                          _likeMeController.onRemove(id, index, true);
-                        });
-                      },
+                      itemBuilder: (context, index) =>
+                          _buildItem(theme, latest[index], (id) {
+                            _likeMeController.onRemove(id, index, true);
+                          }),
                       itemCount: latest.length,
                       separatorBuilder: (context, index) => divider,
                     ),
@@ -115,14 +161,10 @@ class _LikeMePageState extends State<LikeMePage> {
                   if (total.isNotEmpty) ...[
                     _buildHeader(theme, '累计'),
                     SliverList.separated(
-                      itemBuilder: (context, index) {
-                        if (index == total.length - 1) {
-                          _likeMeController.onLoadMore();
-                        }
-                        return _buildItem(theme, total[index], (id) {
-                          _likeMeController.onRemove(id, index, false);
-                        });
-                      },
+                      itemBuilder: (context, index) =>
+                          _buildItem(theme, total[index], (id) {
+                            _likeMeController.onRemove(id, index, false);
+                          }),
                       itemCount: total.length,
                       separatorBuilder: (context, index) => divider,
                     ),

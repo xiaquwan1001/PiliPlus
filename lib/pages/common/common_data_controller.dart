@@ -8,7 +8,11 @@ abstract class CommonDataController<R, T> extends CommonController<R, T> {
 
   @override
   Future<void> queryData([bool isRefresh = true]) async {
-    // 详情页没有分页，refresh 不再被在飞请求挡住（A2）：新请求获胜，旧响应按代际丢弃。
+    // 分页预取（loadMore）必须有在途守卫：视图侧在 build/滚动里触发时，同一
+    // cursor 会被重复发出，两份响应都把同一页 insertAll 进列表（F2-03）。
+    // refresh 仍不被挡（新请求获胜，旧响应按代际丢弃）。
+    // 注意：守卫只挡「发起」，`isLoading` 一律由下方 finally 复位。
+    if (!isRefresh && isLoading) return;
     final gen = beginReqGen();
     isLoading = true;
     try {
