@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:PiliPlus/services/logger.dart';
+import 'package:PiliPlus/utils/json_file_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -144,6 +145,62 @@ void main() {
       expect(File('$base.1').readAsStringSync(), 'current');
       expect(File('$base.2').readAsStringSync(), 'v1');
       expect(File('$base.4').existsSync(), isFalse);
+    });
+  });
+
+  group('rotateNow 失败可观测且日志仍可写', () {
+    late Directory root;
+    late File file;
+
+    setUp(() async {
+      root = await Directory.systemTemp.createTemp('pili_log_rotate_fail');
+      file = File(p.join(root.path, '.pili_logs.json'))
+        ..writeAsStringSync('x' * 16)
+        ..setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
+      LoggerUtils.setLogFileForTest(file);
+    });
+
+    tearDown(() async {
+      JsonFileHandler.setOpenLogForTest(null);
+      LoggerUtils.setLogFileForTest(null);
+      if (root.existsSync()) await root.delete(recursive: true);
+    });
+
+    test('轮转时句柄已关闭 → 失败计数 +1，之后日志仍能写', () async {
+      // 模拟 rotateNow 回调第一步就抛（句柄已被别处关闭 / 改名失败）
+      final dead = await file.open(mode: FileMode.writeOnlyAppend);
+      await dead.close();
+      await JsonFileHandler.setFutureForTest(Future.value(dead));
+      JsonFileHandler.setOpenLogForTest(
+        () => file.open(mode: FileMode.writeOnlyAppend),
+      );
+
+      final before = LoggerUtils.rotateFailureCount;
+      await LoggerUtils.rotateNow();
+
+      expect(
+        LoggerUtils.rotateFailureCount,
+        before + 1,
+        reason: '轮转失败不许静默吞掉，必须可观测',
+      );
+
+      await JsonFileHandler.add((raf) => raf.writeString('after-rotate\n'));
+
+      expect(
+        file.readAsStringSync(),
+        contains('after-rotate'),
+        reason: '轮转失败后 _future 必须重建，否则日志永久失效',
+      );
+    });
+
+    test('未到轮转条件时不动文件也不计失败', () async {
+      file.setLastModifiedSync(DateTime.now());
+      final before = LoggerUtils.rotateFailureCount;
+
+      await LoggerUtils.rotateNow();
+
+      expect(LoggerUtils.rotateFailureCount, before);
+      expect(file.readAsStringSync(), 'x' * 16);
     });
   });
 
