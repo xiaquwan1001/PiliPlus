@@ -184,13 +184,6 @@ List<SettingsModel> get styleSettings => [
     setKey: SettingBoxKey.removeSafeArea,
     defaultVal: false,
   ),
-  const SwitchModel(
-    title: '视频播放页使用深色主题',
-    subtitle: '开启后播放页固定深色，纯黑主题会一并生效',
-    leading: Icon(Icons.dark_mode_outlined),
-    setKey: SettingBoxKey.darkVideoPage,
-    defaultVal: false,
-  ),
   SwitchModel(
     title: '动态页启用瀑布流',
     subtitle: '关闭会显示为单列',
@@ -365,7 +358,7 @@ List<SettingsModel> get styleSettings => [
       // 亮色下开关不改变界面，但仍要重建：否则暗色主题停在旧值，
       // 之后切到暗色/系统入夜仍是旧主题（纯黑不生效或关不掉，THEME-DIAG §2.③）。
       Get.updateMyAppTheme();
-      if (!ThemeUtils.isDarkMode && !Pref.darkVideoPage) {
+      if (!ThemeUtils.isDarkMode) {
         SmartDialog.showToast('纯黑主题仅在深色外观下生效');
       }
     },

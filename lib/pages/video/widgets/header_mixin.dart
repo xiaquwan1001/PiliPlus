@@ -4,7 +4,6 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
-import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,12 +12,8 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
 
   bool get isFullScreen => plPlayerController.isFullScreen.value;
 
-  ThemeData? get theme {
-    if (plPlayerController.darkVideoPage) {
-      return ThemeUtils.darkTheme;
-    }
-    return null;
-  }
+  /// 弹层主题覆盖：视频页跟随 App 主题（null），直播页覆盖为固定深色。
+  ThemeData? get theme => null;
 
   Future<void>? showBottomSheet(
     StatefulWidgetBuilder builder, {

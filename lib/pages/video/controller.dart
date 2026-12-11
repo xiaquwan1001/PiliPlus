@@ -569,9 +569,7 @@ class VideoDetailController extends GetxController
       if (plPlayerController.isFullScreen.value || showVideoSheet) {
         PageUtils.showVideoBottomSheet(
           context,
-          child: plPlayerController.darkVideoPage
-              ? Theme(data: ThemeUtils.darkTheme, child: panel())
-              : panel(),
+          child: panel(),
         );
       } else {
         childKey.currentState?.showBottomSheet(
@@ -695,9 +693,6 @@ class VideoDetailController extends GetxController
             dmConfig: dmConfig,
             onSaveDmConfig: (dmConfig) => this.dmConfig = dmConfig,
           );
-          if (plPlayerController.darkVideoPage) {
-            return Theme(data: ThemeUtils.darkTheme, child: child);
-          }
           return child;
         },
       ),
@@ -1159,9 +1154,7 @@ class VideoDetailController extends GetxController
       );
       PageUtils.showVideoBottomSheet(
         context,
-        child: plPlayerController.darkVideoPage
-            ? Theme(data: ThemeUtils.darkTheme, child: child)
-            : child,
+        child: child,
       );
     } else {
       childKey.currentState?.showBottomSheet(
@@ -1528,9 +1521,7 @@ class VideoDetailController extends GetxController
       );
       PageUtils.showVideoBottomSheet(
         context,
-        child: plPlayerController.darkVideoPage
-            ? Theme(data: ThemeUtils.darkTheme, child: child)
-            : child,
+        child: child,
       );
     } else {
       childKey.currentState?.showBottomSheet(

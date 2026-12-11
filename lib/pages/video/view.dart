@@ -68,7 +68,6 @@ import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
-import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, clampDouble;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -496,9 +495,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           ? maxVideoHeight
           : minVideoHeight;
 
-    theme = videoDetailController.plPlayerController.darkVideoPage
-        ? ThemeUtils.darkTheme
-        : Theme.of(context);
+    theme = Theme.of(context);
   }
 
   bool removeAppBar(bool isFullScreen) =>
@@ -1303,9 +1300,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         child: child,
       );
     }
-    return videoDetailController.plPlayerController.darkVideoPage
-        ? Theme(data: theme, child: child)
-        : child;
+    return child;
   }
 
   Widget buildTabBar({
@@ -1961,9 +1956,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       );
       PageUtils.showVideoBottomSheet(
         context,
-        child: videoDetailController.plPlayerController.darkVideoPage
-            ? Theme(data: theme, child: child)
-            : child,
+        child: child,
       );
     } else {
       videoDetailController.childKey.currentState?.showBottomSheet(

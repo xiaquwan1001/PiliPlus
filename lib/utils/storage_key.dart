@@ -126,7 +126,6 @@ abstract final class SettingBoxKey {
       showFSActionItem = 'showFSActionItem',
       enableShrinkVideoSize = 'enableShrinkVideoSize',
       showDynActionBar = 'showDynActionBar',
-      darkVideoPage = 'darkVideoPage',
       enableSlideVolumeBrightness = 'enableSlideVolumeBrightness',
       enableScrollVolume = 'enableScrollVolume',
       enableSlideFS = 'enableSlideFS',

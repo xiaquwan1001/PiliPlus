@@ -689,9 +689,6 @@ abstract final class Pref {
   static bool get showDynActionBar =>
       _setting.get(SettingBoxKey.showDynActionBar, defaultValue: true);
 
-  static bool get darkVideoPage =>
-      _setting.get(SettingBoxKey.darkVideoPage, defaultValue: false);
-
   static bool get enableSlideVolumeBrightness => _setting.get(
     SettingBoxKey.enableSlideVolumeBrightness,
     defaultValue: true,
