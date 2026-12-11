@@ -9,8 +9,75 @@ import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/dlna_utils.dart';
 import 'package:PiliPlus/utils/permission_handler.dart';
 import 'package:dlna_dart/dlna.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// 一次投屏切换（F1-09）：串行化、成功后才提交、失败给可见提示。
+///
+/// 旧的 `onTap` 里裸 await 有三个问题：旧设备的 `pause()` 一抛就再也到不了
+/// `setUrl`；`_lastDevice` 先提交再请求，同一设备失败后无法重试（`isCurr` 早退）；
+/// 全程无反馈，最坏要等 30s 超时。
+class DlnaCaster {
+  DlnaCaster({
+    required this.url,
+    this.title,
+    this.onError,
+    this.onCast,
+  });
+
+  final String url;
+  final String? title;
+
+  /// 失败反馈（默认 toast；单测注入收集器）。
+  final void Function(String message)? onError;
+
+  /// 成功后通知视图重建（高亮当前设备）。
+  final VoidCallback? onCast;
+
+  DLNADevice? device;
+  String? deviceKey;
+  bool _casting = false;
+
+  bool isCurrent(String key) => key == deviceKey;
+
+  void reset() {
+    device = null;
+    deviceKey = null;
+  }
+
+  /// 切到 [device]：成功提交状态并返回 true；失败保持原状（可对同一设备重试）
+  /// 并返回 false。在飞期间的重入直接丢弃，防连点。
+  Future<bool> castTo(DLNADevice target, String key) async {
+    if (_casting) return false;
+    _casting = true;
+    final previous = device;
+    try {
+      if (previous != null) {
+        // 旧设备可能已离线：pause 失败只影响它自己，不得挡住新设备。
+        unawaited(_pauseQuietly(previous));
+      }
+      normalizeLegacyDlnaControlUrls(target);
+      await target.setUrl(url, title: title ?? '');
+      await target.play();
+      device = target;
+      deviceKey = key;
+      onCast?.call();
+      return true;
+    } catch (_) {
+      (onError ?? SmartDialog.showToast)('投屏失败，请重试');
+      return false;
+    } finally {
+      _casting = false;
+    }
+  }
+
+  static Future<void> _pauseQuietly(DLNADevice device) async {
+    try {
+      await device.pause();
+    } catch (_) {}
+  }
+}
 
 class DLNAPage extends StatefulWidget {
   const DLNAPage({super.key});
@@ -29,8 +96,14 @@ class _DLNAPageState extends State<DLNAPage> {
   bool _isSearching = false;
   PermissionStatus? _permissionStatus;
   String? _searchError;
-  DLNADevice? _lastDevice;
-  String? _lastDeviceKey;
+
+  late final DlnaCaster _caster = DlnaCaster(
+    url: _url,
+    title: _title,
+    onCast: () {
+      if (mounted) setState(() {});
+    },
+  );
 
   @override
   void initState() {
@@ -44,7 +117,7 @@ class _DLNAPageState extends State<DLNAPage> {
     _permissionStatus = null;
     _searchError = null;
     if (!isInit && mounted) {
-      _lastDevice = null;
+      _caster.reset();
       _deviceList.clear();
       setState(() {});
     }
@@ -84,8 +157,7 @@ class _DLNAPageState extends State<DLNAPage> {
     _timer?.cancel();
     _timer = null;
     _searcher.stop();
-    _lastDevice = null;
-    _lastDeviceKey = null;
+    _caster.reset();
     super.dispose();
   }
 
@@ -137,22 +209,17 @@ class _DLNAPageState extends State<DLNAPage> {
         itemBuilder: (context, index) {
           final key = keys[index];
           final device = _deviceList[key]!;
-          final isCurr = key == _lastDeviceKey;
+          final isCurr = _caster.isCurrent(key);
           return ListTile(
             title: Text(
               device.info.friendlyName,
               style: isCurr ? TextStyle(color: colorScheme.primary) : null,
             ),
             subtitle: Text(key),
-            onTap: () async {
+            onTap: () {
               if (isCurr) return;
-              normalizeLegacyDlnaControlUrls(device);
-              _lastDevice?.pause();
-              _lastDevice = device;
-              _lastDeviceKey = key;
-              setState(() {});
-              await device.setUrl(_url, title: _title ?? '');
-              await device.play();
+              // 失败在 castTo 内部收敛（toast + 不提交状态），这里不关心结果。
+              unawaited(_caster.castTo(device, key));
             },
           );
         },

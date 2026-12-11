@@ -17,7 +17,11 @@ import 'package:material_ui/material_ui.dart';
 class HomeController extends GetxController
     with GetSingleTickerProviderStateMixin, ScrollOrRefreshMixin {
   late List<HomeTabType> tabs;
-  late TabController tabController;
+
+  /// 首页 Tab 控制器。单独持有字段，因为 `setTabConfig()` 可重建：重建前必须先
+  /// dispose 旧的，否则每重建一次就漏一个 ticker（F2-14）。
+  TabController? _tabController;
+  TabController get tabController => _tabController!;
 
   RxBool? showTopBar;
   late final bool hideTopBar;
@@ -70,17 +74,21 @@ class HomeController extends GetxController
       this.tabs = HomeTabType.values;
     }
 
-    tabController = TabController(
+    _tabController?.dispose();
+    _tabController = TabController(
       initialIndex: max(0, this.tabs.indexOf(HomeTabType.rcmd)),
       length: this.tabs.length,
       vsync: this,
     );
   }
 
+  /// GetX 关页只调 `onClose()`（`dispose()` 不会被调），所以释放只能放这里，
+  /// 否则 `TabController`/ticker 永不释放（F2-14）。
   @override
-  void dispose() {
-    tabController.dispose();
-    super.dispose();
+  void onClose() {
+    _tabController?.dispose();
+    _tabController = null;
+    super.onClose();
   }
 
   Future<void> querySearchDefault() async {

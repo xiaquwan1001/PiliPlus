@@ -79,6 +79,16 @@ class BaseSearchController extends GetxController {
   }
 }
 
+/// 搜索建议回包是否还能写进列表（F2-13）：只有「最新一次请求」且输入框内容
+/// 仍是这次请求的词时才允许。请求在飞期间用户又敲了字（代际变了）或清空了输入
+/// （文本不符），旧响应都只能丢弃。
+bool shouldApplySuggest({
+  required int responseGen,
+  required int currentGen,
+  required String query,
+  required String currentText,
+}) => responseGen == currentGen && query == currentText;
+
 class SSearchController extends GetxController
     with DebounceStreamMixin<String> {
   SSearchController(this.tag);
@@ -102,6 +112,9 @@ class SSearchController extends GetxController
   // suggestion
   bool get searchSuggestion => _baseCtr.searchSuggestion;
   late final RxList<SearchSuggestItem> searchSuggestList;
+
+  /// 建议请求的代际：每次输入自增，回包时只认最新一次。
+  int _suggestGen = 0;
 
   // trending
   bool get enableTrending => _baseCtr.enableTrending;
@@ -212,7 +225,17 @@ class SSearchController extends GetxController
 
   @override
   Future<void> onValueChanged(String value) async {
+    final gen = ++_suggestGen;
     final res = await SearchHttp.searchSuggest(term: value);
+    // 旧响应必须丢弃：弱网乱序时晚到的旧建议会盖住新输入，点建议就搜错词（F2-13）。
+    if (!shouldApplySuggest(
+      responseGen: gen,
+      currentGen: _suggestGen,
+      query: value,
+      currentText: controller.text,
+    )) {
+      return;
+    }
     if (res case Success(:final response)) {
       if (response.tag?.isNotEmpty == true) {
         searchSuggestList.value = response.tag!;

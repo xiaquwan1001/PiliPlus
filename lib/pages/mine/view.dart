@@ -29,6 +29,37 @@ import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart' hide ListTile;
 
+/// 可取消的延时动作（F2-15）。
+///
+/// 每次 [schedule] 的 Timer 都被记着，所以页面 `dispose` 时能全部 cancel；
+/// 到期执行前再问一次 `isAlive`，避免页面已关还去写它的控制器。
+class DelayedAction {
+  DelayedAction(this.delay);
+
+  final Duration delay;
+  final Set<Timer> _pending = <Timer>{};
+
+  /// 还在等执行的个数（单测用来钉「执行完必从队列摘除」）。
+  int get pendingCount => _pending.length;
+
+  void schedule(VoidCallback action, {required bool Function() isAlive}) {
+    late final Timer timer;
+    timer = Timer(delay, () {
+      _pending.remove(timer);
+      if (!isAlive()) return;
+      action();
+    });
+    _pending.add(timer);
+  }
+
+  void cancelAll() {
+    for (final timer in _pending) {
+      timer.cancel();
+    }
+    _pending.clear();
+  }
+}
+
 class MinePage extends StatefulWidget {
   const MinePage({super.key, this.showBackBtn = false});
 
@@ -446,10 +477,21 @@ class _MediaPageState extends CommonPageState<MinePage>
     );
   }
 
-  void _autoRefresh(MineRefreshMixin tabCtr) => Timer(
-    const Duration(milliseconds: 150),
+  /// 延时刷新：跳转返回后再刷（等被 push 的页先完成 pop 动画）。
+  /// GetX 不会替我们取消这些 Timer，页面关了再触发就是写已关闭的控制器，
+  /// 所以统一交给 [DelayedAction]：dispose 全部 cancel，执行前再判存活（F2-15）。
+  final _autoRefreshQueue = DelayedAction(const Duration(milliseconds: 150));
+
+  void _autoRefresh(MineRefreshMixin tabCtr) => _autoRefreshQueue.schedule(
     () => tabCtr.onRefresh(isManual: false),
+    isAlive: () => mounted,
   );
+
+  @override
+  void dispose() {
+    _autoRefreshQueue.cancelAll();
+    super.dispose();
+  }
 
   Widget _buildFav() {
     return _buildTab(
