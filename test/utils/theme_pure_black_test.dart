@@ -214,23 +214,27 @@ void main() {
     ).readAsStringSync();
     final start = src.indexOf("title: '纯黑主题'");
     expect(start, isNonNegative, reason: '找不到纯黑主题设置项');
-    // 截到本 SwitchModel 的收尾（同文件内唯一包含 toast 文案的块）。
-    final end = src.indexOf('lib', start);
-    final block = src.substring(start, end == -1 ? start + 1200 : end);
+    // 截到本 SwitchModel 的收尾（缩进 2 格的 `),`），不要用「下一个 lib」
+    // 这类碰巧的锚点：文件里没有 `lib` 时会整段次优匹配（REVIEW-TH Finding 6）。
+    final end = src.indexOf('\n  ),', start);
+    expect(end, greaterThan(start), reason: '找不到纯黑开关项的收尾，切片锚点失效');
+    final block = src.substring(start, end);
 
     final onChangedAt = block.indexOf('onChanged: (value) {');
     final rebuildAt = block.indexOf('Get.updateMyAppTheme()');
     expect(onChangedAt, isNonNegative, reason: '纯黑开关缺少 onChanged');
     expect(rebuildAt, isNonNegative, reason: '纯黑开关必须重建主题');
 
-    final beforeRebuild = block.substring(
-      onChangedAt + 'onChanged: (value) {'.length,
-      rebuildAt,
-    );
+    // 去注释后再比较，避免「`// if (...) 说明` 这类注释」误伤，
+    // 同时能拦住 `cond ? Get.updateMyAppTheme() : null` 这类无 `if (` 的等价回退。
+    String stripComments(String s) => s.replaceAll(RegExp(r'\s*//[^\n]*'), '');
+    final beforeRebuild = stripComments(
+      block.substring(onChangedAt + 'onChanged: (value) {'.length, rebuildAt),
+    ).trim();
     expect(
-      beforeRebuild.contains('if ('),
-      isFalse,
-      reason: '重建不得被条件包住（亮色下也要重建，否则暗色主题停在旧值）',
+      beforeRebuild,
+      isEmpty,
+      reason: '重建必须是 onChanged 的第一句（不得加条件/三元，亮色下也要重建）',
     );
     expect(
       block.contains("SmartDialog.showToast('纯黑主题仅在深色外观下生效')"),
