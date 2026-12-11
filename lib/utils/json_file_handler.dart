@@ -15,10 +15,14 @@ class JsonFileHandler extends ReportHandler {
 
   static Future<RandomAccessFile> _future = _openLog();
 
+  /// 串行链当前持有的句柄，用于在重开前把关不掉的旧 fd 关掉（B2-15 残余）。
+  static RandomAccessFile? _currentRaf;
+
   /// 打开追加句柄。测试可替换（单测里没有 path_provider）。
   static Future<RandomAccessFile> _openLog() {
     final override = _openLogOverride;
-    return override != null ? override() : _openLogFile();
+    final open = override != null ? override() : _openLogFile();
+    return open.then((raf) => _currentRaf = raf);
   }
 
   static Future<RandomAccessFile> Function()? _openLogOverride;
@@ -38,7 +42,7 @@ class JsonFileHandler extends ReportHandler {
   @visibleForTesting
   static Future<void> setFutureForTest(Future<RandomAccessFile> future) {
     _future = future;
-    return future.then((_) {}, onError: (_) {});
+    return future.then((raf) => _currentRaf = raf, onError: (_) {});
   }
 
   JsonFileHandler._({
@@ -94,7 +98,19 @@ class JsonFileHandler extends ReportHandler {
   }
 
   /// 重新打开日志文件，作为串行链的新链表头。
-  static Future<RandomAccessFile> _reopen() => _openLog();
+  ///
+  /// 旧句柄多半已损坏（写入失败），但 fd 仍是开着的：先尽力关掉再开新的，
+  /// 否则连续失败会一直累积 fd（B2-15 残余）。
+  static Future<RandomAccessFile> _reopen() async {
+    final stale = _currentRaf;
+    _currentRaf = null;
+    try {
+      await stale?.close();
+    } catch (_) {
+      // 已关闭/已失效的句柄：忽略，下面照常开新句柄
+    }
+    return _openLog();
+  }
 
   @override
   Future<bool> handle(Report report) async {
