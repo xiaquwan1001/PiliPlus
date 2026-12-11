@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/common/later_view_type.dart';
 import 'package:PiliPlus/pages/fav_detail/controller.dart';
 import 'package:PiliPlus/pages/follow/controller.dart';
 import 'package:PiliPlus/pages/history/base_controller.dart';
+import 'package:PiliPlus/pages/history/controller.dart';
 import 'package:PiliPlus/pages/history_search/controller.dart';
 import 'package:PiliPlus/pages/later/controller.dart';
 import 'package:PiliPlus/pages/member/controller.dart';
@@ -16,6 +19,8 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
+
+import '../http/scripted_adapter.dart';
 
 /// Batch8 L-account / F2-12：切号后 7 个「账号快照点」必须拿到新账号的数据。
 ///
@@ -94,6 +99,9 @@ void main() {
     GStorage.regAdapter();
     AnonymousAccount.fetchBuvid = (account) async {};
     GStorage.setting = await Hive.openBox('setting');
+    // `Request()` 的 dio 单例在类初始化时就读这两项：先钉死再构造，避免走 http2 克隆
+    await GStorage.setting.put(SettingBoxKey.enableHttp2, false);
+    await GStorage.setting.put(SettingBoxKey.retryCount, 0);
     GStorage.localCache = await Hive.openBox('localCache');
     Accounts.account = await Hive.openBox<LoginAccount>('account');
   });
@@ -175,5 +183,49 @@ void main() {
     expect(ctrs.historySearch.account, same(a));
     expect(ctrs.member.account, same(a));
     expect(ctrs.later.mid, 100);
+  });
+
+  test('historyStatus 在途期间切号：落键用发起时的 mid，也不写进新账号的暂停态', () async {
+    final a = loginAccount(100, {AccountType.main, AccountType.heartbeat});
+    await Accounts.account.put('100', a);
+    await Accounts.refresh();
+
+    // 把生产 dio 指向脚本化 adapter：响应挂在 gate 上，模拟「请求在途」
+    Request();
+    final arrived = Completer<void>();
+    final gate = Completer<void>();
+    Request.dio.httpClientAdapter = ScriptedAdapter((options, call) async {
+      if (!arrived.isCompleted) arrived.complete();
+      await gate.future;
+      return jsonBody({'code': 0, 'data': true}, 200);
+    });
+
+    final ctr = HistoryController(null);
+    final inFlight = ctr.historyStatus();
+    await arrived.future;
+
+    final b = loginAccount(200, {AccountType.main, AccountType.heartbeat});
+    await Accounts.account.put('200', b);
+    await Accounts.refresh();
+    expect(ctr.account, same(b), reason: '在途期间确实切到了新账号');
+
+    gate.complete();
+    await inFlight;
+
+    expect(
+      GStorage.localCache.get(AccountScopedKey.historyPause(100)),
+      isTrue,
+      reason: '响应属于发起时的 mid=100，暂停态必须落在 A 的键上',
+    );
+    expect(
+      GStorage.localCache.get(AccountScopedKey.historyPause(200)),
+      isNull,
+      reason: '不能把 A 的服务端暂停态写成 B 的键（现取 account.mid 会这么干）',
+    );
+    expect(
+      ctr.baseCtr.pauseStatus.value,
+      isFalse,
+      reason: '旧账号的响应不能写进按 B 取种的暂停态实例',
+    );
   });
 }

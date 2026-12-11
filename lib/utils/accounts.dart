@@ -89,8 +89,9 @@ abstract final class Accounts {
 
   static Future<void> set(AccountType key, Account account) async {
     final oldAccount = accountMode[key.index];
-    // 槽位归属只记在登录账号上：匿名单例的 [Account.type] 是只读空集，
-    // 往它写 key 会污染所有匿名槽位（也会让「三个槽位是同一个实例」的说法失真）。
+    // 槽位归属只记在登录账号上（[LoginAccount.type]）：[AnonymousAccount] 是 factory
+    // 单例，几个匿名槽位本来就是同一个实例，往它的 type 写 key 等于把归属写到所有
+    // 匿名槽位；它的 type 也因此固定为基类的只读空集。
     if (oldAccount is LoginAccount) oldAccount.type.remove(key);
     accountMode[key.index] = account;
     if (account is LoginAccount) account.type.add(key);

@@ -85,20 +85,24 @@ class HistoryBaseController extends GetxController {
           ),
           TextButton(
             onPressed: () async {
+              // 账号按「发起时」钉住：await 期间切号不能把 A 的暂停态写进 B 的键与 UI
+              final acc = account;
               SmartDialog.showLoading(msg: '请求中');
               final res = await UserHttp.pauseHistory(
                 pauseStatus,
-                account: account,
+                account: acc,
               );
               SmartDialog.dismiss();
               if (res.isSuccess) {
                 SmartDialog.showToast(pauseStatus ? '暂停观看历史' : '恢复观看历史');
-                this.pauseStatus.value = pauseStatus;
                 HistoryPauseStore.save(
                   GStorage.localCache,
-                  mid: account.mid,
+                  mid: acc.mid,
                   paused: pauseStatus,
                 );
+                if (identical(account, acc)) {
+                  this.pauseStatus.value = pauseStatus;
+                }
               } else {
                 res.toast();
               }
