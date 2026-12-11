@@ -131,7 +131,11 @@ void main() {
 
     test('视频页主题快照取自 Theme.of(context)', () {
       final view = File('lib/pages/video/view.dart').readAsStringSync();
-      expect(view.contains('theme = Theme.of(context);'), isTrue);
+      expect(
+        RegExp(r'theme\s*=\s*Theme\.of\(context\);').hasMatch(view),
+        isTrue,
+        reason: '视频页不得自行决定亮/暗（应跟随上下文主题）',
+      );
     });
 
     test('回复页不再覆写 initTheme（沿用基类的 Theme.of(context)）', () {
@@ -149,15 +153,19 @@ void main() {
   });
 
   group('直播间保留自有固定深色（媒体页设计，非页面级纯黑判断）', () {
+    // 逐字字符串对 `dart format` 折行敏感（REVIEW-DV F3），统一用宽松正则。
+    final pageThemeRe = RegExp(r'get\s+pageTheme\s*=>\s*ThemeUtils\.darkTheme');
+    final darkThemeRe = RegExp(r'ThemeUtils\.darkTheme');
+
     test('live_room/view.dart 的 pageTheme 仍是 darkTheme', () {
       final live = File('lib/pages/live_room/view.dart').readAsStringSync();
       expect(
-        live.contains('ThemeData get pageTheme => ThemeUtils.darkTheme;'),
+        pageThemeRe.hasMatch(live),
         isTrue,
         reason: '直播媒体页默认深色是独立语义，删开关时不得误删',
       );
       expect(
-        live.contains('return Theme(data: pageTheme, child: child);'),
+        RegExp(r'data:\s*pageTheme').hasMatch(live),
         isTrue,
       );
     });
@@ -166,21 +174,31 @@ void main() {
       final bottom = File(
         'lib/pages/live_room/widgets/bottom_control.dart',
       ).readAsStringSync();
-      expect(
-        bottom.contains('ThemeData get theme => ThemeUtils.darkTheme;'),
-        isTrue,
-      );
+      expect(darkThemeRe.hasMatch(bottom), isTrue);
+    });
+
+    test('粉丝勋章弹窗与直播态定时关闭弹窗仍强制深色（REVIEW-DV F1）', () {
+      for (final path in const [
+        'lib/pages/live_room/medal/medal_mixin.dart',
+        'lib/services/shutdown_timer_service.dart',
+      ]) {
+        expect(
+          darkThemeRe.hasMatch(File(path).readAsStringSync()),
+          isTrue,
+          reason: '$path 的媒体页深色不得被误删',
+        );
+      }
     });
   });
 
   group('纯黑只在主题层决定', () {
     /// 主题层：派生 + 入口 + 设置 UI。存储层（storage_key/storage_pref）只是
-    /// 存取访问器，不构成「页面决定纯黑」。
+    /// 存取访问器，不构成「页面决定纯黑」。`lib/main.dart` 不直接引用该键
+    /// （REVIEW-DV F2），故意不列入允许清单，让它一旦出现就被拦下。
     bool isThemeLayer(String path) =>
         path == 'lib/utils/theme_utils.dart' ||
         path == 'lib/utils/storage_key.dart' ||
         path == 'lib/utils/storage_pref.dart' ||
-        path == 'lib/main.dart' ||
         path.startsWith('lib/pages/setting/');
 
     test('lib/ 下除主题层外不读 isPureBlackTheme', () {
