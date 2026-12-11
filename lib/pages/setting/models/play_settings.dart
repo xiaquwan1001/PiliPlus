@@ -343,7 +343,8 @@ List<SettingsModel> get playSettings => [
       defaultVal: false,
       onChanged: Platform.isAndroid
           ? (val) {
-              if (val && !videoPlayerServiceHandler!.enableBackgroundPlay) {
+              if (val &&
+                  !(videoPlayerServiceHandler?.enableBackgroundPlay ?? true)) {
                 SmartDialog.showToast('建议开启后台音频服务');
               }
             }
@@ -393,6 +394,10 @@ List<SettingsModel> get playSettings => [
         .put(SettingBoxKey.btmProgressBehavior, value.index)
         .whenComplete(setState),
   ),
+  // Windows 没有 audio_service 平台实现（只有 android/ios/macos/web，Linux 走
+  // mpris），`lib/main.dart` 因此不在 Windows 上调 `setupServiceLocator()`，
+  // `videoPlayerServiceHandler` 恒为 null（B2-20）。这里按 `PlatformUtils.isMobile`
+  // 判定平台能力，写回也不再用 `!` 赌初始化时序。
   if (PlatformUtils.isMobile)
     SwitchModel(
       title: '后台音频服务',
@@ -401,7 +406,7 @@ List<SettingsModel> get playSettings => [
       setKey: SettingBoxKey.enableBackgroundPlay,
       defaultVal: true,
       onChanged: (value) =>
-          videoPlayerServiceHandler!.enableBackgroundPlay = value,
+          videoPlayerServiceHandler?.enableBackgroundPlay = value,
     ),
   PopupModel(
     title: '播放顺序',

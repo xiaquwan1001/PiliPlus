@@ -55,7 +55,35 @@ import 'package:window_manager/window_manager.dart';
 
 WebViewEnvironment? webViewEnvironment;
 
-EdgeInsets? tmpPadding;
+/// 隐藏系统栏期间整棵树继续沿用的安全区，引用计数令牌（F3-08）。
+///
+/// 系统栏一藏起来 `MediaQuery.padding` 就塌成 0，全屏图片查看器靠这个 override
+/// 把「藏起来之前」的安全区继续喂给 `MyApp._builder`。旧实现是一个
+/// `EdgeInsets? tmpPadding` 全局单值 + 无条件置 null：两个查看器交叉打开时先完成
+/// 的那个会把后者还在用的安全区清掉。改成谁 hold 谁 release，最后一个 release
+/// 才真正清空；[hold] 返回的 release 幂等。
+final SystemBarPaddingHold systemBarPaddingHold = SystemBarPaddingHold();
+
+class SystemBarPaddingHold {
+  final List<EdgeInsets> _held = <EdgeInsets>[];
+
+  /// 当前生效的安全区（最后一个 hold 的值），没有 hold 时为 null。
+  EdgeInsets? get value => _held.isEmpty ? null : _held.last;
+
+  int get holdCount => _held.length;
+
+  VoidCallback hold(EdgeInsets padding) {
+    _held.add(padding);
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      // EdgeInsets 是值相等：同一份 padding 重复 hold 时 remove 掉的等价项
+      // 与自己的计数效果一致。
+      _held.remove(padding);
+    };
+  }
+}
 
 Future<void> _initDownPath() async {
   if (PlatformUtils.isDesktop) {
@@ -229,6 +257,12 @@ void main() async {
       if (Platform.isIOS) IOSPipHelper.init(),
     ]);
   } else if (Platform.isWindows) {
+    // Windows 不接 setupServiceLocator()（B2-20）：仓库锁定的 audio_service
+    // 只声明了 android/ios/macos/web 平台（Linux 由 audio_service_mpris 补），
+    // 没有 Windows 实现，`AudioService.init` 会在启动时抛 MissingPluginException。
+    // 因此 `videoPlayerServiceHandler` 在 Windows 恒为 null：设置页的后台音频/
+    // 画中画项都在 `PlatformUtils.isMobile`/PiP 平台判定之后，且不再用 `!` 解包
+    // （见 play_settings.dart）。
     if (await WebViewEnvironment.getAvailableVersion() != null) {
       webViewEnvironment = await WebViewEnvironment.create(
         settings: WebViewEnvironmentSettings(
@@ -470,31 +504,15 @@ class MyApp extends StatelessWidget {
   }
 
   static Widget _builder(BuildContext context, Widget? child) {
-    final uiScale = Pref.uiScale;
-    final mediaQuery = MediaQuery.of(context);
-    final textScaler = TextScaler.linear(Pref.defaultTextScale);
-    if (uiScale != 1.0) {
-      child = MediaQuery(
-        data: mediaQuery.copyWith(
-          textScaler: textScaler,
-          size: mediaQuery.size / uiScale,
-          padding: tmpPadding ?? mediaQuery.padding / uiScale,
-          viewInsets: mediaQuery.viewInsets / uiScale,
-          viewPadding: tmpPadding ?? mediaQuery.viewPadding / uiScale,
-          devicePixelRatio: mediaQuery.devicePixelRatio * uiScale,
-        ),
-        child: child!,
-      );
-    } else {
-      child = MediaQuery(
-        data: mediaQuery.copyWith(
-          textScaler: textScaler,
-          padding: tmpPadding,
-          viewPadding: tmpPadding,
-        ),
-        child: child!,
-      );
-    }
+    child = MediaQuery(
+      data: scaledMediaQuery(
+        MediaQuery.of(context),
+        Pref.uiScale,
+        barPadding: systemBarPaddingHold.value,
+        textScaler: TextScaler.linear(Pref.defaultTextScale),
+      ),
+      child: child!,
+    );
     if (PlatformUtils.isDesktop) {
       return BackDetector(
         onBack: _onBack,
@@ -502,6 +520,38 @@ class MyApp extends StatelessWidget {
       );
     }
     return child;
+  }
+
+  /// `MyApp._builder` 的 MediaQuery 变换（F3-08）。
+  ///
+  /// 缩放分支以前把 [barPadding] 直接塞进去、非缩放分支也是原值，而两者对
+  /// `mediaQuery.padding` 的约定不同（缩放分支的整棵树都是 `size / uiScale`
+  /// 的坐标系），同一个值在两档缩放下量纲不一样。现在统一：两个分支都从
+  /// 「真实逻辑像素」的同一来源取 padding，只在缩放分支换算一次。
+  @visibleForTesting
+  static MediaQueryData scaledMediaQuery(
+    MediaQueryData base,
+    double uiScale, {
+    EdgeInsets? barPadding,
+    TextScaler? textScaler,
+  }) {
+    final padding = barPadding ?? base.padding;
+    final viewPadding = barPadding ?? base.viewPadding;
+    if (uiScale == 1.0) {
+      return base.copyWith(
+        textScaler: textScaler,
+        padding: padding,
+        viewPadding: viewPadding,
+      );
+    }
+    return base.copyWith(
+      textScaler: textScaler,
+      size: base.size / uiScale,
+      padding: padding / uiScale,
+      viewInsets: base.viewInsets / uiScale,
+      viewPadding: viewPadding / uiScale,
+      devicePixelRatio: base.devicePixelRatio * uiScale,
+    );
   }
 
   /// 重新拉取动态取色（壁纸/系统 palettes 变化后调用），并清掉启动时缓存。
