@@ -147,7 +147,8 @@ void main() {
       expect(recovered, isNotNull, reason: '网络恢复后必须在窗口过期时重新取 key');
     });
 
-    test('退避不遮挡已缓存的新鲜 key', () async {      final keys = _Keys(['', '']);
+    test('退避不遮挡已缓存的新鲜 key', () async {
+      final keys = _Keys(['', '']);
       WbiSign.fetchKeys = keys.call;
       await WbiSign.makSign({'a': 1});
       expect(keys.calls, 2);
