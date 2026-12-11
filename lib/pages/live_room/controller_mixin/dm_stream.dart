@@ -72,6 +72,9 @@ mixin _LiveDMStreamMixin
       servers: info.hostList
           .map((host) => 'wss://${host.host}:${host.wssPort}/sub')
           .toList(),
+      // 认证失败/放弃重连的提示都走页面的统一出口（B1-12）：测试能断言，
+      // 生产也不会绕过 `SmartDialog` 的皮肤与去重。
+      toast: dmToast,
     )..addEventListener(_danmakuListener);
     stream.onAuthFailed = (_) => _onDmAuthFailed(stream);
     stream.onTerminated = () => _onDmTerminated(stream);
@@ -282,10 +285,8 @@ mixin _LiveDMStreamMixin
 
 /// 播放器回到播放态时是否该恢复弹幕：页面不可见时交给生命周期/路由回调，
 /// 播放器事件不得在后台重新拉起连接。
-bool shouldStartDm({
-  required PlayerStatus status,
-  required bool pageVisible,
-}) => pageVisible && status.isPlaying;
+bool shouldStartDm({required PlayerStatus status, required bool pageVisible}) =>
+    pageVisible && status.isPlaying;
 
 /// 播放器事件是否该关掉弹幕长连接。
 ///

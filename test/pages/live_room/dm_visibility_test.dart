@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:PiliPlus/models/common/video/base_quality.dart';
@@ -15,6 +16,9 @@ class _FakeFetchLiveRoomController extends LiveRoomController {
   /// 本次取流是否成功
   bool succeed = false;
 
+  /// 挂住下一次取流（模拟在飞请求），`changeQn` 的重叠/迟到情形用
+  Completer<bool>? gate;
+
   /// 每次真正发出的请求（清晰度）
   final List<LiveQuality> requests = [];
 
@@ -25,6 +29,10 @@ class _FakeFetchLiveRoomController extends LiveRoomController {
     LiveQuality? qn,
   }) async {
     requests.add(qn ?? currentQn.value!);
+    if (gate case final pending?) {
+      gate = null;
+      return pending.future;
+    }
     return succeed;
   }
 
@@ -109,7 +117,9 @@ void main() {
 
     test('接线：playerListener 用两个判据，且不再有「else 无条件 stopService」', () {
       final source = File('lib/pages/live_room/view.dart').readAsStringSync();
-      final start = source.indexOf('void playerListener(PlayerStatus status) {');
+      final start = source.indexOf(
+        'void playerListener(PlayerStatus status) {',
+      );
       expect(start, isNonNegative, reason: 'view.dart 里找不到 playerListener');
       final end = source.indexOf('  @override\n  void dispose() {', start);
       expect(end, greaterThan(start));
@@ -224,6 +234,60 @@ void main() {
       // 「早退条件只认同一个档」，避免把「服务端没给这一档」误判成已切换。
       expect(await controller.changeQn(LiveQuality.bluRay), isTrue);
       expect(controller.requests, hasLength(1), reason: '同一档不重复取流');
+    });
+
+    test('先点 B 再点 C：B 的迟到失败不得把高亮回滚成 B 之前的 A', () async {
+      Get.routing.update((routing) => routing.args = 12345);
+      final controller = _FakeFetchLiveRoomController('qn-double-tap');
+      addTearDown(() => controller.plPlayerController.refetchDataSource = null);
+      controller.currentQn.value = LiveQuality.origin;
+
+      // 第一次点击（B=bluRay）的请求在飞
+      final inFlightFirst = Completer<bool>();
+      controller.gate = inFlightFirst;
+      final first = controller.changeQn(LiveQuality.bluRay);
+      await pumpEventQueue();
+      expect(controller.currentQn.value, LiveQuality.bluRay);
+
+      // 用户又点了 C=superHD，C 成功落地
+      controller.succeed = true;
+      final second = controller.changeQn(LiveQuality.superHD);
+      await pumpEventQueue();
+      expect(controller.currentQn.value, LiveQuality.superHD);
+
+      // B 的请求迟到且失败（代际已作废）：回滚不是「B 切换失败」，
+      // 不能把高亮写回 A，更不能盖掉 C
+      inFlightFirst.complete(false);
+      expect(await first, isFalse);
+      await second;
+      expect(
+        controller.currentQn.value,
+        LiveQuality.superHD,
+        reason: '被代际作废的旧切换回滚会把后点的档盖掉（F1-15 复发）',
+      );
+    });
+
+    test('取流被别的刷新代际作废 ⇒ 迟到回滚不得抹掉服务端刚写的档', () async {
+      Get.routing.update((routing) => routing.args = 12345);
+      final controller = _FakeFetchLiveRoomController('qn-stale-refetch');
+      addTearDown(() => controller.plPlayerController.refetchDataSource = null);
+      controller.currentQn.value = LiveQuality.origin;
+
+      final inFlight = Completer<bool>();
+      controller.gate = inFlight;
+      final switching = controller.changeQn(LiveQuality.bluRay);
+      await pumpEventQueue();
+
+      // 下拉刷新 / `_refetchLiveSource` 成功后 `initLiveUrl` 写服务端实际档位
+      controller.currentQn.value = LiveQuality.super2K;
+
+      inFlight.complete(false);
+      expect(await switching, isFalse);
+      expect(
+        controller.currentQn.value,
+        LiveQuality.super2K,
+        reason: '高亮以服务端为准，迟到回滚不得擦掉 item.currentQn',
+      );
     });
   });
 }

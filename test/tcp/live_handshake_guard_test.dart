@@ -148,7 +148,10 @@ void main() {
       stream.addEventListener((_) => throw StateError('listener boom'));
       stream.addEventListener(seen.add);
 
-      expect(() => stream.onData(jsonFrame(5, {'cmd': 'DANMU_MSG'})), returnsNormally);
+      expect(
+        () => stream.onData(jsonFrame(5, {'cmd': 'DANMU_MSG'})),
+        returnsNormally,
+      );
       expect(
         seen,
         hasLength(1),

@@ -272,7 +272,9 @@ void main() {
     late Directory tempDir;
 
     setUpAll(() async {
-      tempDir = await Directory.systemTemp.createTemp('piliplus-dm-terminated-');
+      tempDir = await Directory.systemTemp.createTemp(
+        'piliplus-dm-terminated-',
+      );
       Hive.init(tempDir.path);
       GStorage.setting = await Hive.openBox('setting');
       GStorage.video = await Hive.openBox('video');

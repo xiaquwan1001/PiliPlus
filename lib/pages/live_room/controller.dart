@@ -197,7 +197,8 @@ class LiveRoomController extends GetxController
     );
   }
 
-  Future<void>? playerInit({    bool autoplay = true,
+  Future<void>? playerInit({
+    bool autoplay = true,
     bool autoFullScreenFlag = false,
   }) {
     final source = _liveSource();
@@ -445,12 +446,17 @@ class LiveRoomController extends GetxController
   /// 旧实现先把 [currentQn] 写成目标档、失败不回滚，于是菜单高亮与实际在播
   /// 的流不一致；且同一档再点会被早退吞掉，无法重试（F1-15）。现在失败即把
   /// 高亮回滚到切换前的档位，同一档因此可以再点一次真的重试。
+  ///
+  /// 回滚只作用于「仍然是本次点击那个档」的情况：[queryLiveUrl] 在代际
+  /// 被更晚的一轮作废时也返回 false（用户先点 B 再点 C、下拉刷新、
+  /// `_refetchLiveSource` 的迟到响应），那不是「B 切换失败」——无条件回滚会
+  /// 把 B 之前的 A 盖到 C 上，或在服务端刚写好 `item.currentQn` 时把它擦掉。
   Future<bool> changeQn(LiveQuality qn) async {
     final previous = currentQn.value;
     if (previous == qn) return true;
     currentQn.value = qn;
     final ok = await queryLiveUrl(qn: qn);
-    if (!ok) {
+    if (!ok && currentQn.value == qn) {
       currentQn.value = resolveQnAfterSwitch(
         previous: previous,
         requested: qn,

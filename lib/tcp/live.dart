@@ -93,7 +93,9 @@ class PackageHeaderRes extends PackageHeader {
       return null;
     }
     if (totalSize < headerSize) {
-      logger.w('PackageHeader 总长非法: totalSize=$totalSize headerSize=$headerSize');
+      logger.w(
+        'PackageHeader 总长非法: totalSize=$totalSize headerSize=$headerSize',
+      );
       return null;
     }
 
@@ -468,7 +470,8 @@ class LiveMessageStream {
       return;
     }
 
-    if (_eventListeners.isNotEmpty && subHeader.totalSize > subHeader.headerSize) {
+    if (_eventListeners.isNotEmpty &&
+        subHeader.totalSize > subHeader.headerSize) {
       Object? msgBody;
       var decoded = false;
       try {
