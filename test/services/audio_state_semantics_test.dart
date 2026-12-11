@@ -43,9 +43,31 @@ void main() {
       );
     });
 
-    test('paused + isBuffering ⇒ playing == false 且 processingState == buffering',
-        () {
+    test('paused + buffering + 播放意图仍在放 ⇒ playing == true（P2-1）', () {
       final handler = newHandler()
+        ..isPlaying = (() => true)
+        ..onVideoDetailChange(part(), 1, 'heroA')
+        ..onUpdateState(
+          PlayerStatus.paused,
+          true,
+          false,
+          position: const Duration(seconds: 3),
+          speed: 1,
+        );
+      expect(
+        handler.playbackState.value.playing,
+        isTrue,
+        reason: 'mpv paused-for-cache 不是用户暂停：卡顿时不能掉前台服务/换成播放按钮',
+      );
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.buffering,
+      );
+    });
+
+    test('paused + buffering + 用户真暂停 ⇒ playing == false（P2-1）', () {
+      final handler = newHandler()
+        ..isPlaying = (() => false)
         ..onVideoDetailChange(part(), 1, 'heroA')
         ..onUpdateState(
           PlayerStatus.paused,
@@ -103,12 +125,26 @@ void main() {
     });
 
     test('纯映射函数独立可测（不经 handler）', () {
+      // 无播放意图注入 ⇒ 回落旧行为（playing 等于缓冲态）。
       expect(
         playbackStateForStatus(PlayerStatus.paused, true),
-        (playing: false, processingState: AudioProcessingState.buffering),
+        (playing: true, processingState: AudioProcessingState.buffering),
       );
       expect(
+        playbackStateForStatus(PlayerStatus.paused, true, playIntent: true),
+        (playing: true, processingState: AudioProcessingState.buffering),
+      );
+      expect(
+        playbackStateForStatus(PlayerStatus.paused, true, playIntent: false),
+        (playing: false, processingState: AudioProcessingState.buffering),
+      );
+      // 不缓冲的 paused 一律 playing == false（用户真暂停 / 音频页路径）。
+      expect(
         playbackStateForStatus(PlayerStatus.paused, false),
+        (playing: false, processingState: AudioProcessingState.ready),
+      );
+      expect(
+        playbackStateForStatus(PlayerStatus.paused, false, playIntent: true),
         (playing: false, processingState: AudioProcessingState.ready),
       );
       expect(
@@ -205,6 +241,23 @@ void main() {
   });
 
   group('B2-19 视频页退出后通知栏清空', () {
+    test('运行期关开关后 onVideoDetailDispose 仍然清空（B2-19 + B2-10）', () {
+      final handler = VideoPlayerServiceHandler()
+        ..enableBackgroundPlay = true
+        ..clear()
+        ..onVideoDetailChange(part(), 1, 'heroA');
+      expect(handler.mediaItem.value, isNotNull);
+
+      handler
+        ..enableBackgroundPlay = false // 运行期关开关
+        ..onVideoDetailDispose('heroA');
+      expect(handler.mediaItem.value, isNull);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.idle,
+      );
+    });
+
     test('onVideoDetailDispose 清空最后一支时真的 clear()', () {
       final handler = newHandler()..onVideoDetailChange(part(), 1, 'heroA');
       expect(handler.mediaItem.value, isNotNull);
@@ -245,6 +298,7 @@ void main() {
       expect(source, contains('_initFuture ??='));
       expect(source, contains('await _interruptionSub?.cancel()'));
       expect(source, contains('await _noisySub?.cancel()'));
+      expect(source, contains('_initFuture = null'), reason: 'dispose 后允许重新初始化');
     });
 
     test('setupServiceLocator 幂等（只建一套 handler/监听）', () {

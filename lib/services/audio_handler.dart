@@ -61,20 +61,28 @@ Future<VideoPlayerServiceHandler> initAudioService() {
 
 /// 播放状态 → 通知栏/锁屏的 `(playing, processingState)`（B2-09）。
 ///
-/// `playing` 只由「是否在放」决定；缓冲与否由 `processingState` 单独表达。
-/// 旧实现 `.paused` 分支用缓冲态反推 `playing`：长缓冲中暂停会报
-/// `playing=true`（按钮变「暂停」、前台服务不停、断网时不自愈）。
+/// `.paused` 在本仓**不等于用户暂停**：Android 上 mpv 因缓存耗尽进入
+/// paused-for-cache 时也发 `playing=false`（`playerStatus = .paused`），
+/// 此时 `isBuffering` 为 true。光看缓冲态反推 `playing`（旧写法把
+/// `playing` 直接等于 `isBuffering`）会把用户的真暂停也报成「在放」；反过来一律
+/// `playing = false` 又会在卡顿时让通知栏按钮变「播放」，并因
+/// `androidStopForegroundOnPause` 把前台服务停掉——后台保活在卡顿期间反而
+/// 更弱。因此只看**播放意图** [playIntent]（`AudioHandler.isPlaying` 回调；
+/// 音频页注入的是 `player.state.playing`，即 play/pause 命令的意图而非
+/// mpv 的瞬时状态）：缓冲中且意图仍在放 ⇒ `playing: true`；
+/// 没有注入时回落到旧行为（`playing` 等于 `isBuffering`）。
 ({bool playing, AudioProcessingState processingState}) playbackStateForStatus(
   PlayerStatus status,
-  bool isBuffering,
-) => switch (status) {
+  bool isBuffering, {
+  bool? playIntent,
+}) => switch (status) {
   .completed => (playing: false, processingState: .completed),
   .playing => (
     playing: true,
     processingState: isBuffering ? .buffering : .ready,
   ),
   .paused => (
-    playing: false,
+    playing: isBuffering && (playIntent ?? true),
     processingState: isBuffering ? .buffering : .ready,
   ),
 };
@@ -242,6 +250,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     final (:playing, :processingState) = playbackStateForStatus(
       status,
       isBuffering,
+      playIntent: isPlaying?.call(),
     );
     _updateState(
       processingState,

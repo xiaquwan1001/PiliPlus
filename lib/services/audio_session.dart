@@ -80,6 +80,8 @@ class AudioSessionHandler {
     _session = null;
     _resumePolicy.reset();
     _duckPolicy.reset();
+    // 允许将来真有调用点（或热重启）时重新初始化，而不是变成永久哑弹。
+    _initFuture = null;
   }
 
   /// 播放器解绑（`PlPlayerController.dispose()`）。
