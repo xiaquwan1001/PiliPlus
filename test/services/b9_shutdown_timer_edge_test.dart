@@ -54,10 +54,13 @@ void main() {
     });
 
     test('暂停型到点且正在播放：调用 pause 并提示已暂停', () {
+      // debugSchedule 会把 onPause 直接赋成它的参数（同时作用域里的 onPause），
+      // 所以这里必须显式传入，否则 setUp 里的回调会被 null 覆盖。
       shutdownTimerService.debugSchedule(
         durationInMinutes: 30,
         exit: false,
         isPlaying: true,
+        onPause: () => pauseCalls++,
         fireImmediately: true,
       );
       expect(pauseCalls, 1);
