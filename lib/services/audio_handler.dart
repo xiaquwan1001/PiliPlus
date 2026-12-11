@@ -59,6 +59,26 @@ Future<VideoPlayerServiceHandler> initAudioService() {
   );
 }
 
+/// 播放状态 → 通知栏/锁屏的 `(playing, processingState)`（B2-09）。
+///
+/// `playing` 只由「是否在放」决定；缓冲与否由 `processingState` 单独表达。
+/// 旧实现 `.paused` 分支用缓冲态反推 `playing`：长缓冲中暂停会报
+/// `playing=true`（按钮变「暂停」、前台服务不停、断网时不自愈）。
+({bool playing, AudioProcessingState processingState}) playbackStateForStatus(
+  PlayerStatus status,
+  bool isBuffering,
+) => switch (status) {
+  .completed => (playing: false, processingState: .completed),
+  .playing => (
+    playing: true,
+    processingState: isBuffering ? .buffering : .ready,
+  ),
+  .paused => (
+    playing: false,
+    processingState: isBuffering ? .buffering : .ready,
+  ),
+};
+
 typedef _StatusConfig = (
   PlayerStatus status,
   bool isBuffering,
@@ -87,7 +107,15 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   static final List<MediaItem> _item = [];
-  bool enableBackgroundPlay = Pref.enableBackgroundPlay;
+  bool? _enableBackgroundPlay;
+
+  /// 是否向通知栏推新内容。旧实现是构造期快照的 `bool` 字段：运行期关开关后，
+  /// 清理路径被这个陈旧值挡住，通知栏残留上一支（B2-10）。现在按需读 Pref，
+  /// 设置页写开关仍走 setter。
+  bool get enableBackgroundPlay =>
+      _enableBackgroundPlay ??= Pref.enableBackgroundPlay;
+
+  set enableBackgroundPlay(bool value) => _enableBackgroundPlay = value;
 
   bool Function()? isPlaying;
   Future<void>? Function()? onPlay;
@@ -200,30 +228,21 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
     if (onPlay != null && debugLabel == 'onVideoPaused') return;
 
+    // 同配置 + 同一秒内重复推送不重复占线；`_lastPos` 曾因只在
+    // `if (_lastPos != null)` 内赋值而恒为 null，去重成了死代码（B2-16）。
     final newConfig = (status, isBuffering, isLive, speed);
-    if (_lastConfig == newConfig) {
-      if (_lastPos != null) {
-        final pos = position.inSeconds;
-        final lastPos = _lastPos!.inSeconds;
-        _lastPos = position;
-        if (pos == lastPos && pos != 0) return;
-      }
+    final pos = position.inSeconds;
+    final lastPos = _lastPos?.inSeconds;
+    _lastPos = position;
+    if (_lastConfig == newConfig && lastPos != null && pos == lastPos && pos != 0) {
+      return;
     }
     _lastConfig = newConfig;
 
-    final AudioProcessingState processingState;
-    final bool playing;
-    switch (status) {
-      case .completed:
-        playing = false;
-        processingState = .completed;
-      case .playing:
-        playing = true;
-        processingState = isBuffering ? .buffering : .ready;
-      case .paused:
-        playing = isBuffering;
-        processingState = isBuffering ? .buffering : .ready;
-    }
+    final (:playing, :processingState) = playbackStateForStatus(
+      status,
+      isBuffering,
+    );
     _updateState(
       processingState,
       playing,
@@ -359,26 +378,26 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void onVideoDetailDispose(String herotag) {
-    if (!enableBackgroundPlay) return;
-
-    if (_item.isNotEmpty) {
-      _item.removeWhere((item) => item.id.endsWith(herotag));
+    _item.removeWhere((item) => item.id.endsWith(herotag));
+    if (_item.isEmpty) {
+      // 视频页正常退出后不能只把 `_item` 变空：通知栏会停在上一支的
+      // title/封面与 `.ready`（B2-19）。清到底，和音频页 `clearIfNeeded` 对齐。
+      clear();
+      return;
     }
-    if (_item.isNotEmpty) {
-      setMediaItem(_item.last);
-      playbackState.add(
-        playbackState.value.copyWith(processingState: .ready, playing: false),
-      );
-    }
+    setMediaItem(_item.last);
+    playbackState.add(
+      playbackState.value.copyWith(processingState: .ready, playing: false),
+    );
   }
 
   void clearIfNeeded() {
-    if (!enableBackgroundPlay) return;
     if (_item.isEmpty) clear();
   }
 
+  /// 清理路径不再受 [enableBackgroundPlay] 守卫：那个开关只决定「要不要推新
+  /// 内容」，关掉它恰恰是必须把通知栏清干净的时候（B2-10）。
   void clear() {
-    if (!enableBackgroundPlay) return;
     mediaItem.add(null);
     _item.clear();
     _lastPos = null;

@@ -29,6 +29,7 @@ import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_mixin.dart'
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/error_report_gate.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart';
@@ -53,6 +54,37 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
+
+/// 响应所属的代际是否已被更新的切歌请求取代（F1-11）。
+///
+/// 弱网连点「下一首」时两个 playurl 请求会乱序返回；旧响应若照常落地，
+/// 就会「播 A 显示 B」（标题/封面/点赞/收藏都作用到错项目）。
+bool isStaleResponse(int requestGeneration, int currentGeneration) =>
+    requestGeneration != currentGeneration;
+
+/// 从 playurl 响应里挑出音源地址列表；`null` = 没有可用音源（F1-12）。
+///
+/// 旧实现三处裸 `return`（无 playerInfo / audios 空 / durls 空）后
+/// `_queryPlayUrl` 无条件 `return true`：无音源被当成成功，`onSuccess` 照跑
+/// ⇒ 标题/封面换了而声音没换，且无提示不重试。
+List<String>? pickAudioPlayUrls(
+  PlayURLResp data, {
+  required int cacheAudioQa,
+}) {
+  final playInfo = data.playerInfo.values.firstOrNull;
+  if (playInfo == null) return null;
+  if (playInfo.hasPlayDash()) {
+    final audios = playInfo.playDash.audio;
+    if (audios.isEmpty) return null;
+    return audios.findTargetMedia((e) => e.id, cacheAudioQa).playUrls.toList();
+  }
+  if (playInfo.hasPlayUrl()) {
+    final durls = playInfo.playUrl.durl;
+    if (durls.isEmpty) return null;
+    return durls.first.playUrls.toList();
+  }
+  return null;
+}
 
 class AudioController extends GetxController
     with
@@ -327,6 +359,19 @@ class AudioController extends GetxController
   bool _playUrlExhausted = false;
   Timer? _playUrlRetryTimer;
 
+  /// 音源代际：每次切歌（`playIndex` / 切 P）递增，在飞响应按它作废旧请求。
+  int _playGen = 0;
+
+  /// 报错去重闸门（F1-13），与视频侧 `pl_player` 共用同一实现。
+  final _errorGate = ErrorReportGate();
+
+  /// 新一代音源请求：作废旧代际、重置重试预算与「一说就够」的报错闸门。
+  void _beginPlayGeneration() {
+    _playGen++;
+    _resetPlayUrlBudget();
+    _errorGate.resetForNewMedia();
+  }
+
   void _resetPlayUrlBudget() {
     _playUrlAttempts = 0;
     _playUrlExhausted = false;
@@ -336,14 +381,20 @@ class AudioController extends GetxController
 
   Future<bool> _queryPlayUrl() async {
     _querySponsorBlock();
+    final generation = _playGen;
     try {
       final res = await AudioGrpc.audioPlayUrl(
         itemType: itemType,
         oid: oid,
         subId: subId,
       );
+      // 切歌后到达的旧响应一律丢弃（F1-11），也不拿它的失败态去打抗。
+      if (isStaleResponse(generation, _playGen) || isClosed) return false;
       if (res case Success(:final response)) {
-        _onPlay(response);
+        if (!_onPlay(response)) {
+          SmartDialog.showToast('该音频暂无可用音源');
+          return false;
+        }
         return true;
       }
       res.toast();
@@ -372,12 +423,15 @@ class AudioController extends GetxController
     final kind = PlayerErrorPolicy.classifyPlayerError(event);
     switch (kind) {
       case PlayerErrorKind.codec:
-        SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
+        // 解码器错误会在每次 open 重试时重发，每媒体只说一次（F1-13）。
+        if (_errorGate.oncePerMedia('hintCodec')) {
+          SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
+        }
       case PlayerErrorKind.urlInvalid:
       case PlayerErrorKind.transient:
         _schedulePlayUrlRetry(kind);
       case PlayerErrorKind.other:
-        if (!kDebugMode) {
+        if (!kDebugMode && _errorGate.shouldReport('event:$event')) {
           Utils.reportError(event);
         }
     }
@@ -421,42 +475,27 @@ class AudioController extends GetxController
     }
   }
 
-  void _onPlay(PlayURLResp data) {
+  bool _onPlay(PlayURLResp data) {
     final PlayInfo? playInfo = data.playerInfo.values.firstOrNull;
-    if (playInfo != null) {
-      http_model.Volume? volume;
-      if (playInfo.hasVolume()) {
-        final volumeInfo = playInfo.volume;
-        volume = http_model.Volume(
-          measuredI: volumeInfo.measuredI,
-          measuredLra: volumeInfo.measuredLra,
-          measuredTp: volumeInfo.measuredTp,
-          measuredThreshold: volumeInfo.measuredThreshold,
-          targetOffset: volumeInfo.targetOffset,
-          targetI: volumeInfo.targetI,
-          targetTp: volumeInfo.targetTp,
-        );
-      }
-      if (playInfo.hasPlayDash()) {
-        final playDash = playInfo.playDash;
-        final audios = playDash.audio;
-        if (audios.isEmpty) {
-          return;
-        }
-        position.value = 0;
-        final audio = audios.findTargetMedia((e) => e.id, cacheAudioQa);
-        _onOpenMedia(VideoUtils.getCdnUrl(audio.playUrls), volume: volume);
-      } else if (playInfo.hasPlayUrl()) {
-        final playUrl = playInfo.playUrl;
-        final durls = playUrl.durl;
-        if (durls.isEmpty) {
-          return;
-        }
-        final durl = durls.first;
-        position.value = 0;
-        _onOpenMedia(VideoUtils.getCdnUrl(durl.playUrls), volume: volume);
-      }
+    if (playInfo == null) return false;
+    final playUrls = pickAudioPlayUrls(data, cacheAudioQa: cacheAudioQa);
+    if (playUrls == null) return false;
+    http_model.Volume? volume;
+    if (playInfo.hasVolume()) {
+      final volumeInfo = playInfo.volume;
+      volume = http_model.Volume(
+        measuredI: volumeInfo.measuredI,
+        measuredLra: volumeInfo.measuredLra,
+        measuredTp: volumeInfo.measuredTp,
+        measuredThreshold: volumeInfo.measuredThreshold,
+        targetOffset: volumeInfo.targetOffset,
+        targetI: volumeInfo.targetI,
+        targetTp: volumeInfo.targetTp,
+      );
     }
+    position.value = 0;
+    _onOpenMedia(VideoUtils.getCdnUrl(playUrls), volume: volume);
+    return true;
   }
 
   /// 打开 media。失败（Player.create / open 抛异常）时进入统一重试预算，
@@ -468,10 +507,14 @@ class AudioController extends GetxController
     String? referer,
     http_model.Volume? volume,
   }) async {
+    final generation = _playGen;
     _warnProxyChanged();
     try {
       await _initPlayerIfNeeded();
-      if (player == null || isClosed) return;
+      // 建播放器期间又切了歌：旧音源不得盖掉新一代（F1-11）。
+      if (player == null || isClosed || isStaleResponse(generation, _playGen)) {
+        return;
+      }
       player!.setMediaHeader(
         userAgent: ua,
         // mpv cannot clear referer option
@@ -867,7 +910,7 @@ class AudioController extends GetxController
 
   bool playNext({bool nextPart = false}) {
     if (nextPart) {
-      _resetPlayUrlBudget();
+      _beginPlayGeneration();
       if (audioItem.value case DetailItem(:final parts)) {
         if (parts.length > 1) {
           final subId = this.subId.firstOrNull;
@@ -897,7 +940,7 @@ class AudioController extends GetxController
 
   void playIndex(int index, {List<Int64>? subId}) {
     if (index == this.index && subId == null) return;
-    _resetPlayUrlBudget();
+    _beginPlayGeneration();
     this.index = index;
     final audioItem = playlist![index];
     final item = audioItem.item;

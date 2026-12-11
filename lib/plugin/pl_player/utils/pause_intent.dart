@@ -78,6 +78,53 @@ class InterruptionResumePolicy {
   }
 }
 
+/// 音频焦点 duck 的目标音量：以第一次 duck 前的 [original] 为基准，第
+/// [depth] 级按 `original / (1 + depth)` 衰减。
+///
+/// 旧实现是「当前音量 ×0.5 / ×2」：第二次 duck 会在已减半的音量上再减半，
+/// 且把用户中途调过的音量当成恢复基准 ⇒ 重复 duck 后永久减半。
+/// `depth == 0` 即恢复原音量；正深度恒小于 [original]（不会提前抬起）。
+double duckVolume(double original, int depth) {
+  if (depth <= 0) return original;
+  return original / (1 + depth);
+}
+
+/// 多级 duck 的深度记账 + 原音量保存（B2-13）。
+///
+/// 只做状态与算术、不碰播放器：`onBegin`/`onEnd` 返回「应下发的音量」，
+/// `null` 表示不需要下发。`onEnd` 只有深度归零才回到原音量，浅恢复只退一级。
+class DuckVolumePolicy {
+  int _depth = 0;
+  double? _volumeBeforeDuck;
+
+  int get depth => _depth;
+
+  double? get volumeBeforeDuck => _volumeBeforeDuck;
+
+  /// duck 开始，[current] 是此刻播放器的音量。第一级记住它作为恢复基准。
+  double? onBegin(double current) {
+    _volumeBeforeDuck ??= current;
+    _depth++;
+    return duckVolume(_volumeBeforeDuck!, _depth);
+  }
+
+  /// duck 结束。深度归零才返回原音量；仍在 duck 中则返回退一级后的音量。
+  double? onEnd() {
+    if (_depth == 0) return null;
+    _depth--;
+    if (_depth > 0) return duckVolume(_volumeBeforeDuck!, _depth);
+    final original = _volumeBeforeDuck;
+    _volumeBeforeDuck = null;
+    return original;
+  }
+
+  /// 播放器解绑 / 会话释放：丢弃深度与基准，不留下未恢复的音量。
+  void reset() {
+    _depth = 0;
+    _volumeBeforeDuck = null;
+  }
+}
+
 /// 「暂停来源 → 用户意图」的记账，是 `PlPlayerController` 里
 /// `userPaused` 的唯一来源（看门狗据此决定是否跳过计数与自动恢复）。
 ///
