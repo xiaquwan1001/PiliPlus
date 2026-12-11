@@ -90,11 +90,7 @@ class OpusContent extends StatelessWidget {
               case 'RICH_TEXT_NODE_TYPE_WEB':
                 icon = WidgetSpan(
                   alignment: .middle,
-                  child: Icon(
-                    Icons.link,
-                    color: color,
-                    size: iconSize,
-                  ),
+                  child: Icon(Icons.link, color: color, size: iconSize),
                 );
               case 'RICH_TEXT_NODE_TYPE_AV':
                 icon = WidgetSpan(
@@ -126,20 +122,12 @@ class OpusContent extends StatelessWidget {
               case 'RICH_TEXT_NODE_TYPE_LIVE':
                 icon = WidgetSpan(
                   alignment: .middle,
-                  child: Icon(
-                    Icons.live_tv,
-                    color: color,
-                    size: iconSize,
-                  ),
+                  child: Icon(Icons.live_tv, color: color, size: iconSize),
                 );
               case 'RICH_TEXT_NODE_TYPE_COMMENT':
                 icon = WidgetSpan(
                   alignment: .middle,
-                  child: Icon(
-                    FontAwesomeIcons.comment,
-                    color: color,
-                    size: 16,
-                  ),
+                  child: Icon(FontAwesomeIcons.comment, color: color, size: 16),
                 );
               case 'RICH_TEXT_NODE_TYPE_GAME':
                 icon = WidgetSpan(
@@ -171,11 +159,7 @@ class OpusContent extends StatelessWidget {
               case 'RICH_TEXT_NODE_TYPE_MANGA':
                 icon = WidgetSpan(
                   alignment: .middle,
-                  child: Icon(
-                    Icons.newspaper,
-                    color: color,
-                    size: iconSize,
-                  ),
+                  child: Icon(Icons.newspaper, color: color, size: iconSize),
                 );
             }
             return TextSpan(
@@ -236,20 +220,17 @@ class OpusContent extends StatelessWidget {
     }
   }
 
-  static TextStyle _getStyle(
-    Style? style, {
-    Color? color,
-    double? fontSize,
-  }) => TextStyle(
-    decoration: style?.strikethrough == true
-        ? TextDecoration.lineThrough
-        : null,
-    decorationColor: color,
-    fontStyle: style?.italic == true ? .italic : null,
-    fontWeight: style?.bold == true ? .bold : null,
-    color: color,
-    fontSize: style?.fontSize ?? fontSize ?? 16,
-  );
+  static TextStyle _getStyle(Style? style, {Color? color, double? fontSize}) =>
+      TextStyle(
+        decoration: style?.strikethrough == true
+            ? TextDecoration.lineThrough
+            : null,
+        decorationColor: color,
+        fontStyle: style?.italic == true ? .italic : null,
+        fontWeight: style?.bold == true ? .bold : null,
+        color: color,
+        fontSize: style?.fontSize ?? fontSize ?? 16,
+      );
 
   static TextSpan _getSpan(
     Word? word, {
@@ -378,10 +359,7 @@ class OpusContent extends StatelessWidget {
                   placeholder: (_, _) => Image.asset(Assets.loading),
                 );
                 if (!(pic.isLongPic ?? false)) {
-                  child = fromHero(
-                    tag: '${pic.url!}$hashCode',
-                    child: child,
-                  );
+                  child = fromHero(tag: '${pic.url!}$hashCode', child: child);
                 }
                 final images = this.images();
                 return GestureDetector(
@@ -552,9 +530,7 @@ class OpusContent extends StatelessWidget {
                             color: colorScheme.outline,
                           ),
                         ),
-                        TextSpan(
-                          text: ' ${itemNull.text}(${card.oid})',
-                        ),
+                        TextSpan(text: ' ${itemNull.text}(${card.oid})'),
                       ],
                     ),
                   );
@@ -980,11 +956,7 @@ class OpusContent extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: .start,
                           children: [
-                            Text(
-                              user.name!,
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                            ),
+                            Text(user.name!, maxLines: 1, overflow: .ellipsis),
                             Text.rich(
                               TextSpan(
                                 children: [
@@ -1081,11 +1053,7 @@ class OpusContent extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: .start,
                           children: [
-                            Text(
-                              info.title!,
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                            ),
+                            Text(info.title!, maxLines: 1, overflow: .ellipsis),
                             Text(
                               '${NumUtils.numFormat(info.joinNum)}人参与',
                               maxLines: 1,
@@ -1229,19 +1197,13 @@ class OpusContent extends StatelessWidget {
 
               return Text(
                 '不支持的类型 (${element.paraType})',
-                style: const TextStyle(
-                  fontWeight: .bold,
-                  color: Colors.red,
-                ),
+                style: const TextStyle(fontWeight: .bold, color: Colors.red),
               );
           }
         } catch (e, s) {
           return Text(
             '错误的类型 $e${kDebugMode ? '\n$s' : ''}',
-            style: const TextStyle(
-              fontWeight: .bold,
-              color: Colors.red,
-            ),
+            style: const TextStyle(fontWeight: .bold, color: Colors.red),
           );
         }
       },
@@ -1429,10 +1391,8 @@ Widget opusCollection(ColorScheme colorScheme, ModuleCollection item) {
       color: colorScheme.onInverseSurface,
       child: InkWell(
         borderRadius: const .all(.circular(8)),
-        onTap: () => Get.toNamed(
-          '/articleList',
-          parameters: {'id': '${item.id}'},
-        ),
+        onTap: () =>
+            Get.toNamed('/articleList', parameters: {'id': '${item.id}'}),
         child: Padding(
           padding: const .all(10),
           child: Row(
@@ -1467,10 +1427,7 @@ Widget opusCollection(ColorScheme colorScheme, ModuleCollection item) {
                   ],
                 ),
               ),
-              Icon(
-                Icons.keyboard_arrow_right,
-                color: colorScheme.outline,
-              ),
+              Icon(Icons.keyboard_arrow_right, color: colorScheme.outline),
             ],
           ),
         ),

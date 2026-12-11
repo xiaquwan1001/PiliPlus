@@ -2,6 +2,8 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/msg.dart';
 import 'package:PiliPlus/models_new/msg/msg_sys/data.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+    show removeByIdentity;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 class SysMsgController
@@ -38,9 +40,13 @@ class SysMsgController
     try {
       final res = await MsgHttp.delSysMsg(id);
       if (res.isSuccess) {
-        loadingState
-          ..value.dataOrNull?.removeAt(index)
-          ..refresh();
+        // 形参 index 只为不改视图调用点；定位按系统消息自身的 id（F2-05）。
+        if (removeByIdentity(
+          loadingState.value.dataOrNull,
+          (e) => e.id == id,
+        )) {
+          loadingState.refresh();
+        }
         SmartDialog.showToast('删除成功');
       } else {
         res.toast();

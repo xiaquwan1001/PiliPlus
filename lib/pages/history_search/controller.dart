@@ -5,6 +5,8 @@ import 'package:PiliPlus/models_new/history/data.dart';
 import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
 import 'package:PiliPlus/pages/common/search/common_search_controller.dart';
+import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+    show removeByIdentity;
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:flutter/widgets.dart' show Text;
@@ -30,14 +32,15 @@ class HistorySearchController
   Account get account => Accounts.history;
 
   Future<void> onDelHistory(int index, kid, String business) async {
-    final res = await UserHttp.delHistory(
-      '${business}_$kid',
-      account: account,
-    );
+    final res = await UserHttp.delHistory('${business}_$kid', account: account);
     if (res.isSuccess) {
-      loadingState
-        ..value.dataOrNull?.removeAt(index)
-        ..refresh();
+      // 下标会被刷新/重排弄脏，按历史条目自身的 kid 定位（F2-05）。
+      if (removeByIdentity(
+        loadingState.value.dataOrNull,
+        (e) => e.kid == kid,
+      )) {
+        loadingState.refresh();
+      }
       SmartDialog.showToast('已删除');
     } else {
       res.toast();

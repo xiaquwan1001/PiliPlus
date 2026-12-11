@@ -5,6 +5,8 @@ import 'package:PiliPlus/models/common/later_view_type.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/models_new/later/data.dart';
 import 'package:PiliPlus/models_new/later/list.dart';
+import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+    show removeByIdentity;
 import 'package:PiliPlus/pages/common/common_list_controller.dart'
     show CommonListController;
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
@@ -65,9 +67,13 @@ mixin BaseLaterController
               Get.back();
               final res = await UserHttp.toViewDel(aids: aid);
               if (res.isSuccess) {
-                loadingState
-                  ..value.dataOrNull?.removeAt(index)
-                  ..refresh();
+                // 按条目自身的 aid 定位，旧下标可能已被重排（F2-05）。
+                if (removeByIdentity(
+                  loadingState.value.dataOrNull,
+                  (e) => e.aid == aid,
+                )) {
+                  loadingState.refresh();
+                }
                 updateCount?.call(1);
               }
             },

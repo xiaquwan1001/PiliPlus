@@ -14,10 +14,7 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class LaterViewChildPage extends StatefulWidget {
-  const LaterViewChildPage({
-    super.key,
-    required this.laterViewType,
-  });
+  const LaterViewChildPage({super.key, required this.laterViewType});
 
   final LaterViewType laterViewType;
 
@@ -53,9 +50,7 @@ class _LaterViewChildPageState extends State<LaterViewChildPage>
               top: 7,
               bottom: MediaQuery.viewPaddingOf(context).bottom + 85,
             ),
-            sliver: Obx(
-              () => _buildBody(_laterController.loadingState.value),
-            ),
+            sliver: Obx(() => _buildBody(_laterController.loadingState.value)),
           ),
         ],
       ),

@@ -5,6 +5,8 @@ import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+    show removeByIdentity;
 import 'package:PiliPlus/pages/dynamics/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
@@ -56,9 +58,13 @@ class DynamicsTabController
   Future<void> onRemove(int index, dynamic dynamicId) async {
     final res = await MsgHttp.removeDynamic(dynIdStr: dynamicId);
     if (res.isSuccess) {
-      loadingState
-        ..value.dataOrNull?.removeAt(index)
-        ..refresh();
+      // 形参 index 保留只为不改视图调用点（`dynamics_tab/view.dart` 不在本 lane
+      // SCOPE），定位按动态自身的 id_str。
+      removeByIdentity(
+        loadingState.value.dataOrNull,
+        (e) => e.idStr == dynamicId,
+      );
+      loadingState.refresh();
       SmartDialog.showToast('删除成功');
     } else {
       res.toast();
@@ -72,11 +78,14 @@ class DynamicsTabController
   }
 
   void onBlock(int index) {
-    if (dynamicsType != .up) {
-      loadingState
-        ..value.dataOrNull?.removeAt(index)
-        ..refresh();
-    }
+    if (dynamicsType == .up) return;
+    final list = loadingState.value.dataOrNull;
+    // 视图只给下标（`dynamics_tab/view.dart:105`，本 lane 不可改）：先按下标取回
+    // 那一行的身份，再按身份删除；列表已缩短/下标越界就 no-op，不再抛 RangeError。
+    if (list == null || index < 0 || index >= list.length) return;
+    final idStr = list[index].idStr;
+    removeByIdentity(list, (e) => e.idStr == idStr);
+    loadingState.refresh();
   }
 
   void onUnfold(DynamicItemModel item, int index) {

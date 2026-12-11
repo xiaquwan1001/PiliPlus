@@ -70,6 +70,10 @@ class ArticleController extends CommonDynController
       UrlUtils.parseRedirectUrl('https://www.bilibili.com/read/cv$id/').then((
         url,
       ) {
+        // 跳转解析是异步的：期间页面可能已被关掉，此时再 putOrFind + init()
+        // 就是「关页后又复活一个控制器」（GetX 对 isClosed 实例不清理），
+        // 且 fallback 分支再 init() 时会变成双请求（ F2-08）。
+        if (isClosed) return;
         if (url != null) {
           final opusId = PiliScheme.uriDigitRegExp.firstMatch(url)?.group(1);
           if (opusId != null) {
@@ -97,8 +101,9 @@ class ArticleController extends CommonDynController
   Future<bool> queryOpus(String opusId) async {
     final res = await DynamicsHttp.opusDetail(opusId: opusId);
     if (res case Success(:final response)) {
-      //fallback
+      // fallback：换 id 后重取，这一路径不能让外层再 init 一次（双请求）。
       if (response.fallback?.id != null) {
+        if (isClosed) return false;
         id = response.fallback!.id!;
         type = .read;
         init();
