@@ -1,43 +1,87 @@
+import 'dart:async';
+
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 class AudioSessionHandler {
-  late AudioSession _session;
+  AudioSessionHandler({Future<AudioSession> Function()? sessionFactory})
+    : _sessionFactory = sessionFactory ?? (() => AudioSession.instance) {
+    initSession();
+  }
+
+  final Future<AudioSession> Function() _sessionFactory;
+
+  /// 初始化失败/尚未完成时为 null。旧实现是 `late`, 在 `await` 完成前调用
+  /// `setActive` 会抛 `LateInitializationError`（B2-17）。
+  AudioSession? _session;
+  StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
+  StreamSubscription<void>? _noisySub;
+
+  /// 初始化 Future 只建一次：重复调用 `initSession` 不会叠加监听，
+  /// 也不需要调用方自己处理竞态。
+  Future<void>? _initFuture;
 
   /// 中断结束要不要恢复播放（B2-02）。原来的 `_shouldResume` 布尔既没有
   /// `.unknown` 的 end 分支，也没有任何生命周期清除点。
   final _resumePolicy = InterruptionResumePolicy();
 
-  Future<bool> setActive(bool active) {
-    return _session.setActive(active);
+  /// 多级 duck 的音量记账（B2-13）。
+  final _duckPolicy = DuckVolumePolicy();
+
+  Future<bool> setActive(bool active) async {
+    await initSession();
+    final session = _session;
+    if (session == null) return false;
+    return session.setActive(active);
   }
 
-  AudioSessionHandler() {
-    initSession();
+  /// 可重复调用；初始化失败不抛出，只降级为「无音频会话」。
+  Future<void> initSession() => _initFuture ??= _init();
+
+  Future<void> _init() async {
+    try {
+      final session = await _sessionFactory();
+      _session = session;
+      await session.configure(const AudioSessionConfiguration.music());
+
+      _interruptionSub = session.interruptionEventStream.listen(
+        _onInterrupted,
+      );
+
+      // 耳机拔出暂停
+      //
+      // 这里**不能**传 `PauseSource.user`：飞行模式关蓝牙/拔耳机正是走这条
+      // （`becomingNoisy`），它是系统事件而不是用户表达的「别放了」。lane F 修的
+      // 真机缺陷恰恰是这条把 `userPaused` 打成 true、看门狗整段跳过计数（画面
+      // 冻住 105s 无提示无恢复）。
+      // 与用户按耳机线控键/通知栏暂停的区别：那个走
+      // `audio_handler.AudioHandler.pause()`（已标成 `PauseSource.user`），本回调
+      // 直接用 `onPause` / `pauseIfExists()`，不经过 `AudioHandler.pause()`，
+      // 两条路径互不影响。
+      _noisySub = session.becomingNoisyEventStream.listen((_) {
+        videoPlayerServiceHandler?.onPause?.call() ??
+            PlPlayerController.pauseIfExists();
+      });
+    } catch (err) {
+      if (kDebugMode) debugPrint('audio session init failed: $err');
+    }
   }
 
-  Future<void> initSession() async {
-    _session = await AudioSession.instance;
-    _session.configure(const AudioSessionConfiguration.music());
-
-    _session.interruptionEventStream.listen(_onInterrupted);
-
-    // 耳机拔出暂停
-    //
-    // 这里**不能**传 `PauseSource.user`：飞行模式关蓝牙/拔耳机正是走这条
-    // （`becomingNoisy`），它是系统事件而不是用户表达的「别放了」。lane F 修的
-    // 真机缺陷恰恰是这条把 `userPaused` 打成 true、看门狗整段跳过计数（画面
-    // 冻住 105s 无提示无恢复）。
-    // 与用户按耳机线控键/通知栏暂停的区别：那个走
-    // `audio_handler.AudioHandler.pause()`（已标成 `PauseSource.user`），本回调
-    // 直接用 `onPause` / `pauseIfExists()`，不经过 `AudioHandler.pause()`，
-    // 两条路径互不影响。
-    _session.becomingNoisyEventStream.listen((_) {
-      videoPlayerServiceHandler?.onPause?.call() ??
-          PlPlayerController.pauseIfExists();
-    });
+  /// 音频会话随进程存在（`setupServiceLocator` 只建一次），当前没有生产调用点；
+  /// 这里补上订阅取消路径，避免「持有的监听永远不会被释放」（B2-17）。
+  Future<void> dispose() async {
+    await _interruptionSub?.cancel();
+    await _noisySub?.cancel();
+    _interruptionSub = null;
+    _noisySub = null;
+    _session = null;
+    _resumePolicy.reset();
+    _duckPolicy.reset();
+    // 允许将来真有调用点（或热重启）时重新初始化，而不是变成永久哑弹。
+    _initFuture = null;
   }
 
   /// 播放器解绑（`PlPlayerController.dispose()`）。
@@ -48,6 +92,7 @@ class AudioSessionHandler {
   /// 全新的播放器。
   void onPlayerDetached() {
     _resumePolicy.reset();
+    _duckPolicy.reset();
   }
 
   /// 中断期间用户经通知栏/锁屏/线控键要求暂停（`AudioHandler.pause()`）。
@@ -69,7 +114,10 @@ class AudioSessionHandler {
       switch (kind) {
         case .duck:
           if (player != null && player.playerStatus.isPlaying) {
-            player.setVolume(player.volume.value * 0.5, showIndicator: false);
+            final volume = _duckPolicy.onBegin(player.volume.value);
+            if (volume != null) {
+              player.setVolume(volume, showIndicator: false);
+            }
           }
         case .pause:
         case .unknown:
@@ -94,7 +142,10 @@ class AudioSessionHandler {
     } else {
       switch (kind) {
         case .duck:
-          player?.setVolume(player.volume.value * 2, showIndicator: false);
+          final volume = _duckPolicy.onEnd();
+          if (volume != null) {
+            player?.setVolume(volume, showIndicator: false);
+          }
         case .pause:
         case .unknown:
           // `.pause` 与 `.unknown` 对称处理：end 时用户已表达暂停（中断期间按了
