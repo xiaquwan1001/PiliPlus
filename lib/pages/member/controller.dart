@@ -129,8 +129,16 @@ class MemberController extends CommonDataController<SpaceData, SpaceData?>
       }
       if (tab2!.isNotEmpty) {
         int initialIndex = -1;
+        // 刷新成功不该把用户从当前 Tab 弹回默认（F2-06）：旧 controller 还在且
+        // 下标在范围内时沿用，只有首次加载 / 越界才回退到 Pref 与 defaultTab。
+        final currentIndex = tabController?.index;
+        if (currentIndex != null &&
+            currentIndex >= 0 &&
+            currentIndex < tab2!.length) {
+          initialIndex = currentIndex;
+        }
         MemberTabType memberTab = Pref.memberTab;
-        if (memberTab != MemberTabType.def) {
+        if (initialIndex == -1 && memberTab != MemberTabType.def) {
           initialIndex = tab2!.indexWhere((item) {
             return item.param == memberTab.name;
           });
@@ -146,11 +154,7 @@ class MemberController extends CommonDataController<SpaceData, SpaceData?>
         tabs = tab2!
             .map(
               (item) => Tab(
-                child: Text(
-                  item.title ?? '',
-                  softWrap: false,
-                  overflow: .fade,
-                ),
+                child: Text(item.title ?? '', softWrap: false, overflow: .fade),
               ),
             )
             .toList();
@@ -180,10 +184,8 @@ class MemberController extends CommonDataController<SpaceData, SpaceData?>
   }
 
   @override
-  Future<LoadingState<SpaceData>> customGetData() => MemberHttp.space(
-    mid: mid,
-    fromViewAid: fromViewAid,
-  );
+  Future<LoadingState<SpaceData>> customGetData() =>
+      MemberHttp.space(mid: mid, fromViewAid: fromViewAid);
 
   void blockUser(BuildContext context) {
     if (!account.isLogin) {
