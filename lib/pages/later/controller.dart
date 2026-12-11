@@ -84,7 +84,8 @@ class LaterController extends MultiSelectController<LaterData, LaterItemModel>
   LaterController(this.laterViewType);
   final LaterViewType laterViewType;
 
-  late final mid = Accounts.main.mid;
+  /// 每次现取：稍后再看的跳转参数跟当前主账号走，不保留构造期快照
+  int get mid => Accounts.main.mid;
 
   final RxBool asc = false.obs;
 

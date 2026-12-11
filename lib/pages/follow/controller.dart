@@ -15,9 +15,15 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
   final String tag;
   FollowController(this.tag);
 
-  late final int mid;
+  int? _argMid;
+
+  /// 每次现取：没指定 mid（看自己的关注）时跟当前主账号走，切号后自动是新账号
+  int get mid => _argMid ?? Accounts.main.mid;
+
+  /// 是否在看「自己」的关注：由 [mid] 与当前主账号现算，不保留 onInit 时的快照
+  bool get isOwner => mid == Accounts.main.mid;
+
   late final RxnString name;
-  late final bool isOwner;
 
   late final Rx<LoadingState> followState = LoadingState.loading().obs;
   late final RxList<MemberTagItemModel> tabs = <MemberTagItemModel>[].obs;
@@ -40,10 +46,7 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
   void onInit() {
     super.onInit();
     final Map? args = Get.arguments;
-    final ownerMid = Accounts.main.mid;
-    final int? mid = args?['mid'];
-    this.mid = mid ?? ownerMid;
-    isOwner = ownerMid == this.mid;
+    _argMid = args?['mid'];
     if (isOwner) {
       queryFollowUpTags();
     } else {
