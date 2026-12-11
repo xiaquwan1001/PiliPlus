@@ -22,7 +22,8 @@ class DownloadSearchController
   final _downloadService = Get.find<DownloadService>();
 
   @override
-  List<BiliDownloadEntryInfo> get list => loadingState.value.data!;
+  List<BiliDownloadEntryInfo> get list =>
+      loadingState.value.dataOrNull ?? const <BiliDownloadEntryInfo>[];
   @override
   Rx<LoadingState<List<BiliDownloadEntryInfo>?>> get state => loadingState;
 
@@ -43,7 +44,7 @@ class DownloadSearchController
 
   void onRemoveSingle(int index, BiliDownloadEntryInfo entry) {
     loadingState
-      ..value.data!.removeAt(index)
+      ..value.dataOrNull?.removeAt(index)
       ..refresh();
     _downloadService.deleteDownload(
       entry: entry,
@@ -77,7 +78,7 @@ class DownloadSearchController
           );
         }
         loadingState
-          ..value.data!.removeWhere(allChecked.contains)
+          ..value.dataOrNull?.removeWhere(allChecked.contains)
           ..refresh();
         _downloadService.flagNotifier.refresh();
         if (enableMultiSelect.value) {

@@ -30,7 +30,7 @@ mixin BaseReplyFoldMixin<R> on ReplyController<R> {
         foldCard = null;
         count.value += response.replies.length;
         loadingState
-          ..value.data!.addAll(response.replies)
+          ..value.dataOrNull?.addAll(response.replies)
           ..refresh();
         if (toast && response.hasTitle()) {
           SmartDialog.showToast(response.title);

@@ -105,9 +105,9 @@ class DynTopicController
         : await FavHttp.addFavTopic(topicId);
     if (res.isSuccess) {
       if (isFav) {
-        topState.value.data!.topicItem!.fav -= 1;
+        topState.value.dataOrNull?.topicItem!.fav -= 1;
       } else {
-        topState.value.data!.topicItem!.fav += 1;
+        topState.value.dataOrNull?.topicItem!.fav += 1;
       }
       this.isFav.toggle();
     } else {
@@ -124,9 +124,9 @@ class DynTopicController
     final res = await FavHttp.likeTopic(topicId, isLike);
     if (res.isSuccess) {
       if (isLike) {
-        topState.value.data!.topicItem!.like -= 1;
+        topState.value.dataOrNull?.topicItem!.like -= 1;
       } else {
-        topState.value.data!.topicItem!.like += 1;
+        topState.value.dataOrNull?.topicItem!.like += 1;
       }
       this.isLike.toggle();
     } else {
@@ -138,8 +138,8 @@ class DynTopicController
     final res = await DynamicsHttp.topicFold(topicId: topicId, sortBy: sortBy);
     if (res case Success(:final response)) {
       if (response?.items case final items? when items.isNotEmpty) {
-        loadingState.value.data!
-          ..removeLast()
+        loadingState.value.dataOrNull
+          ?..removeLast()
           ..addAll(items);
         loadingState.refresh();
       }

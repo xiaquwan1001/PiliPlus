@@ -128,7 +128,7 @@ class _RcmdPageState extends State<RcmdPage>
                               controller.lastRefreshAt! - 1;
                         }
                         controller.loadingState
-                          ..value.data!.removeAt(actualIndex)
+                          ..value.dataOrNull?.removeAt(actualIndex)
                           ..refresh();
                       },
                     );
@@ -136,7 +136,7 @@ class _RcmdPageState extends State<RcmdPage>
                     return VideoCardV(
                       videoItem: response[index],
                       onRemove: () => controller.loadingState
-                        ..value.data!.removeAt(index)
+                        ..value.dataOrNull?.removeAt(index)
                         ..refresh(),
                     );
                   }

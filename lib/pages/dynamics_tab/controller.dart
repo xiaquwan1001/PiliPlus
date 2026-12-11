@@ -57,7 +57,7 @@ class DynamicsTabController
     final res = await MsgHttp.removeDynamic(dynIdStr: dynamicId);
     if (res.isSuccess) {
       loadingState
-        ..value.data!.removeAt(index)
+        ..value.dataOrNull?.removeAt(index)
         ..refresh();
       SmartDialog.showToast('删除成功');
     } else {
@@ -74,14 +74,15 @@ class DynamicsTabController
   void onBlock(int index) {
     if (dynamicsType != .up) {
       loadingState
-        ..value.data!.removeAt(index)
+        ..value.dataOrNull?.removeAt(index)
         ..refresh();
     }
   }
 
   void onUnfold(DynamicItemModel item, int index) {
     try {
-      final list = loadingState.value.data!;
+      final list = loadingState.value.dataOrNull;
+      if (list == null) return;
       final ids = item.modules.moduleFold!.ids!;
       final flag = index + ids.length + 1;
       for (int i = index + 1; i < flag; i++) {

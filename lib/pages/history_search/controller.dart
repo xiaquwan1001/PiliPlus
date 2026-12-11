@@ -34,7 +34,7 @@ class HistorySearchController
     );
     if (res.isSuccess) {
       loadingState
-        ..value.data!.removeAt(index)
+        ..value.dataOrNull?.removeAt(index)
         ..refresh();
       SmartDialog.showToast('已删除');
     } else {

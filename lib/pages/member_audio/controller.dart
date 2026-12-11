@@ -40,7 +40,9 @@ class MemberAudioController
   );
 
   void toViewPlayAll() {
-    final item = loadingState.value.data!.first;
+    final list = loadingState.value.dataOrNull;
+    if (list == null || list.isEmpty) return;
+    final item = list.first;
     AudioPage.toAudioPage(
       itemType: 3,
       id: item.uid!,

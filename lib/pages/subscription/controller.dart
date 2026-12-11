@@ -50,7 +50,7 @@ class SubController extends CommonListController<SubData, SubItemModel> {
               );
               if (res.isSuccess) {
                 loadingState
-                  ..value.data!.remove(subFolderItem)
+                  ..value.dataOrNull?.remove(subFolderItem)
                   ..refresh();
                 SmartDialog.showToast('取消订阅成功');
               } else {

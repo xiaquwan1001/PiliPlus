@@ -130,7 +130,8 @@ class VideoReplyReplyController extends ReplyController
   }
 
   Iterable<ReplyInfo> getParentChain(int index, ReplyInfo? firstFloor) {
-    final data = loadingState.value.data!;
+    final data = loadingState.value.dataOrNull;
+    if (data == null) return const [];
     final item = data[index];
     final replies = [item];
     for (var i = index - 1, parent = item.parent; i >= 0; i--) {
@@ -147,9 +148,8 @@ class VideoReplyReplyController extends ReplyController
   }
 
   bool setIndexById(Int64 id64, [List<ReplyInfo>? replies]) {
-    final index = (replies ?? loadingState.value.data!).indexWhere(
-      (item) => item.id == id64,
-    );
+    final index = (replies ?? loadingState.value.dataOrNull ?? const [])
+        .indexWhere((item) => item.id == id64);
     if (index != -1) {
       this.index.value = index;
       jumpToItem(index);
@@ -392,8 +392,8 @@ class VideoReplyReplyController extends ReplyController
   final replyTree = Rxn<ReplyTree>();
 
   void buildTree() {
-    final data = loadingState.rawValue.data!;
-    if (data.isEmpty) return;
+    final data = loadingState.rawValue.dataOrNull;
+    if (data == null || data.isEmpty) return;
     final seen = HashSet<Int64>();
     data.retainWhere((i) => seen.add(i.id));
     showReplyTree = true;

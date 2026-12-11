@@ -67,7 +67,7 @@ class _ZonePageState extends State<ZonePage>
                     return VideoCardH(
                       videoItem: item,
                       onRemove: () => controller.loadingState
-                        ..value.data!.removeAt(index)
+                        ..value.dataOrNull?.removeAt(index)
                         ..refresh(),
                     );
                   }

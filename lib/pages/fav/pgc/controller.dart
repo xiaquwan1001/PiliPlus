@@ -55,7 +55,7 @@ class FavPgcController
     final result = await VideoHttp.pgcDel(seasonId: seasonId);
     if (result case Success(:final response)) {
       loadingState
-        ..value.data!.removeAt(index)
+        ..value.dataOrNull?.removeAt(index)
         ..refresh();
       SmartDialog.showToast(response);
     } else {
@@ -102,7 +102,11 @@ class FavPgcController
       status: followStatus,
     );
     if (res case Success(:final response)) {
-      List<FavPgcItemModel> list = loadingState.value.data!;
+      final list = loadingState.value.dataOrNull;
+      if (list == null) {
+        SmartDialog.showToast(response);
+        return;
+      }
       final item = list.removeAt(index);
       loadingState.refresh();
       try {

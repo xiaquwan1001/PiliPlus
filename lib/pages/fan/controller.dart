@@ -44,7 +44,7 @@ class FansController extends FollowTypeController {
     );
     if (res.isSuccess) {
       loadingState
-        ..value.data!.removeAt(index)
+        ..value.dataOrNull?.removeAt(index)
         ..refresh();
       SmartDialog.showToast('移除成功');
     } else {

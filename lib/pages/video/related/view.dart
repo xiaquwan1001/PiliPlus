@@ -46,7 +46,7 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
                   return VideoCardH(
                     videoItem: response[index],
                     onRemove: () => _relatedController.loadingState
-                      ..value.data!.removeAt(index)
+                      ..value.dataOrNull?.removeAt(index)
                       ..refresh(),
                   );
                 },

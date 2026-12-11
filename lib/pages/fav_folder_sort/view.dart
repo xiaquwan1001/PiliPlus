@@ -23,7 +23,7 @@ class _FavFolderSortPageState extends State<FavFolderSortPage>
   FavController get _favController => widget.favController;
 
   late List<FavFolderInfo> sortList = List<FavFolderInfo>.from(
-    _favController.loadingState.value.data!,
+    _favController.loadingState.value.dataOrNull ?? const <FavFolderInfo>[],
   );
 
   @override

@@ -29,7 +29,7 @@ class FavArticleController
     final res = await FavHttp.communityAction(opusId: id, action: 4);
     if (res.isSuccess) {
       loadingState
-        ..value.data!.removeAt(index)
+        ..value.dataOrNull?.removeAt(index)
         ..refresh();
       SmartDialog.showToast('已取消收藏');
     } else {

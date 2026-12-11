@@ -16,7 +16,7 @@ abstract class CommonWhisperController<R>
     final res = await MsgHttp.removeMsg(talkerId);
     if (res.isSuccess) {
       loadingState
-        ..value.data!.removeAt(index)
+        ..value.dataOrNull?.removeAt(index)
         ..refresh();
       SmartDialog.showToast('删除成功');
     } else {
@@ -35,9 +35,9 @@ abstract class CommonWhisperController<R>
         : await ImGrpc.pinSession(sessionId: sessionId);
 
     if (res.isSuccess) {
-      List<Session> list = loadingState.value.data!;
+      final list = loadingState.value.dataOrNull;
       item.isPinned = isTop ? false : true;
-      if (!isTop) {
+      if (!isTop && list != null) {
         list.insert(0, list.removeAt(index));
       }
       loadingState.refresh();

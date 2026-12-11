@@ -52,7 +52,7 @@ class MemberDynamicsController
     final res = await MsgHttp.removeDynamic(dynIdStr: dynamicId);
     if (res.isSuccess) {
       loadingState
-        ..value.data!.removeWhere((item) => item.idStr == dynamicId)
+        ..value.dataOrNull?.removeWhere((item) => item.idStr == dynamicId)
         ..refresh();
       SmartDialog.showToast('删除成功');
     } else {
@@ -65,7 +65,8 @@ class MemberDynamicsController
         ? DynamicsHttp.rmTop(dynamicId: dynamicId)
         : DynamicsHttp.setTop(dynamicId: dynamicId));
     if (res.isSuccess) {
-      List<DynamicItemModel> list = loadingState.value.data!;
+      final list = loadingState.value.dataOrNull;
+      if (list == null || list.isEmpty) return;
       list[0].modules
         ..moduleTag = null
         ..moduleAuthor?.isTop = false;

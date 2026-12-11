@@ -120,7 +120,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
         return VideoCardH(
           videoItem: list[index],
           onRemove: () => controller.loadingState
-            ..value.data!.removeAt(index)
+            ..value.dataOrNull?.removeAt(index)
             ..refresh(),
         );
       },

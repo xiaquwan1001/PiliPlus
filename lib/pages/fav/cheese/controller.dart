@@ -30,7 +30,7 @@ class FavCheeseController
     final res = await FavHttp.delFavPugv(sid);
     if (res.isSuccess) {
       loadingState
-        ..value.data!.removeAt(index)
+        ..value.dataOrNull?.removeAt(index)
         ..refresh();
       SmartDialog.showToast('已取消收藏');
     } else {
