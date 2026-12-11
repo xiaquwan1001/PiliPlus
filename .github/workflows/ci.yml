@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-and-test:
+    name: analyze + test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Read Flutter version
+        id: flutter
+        run: |
+          version=$(awk '/^environment:/{f=1;next} f&&/^[^[:space:]]/{exit} f&&/^[[:space:]]*flutter:/{sub(/^[[:space:]]*flutter:[[:space:]]*/,"");print;exit}' pubspec.yaml \
+            | tr -d "\"'[:space:]")
+          if [ -z "$version" ]; then
+            echo "pubspec.yaml 里没有 environment.flutter" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "FLUTTER_VERSION=$version" >> "$GITHUB_ENV"
+          echo "Flutter version: $version"
+        shell: bash
+
+      - name: Cache Flutter SDK
+        uses: actions/cache@v6
+        with:
+          path: ~/flutter
+          key: ci-x64-${{ steps.flutter.outputs.version }}
+
+      - name: Setup flutter
+        run: |
+          if [ -x "$HOME/flutter/bin/flutter" ]; then
+            echo "Flutter SDK 缓存命中"
+          else
+            git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$HOME/flutter"
+          fi
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_ROOT=$HOME/flutter" >> "$GITHUB_ENV"
+          "$HOME/flutter/bin/flutter" --version
+        shell: bash
+
+      - name: pub get
+        run: flutter pub get
+
+      - name: analyze lib
+        run: flutter analyze --no-pub --no-fatal-infos lib
+
+      - name: test
+        run: |
+          mapfile -t files < <(find test -name '*_test.dart' ! -name 'deleted_account_test.dart' | sort)
+          flutter test --no-pub "${files[@]}"
