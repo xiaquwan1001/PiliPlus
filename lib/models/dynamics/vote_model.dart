@@ -74,18 +74,21 @@ class VoteInfo extends SimpleVoteInfo {
 
   VoteInfo.fromJson(Map<String, dynamic> json) : super.fromJson(json) {
     title = json['title'];
-    uid = json['vote_publisher'];
-    ctime = json['ctime'];
+    // 投票接口里作者 id 叫 `vote_publisher`，动态列表里叫 `uid`：两个都可能缺。
+    // 不能直接赋值（旧写法会把 `super.fromJson` 算好的 uid 用动态值覆盖掉，
+    // 类型漂移时又是隐式 downcast）。
+    votePublisher = safeToInt(json['vote_publisher']);
+    uid = safeToInt(json['uid']) ?? votePublisher;
+    ctime = safeToInt(json['ctime']);
     myVotes = (json['my_votes'] as List?)?.fromCast(); // doVote
     options =
         (json['options'] as List?)?.map((v) => Option.fromJson(v)).toList() ??
         <Option>[];
-    optionsCnt = json['options_cnt'];
-    voterLevel = json['voter_level'];
+    optionsCnt = safeToInt(json['options_cnt']);
+    voterLevel = safeToInt(json['voter_level']);
     face = json['face'];
     name = json['name'];
-    type = json['type'];
-    votePublisher = json['vote_publisher'];
+    type = safeToInt(json['type']);
   }
 
   factory VoteInfo.fromSeparatedJson(Map<String, dynamic> json) {
@@ -93,6 +96,7 @@ class VoteInfo extends SimpleVoteInfo {
       ..myVotes = (json['my_votes'] as List?)?.fromCast(); // voteInfo
   }
 
+  /// 与 [VoteInfo.fromJson] 对称：`fromJson(toJson())` 后这些字段都不得丢。
   Map<String, dynamic> toJson() => {
     'title': title,
     'desc': desc,
@@ -103,6 +107,15 @@ class VoteInfo extends SimpleVoteInfo {
     'only_fans_level': onlyFansLevel,
     'vote_publisher': votePublisher,
     if (voteId != null) 'vote_id': voteId,
+    'uid': uid,
+    'ctime': ctime,
+    'my_votes': myVotes,
+    'options_cnt': optionsCnt,
+    'voter_level': voterLevel,
+    'face': face,
+    'name': name,
+    'end_time': endTime,
+    'status': status,
   };
 }
 
@@ -118,14 +131,17 @@ class Option {
   });
 
   Option.fromJson(Map<String, dynamic> json) {
-    optIdx = json['opt_idx'];
+    optIdx = safeToInt(json['opt_idx']);
     optDesc = json['opt_desc'];
-    cnt = json['cnt'] ?? 0;
+    cnt = safeToInt(json['cnt']) ?? 0;
     imgUrl = json['img_url'];
   }
 
+  /// 与 [Option.fromJson] 对称：`opt_idx` / `cnt` 不能在缓存里丢。
   Map<String, dynamic> toJson() => {
+    'opt_idx': optIdx,
     'opt_desc': optDesc,
+    'cnt': cnt,
     'img_url': imgUrl,
   };
 }

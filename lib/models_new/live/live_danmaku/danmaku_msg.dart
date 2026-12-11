@@ -61,10 +61,13 @@ class DanmakuMsg {
     );
   }
 
+  /// 注意：能 `jsonEncode` 是硬要求（以前 `emots` 直接塞 `Map<String, BaseEmote>`
+  /// 对象，`jsonEncode` 必定抛 `JsonUnsupportedObjectError`）。`emots` 的 value
+  /// 必须先 `toJson()` 成 Map。
   Map<String, dynamic> toJson() => <String, dynamic>{
     'name': name,
     'text': text,
-    'emots': ?emots,
+    'emots': ?emots?.map((k, v) => MapEntry(k, v.toJson())),
     'uemote': ?uemote?.toJson(),
     'reply': ?reply?.toJson(),
     'extra': extra.toJson(),

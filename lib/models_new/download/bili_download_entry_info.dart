@@ -9,6 +9,7 @@ import 'package:PiliPlus/models_new/video/video_play_info/view_point.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart'
     show MultiSelectData;
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/parse_int.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -18,6 +19,30 @@ import 'package:material_ui/material_ui.dart';
 int downloadEntrySort(BiliDownloadEntryInfo a, BiliDownloadEntryInfo b) {
   return a.sortKey.compareTo(b.sortKey);
 }
+
+// `entry.json` 会在磁盘上跨版本存活：旧版本写的文件可能缺键（新加字段不存
+// 在）或类型漂移（`"total_bytes": "1234"`）。缺键只能让**那个字段**回默认值，
+// 不能让整条缓存抛 `TypeError` —— `_readDownloadDirectory` 会把抛异常的条目
+// 当损坏文件改名 `.broken`（`lib/services/download/download_service.dart:200`），
+// 那条离线缓存从此永久读不回来。所以 fromJson 一律走下面这层宽松取值。
+
+/// 数字或数字字符串 → int；其它（null / bool / 不可解析字符串）→ null。
+int? _int(dynamic value) => safeToInt(value);
+
+/// bool、0/1 数字、`"true"`/`"false"`/`"1"`/`"0"` → bool；其它 → null。
+bool? _bool(dynamic value) => switch (value) {
+  bool v => v,
+  num v => v != 0,
+  String v => v == 'true' || v == '1',
+  _ => null,
+};
+
+/// String 原样；数字 / bool 等用 `toString()` 兜底；null → null。
+String? _str(dynamic value) => value == null ? null : '$value';
+
+/// 嵌套对象：不是 Map 就当缺失（旧文件里 `discriminator` 漂成 String 时）。
+T? _parse<T>(dynamic value, T Function(Map<String, dynamic>) parse) =>
+    value is Map ? parse(Map<String, dynamic>.from(value)) : null;
 
 class BiliDownloadEntryInfo with MultiSelectData {
   int mediaType;
@@ -203,46 +228,37 @@ class BiliDownloadEntryInfo with MultiSelectData {
     Map<String, dynamic> json,
     String entryDirPath,
   ) => BiliDownloadEntryInfo(
-    mediaType: json['media_type'] as int,
-    hasDashAudio: json['has_dash_audio'] as bool,
-    isCompleted: json['is_completed'] as bool,
-    totalBytes: json['total_bytes'] as int,
-    downloadedBytes: json['downloaded_bytes'] as int,
-    title: json['title'] as String,
-    typeTag: json['type_tag'] as String?,
-    cover: json['cover'] as String,
-    videoQuality: json['video_quality'] as int?,
-    preferedVideoQuality: json['prefered_video_quality'] as int,
-    preferedAudioQuality: json['prefered_audio_quality'] as int?,
-    qualityPithyDescription: json['quality_pithy_description'] as String,
-    guessedTotalBytes: json['guessed_total_bytes'] as int,
-    totalTimeMilli: json['total_time_milli'] as int,
-    danmakuCount: json['danmaku_count'] as int,
-    timeUpdateStamp: json['time_update_stamp'] as int,
-    timeCreateStamp: json['time_create_stamp'] as int,
-    canPlayInAdvance: json['can_play_in_advance'] as bool,
-    interruptTransformTempFile: json['interrupt_transform_temp_file'] as bool,
-    avid: json['avid'] as int,
-    spid: json['spid'] as int?,
-    bvid: json['bvid'] as String,
-    ownerId: json['owner_id'] as int?,
-    ownerName: json['owner_name'] as String?,
-    pageData: json['page_data'] != null
-        ? PageInfo.fromJson(json['page_data'] as Map<String, dynamic>)
-        : null,
-    seasonId: json['season_id'] is int
-        ? json['season_id'].toString()
-        : json['season_id'] as String?,
-    source: json['source'] != null
-        ? SourceInfo.fromJson(json['source'] as Map<String, dynamic>)
-        : null,
-    ep: json['ep'] != null
-        ? EpInfo.fromJson(json['ep'] as Map<String, dynamic>)
-        : null,
+    mediaType: _int(json['media_type']) ?? 1,
+    hasDashAudio: _bool(json['has_dash_audio']) ?? false,
+    isCompleted: _bool(json['is_completed']) ?? false,
+    totalBytes: _int(json['total_bytes']) ?? 0,
+    downloadedBytes: _int(json['downloaded_bytes']) ?? 0,
+    title: _str(json['title']) ?? '',
+    typeTag: _str(json['type_tag']),
+    cover: _str(json['cover']) ?? '',
+    videoQuality: _int(json['video_quality']),
+    preferedVideoQuality: _int(json['prefered_video_quality']) ?? 0,
+    preferedAudioQuality: _int(json['prefered_audio_quality']),
+    qualityPithyDescription: _str(json['quality_pithy_description']) ?? '',
+    guessedTotalBytes: _int(json['guessed_total_bytes']) ?? 0,
+    totalTimeMilli: _int(json['total_time_milli']) ?? 0,
+    danmakuCount: _int(json['danmaku_count']) ?? 0,
+    timeUpdateStamp: _int(json['time_update_stamp']) ?? 0,
+    timeCreateStamp: _int(json['time_create_stamp']) ?? 0,
+    canPlayInAdvance: _bool(json['can_play_in_advance']) ?? false,
+    interruptTransformTempFile:
+        _bool(json['interrupt_transform_temp_file']) ?? false,
+    avid: _int(json['avid']) ?? 0,
+    spid: _int(json['spid']),
+    bvid: _str(json['bvid']) ?? '',
+    ownerId: _int(json['owner_id']),
+    ownerName: _str(json['owner_name']),
+    pageData: _parse(json['page_data'], PageInfo.fromJson),
+    seasonId: _str(json['season_id']),
+    source: _parse(json['source'], SourceInfo.fromJson),
+    ep: _parse(json['ep'], EpInfo.fromJson),
     segments: SegmentItemModel.fromCache(json['segments']),
-    seasonInfo: json['season_info'] != null
-        ? SeasonInfo.fromJson(json['season_info'] as Map<String, dynamic>)
-        : null,
+    seasonInfo: _parse(json['season_info'], SeasonInfo.fromJson),
     subtitles: LocalSubtitle.fromCache(json['subtitles'], entryDirPath),
     viewPoints: ViewPoint.fromCache(json['view_points']),
     volume: .fromCache(json['volume']),
@@ -317,12 +333,12 @@ class SeasonInfo {
   });
 
   factory SeasonInfo.fromJson(Map<String, dynamic> json) => SeasonInfo(
-    index: json['index'] as int,
-    id: json['id'] as int,
-    title: json['title'] as String,
-    cover: json['cover'] as String,
-    mid: json['mid'] as int,
-    uname: json['uname'] as String,
+    index: _int(json['index']) ?? 0,
+    id: _int(json['id']) ?? 0,
+    title: _str(json['title']) ?? '',
+    cover: _str(json['cover']) ?? '',
+    mid: _int(json['mid']) ?? 0,
+    uname: _str(json['uname']) ?? '',
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -383,18 +399,18 @@ class PageInfo {
   });
 
   factory PageInfo.fromJson(Map<String, dynamic> json) => PageInfo(
-    cid: json['cid'] as int,
-    page: json['page'] as int,
-    from: json['from'] as String?,
-    part: json['part'] as String?,
-    vid: json['vid'] as String?,
-    hasAlias: json['has_alias'] as bool,
-    tid: json['tid'] as int,
-    width: json['width'] as int,
-    height: json['height'] as int,
-    rotate: json['rotate'] as int,
-    downloadTitle: json['download_title'] as String?,
-    downloadSubtitle: json['download_subtitle'] as String?,
+    cid: _int(json['cid']) ?? 0,
+    page: _int(json['page']) ?? 0,
+    from: _str(json['from']),
+    part: _str(json['part']),
+    vid: _str(json['vid']),
+    hasAlias: _bool(json['has_alias']) ?? false,
+    tid: _int(json['tid']) ?? 0,
+    width: _int(json['width']) ?? 0,
+    height: _int(json['height']) ?? 0,
+    rotate: _int(json['rotate']) ?? 0,
+    downloadTitle: _str(json['download_title']),
+    downloadSubtitle: _str(json['download_subtitle']),
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -423,8 +439,8 @@ class SourceInfo {
   });
 
   factory SourceInfo.fromJson(Map<String, dynamic> json) => SourceInfo(
-    avId: json['av_id'] as int,
-    cid: json['cid'] as int,
+    avId: _int(json['av_id']) ?? 0,
+    cid: _int(json['cid']) ?? 0,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -471,22 +487,22 @@ class EpInfo {
   });
 
   factory EpInfo.fromJson(Map<String, dynamic> json) => EpInfo(
-    avId: json['av_id'] as int,
-    page: json['page'] as int,
-    danmaku: json['danmaku'] as int,
-    cover: json['cover'] as String,
-    episodeId: json['episode_id'] as int,
-    index: json['index'] as String,
-    indexTitle: json['index_title'] as String,
-    showTitle: json['show_title'] as String?,
-    from: json['from'] as String,
-    seasonType: json['season_type'] as int,
-    width: json['width'] as int,
-    height: json['height'] as int,
-    rotate: json['rotate'] as int,
-    link: json['link'] as String,
-    bvid: json['bvid'] as String,
-    sortIndex: json['sort_index'] as int,
+    avId: _int(json['av_id']) ?? 0,
+    page: _int(json['page']) ?? 0,
+    danmaku: _int(json['danmaku']) ?? 0,
+    cover: _str(json['cover']) ?? '',
+    episodeId: _int(json['episode_id']) ?? 0,
+    index: _str(json['index']) ?? '',
+    indexTitle: _str(json['index_title']) ?? '',
+    showTitle: _str(json['show_title']),
+    from: _str(json['from']) ?? '',
+    seasonType: _int(json['season_type']) ?? 0,
+    width: _int(json['width']) ?? 0,
+    height: _int(json['height']) ?? 0,
+    rotate: _int(json['rotate']) ?? 0,
+    link: _str(json['link']) ?? '',
+    bvid: _str(json['bvid']) ?? '',
+    sortIndex: _int(json['sort_index']) ?? 0,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{

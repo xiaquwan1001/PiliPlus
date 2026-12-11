@@ -77,27 +77,44 @@ class SuperChatItem {
     );
   }
 
+  /// `id` / `uid` / `start_time` / `end_time` / `ts` 缺失时不能炸（直播 SuperChat
+  /// 推送里这些字段偶尔不全）：缺的 id 按 payload 内容派生，同一 payload 两次
+  /// 解析得到同一个 id —— 随机兜底会让 `ValueKey(item.id)` 与「按 id 撤回」
+  /// 对不上，同一笔 SuperChat 在列表里成为两条。
   factory SuperChatItem.fromJson(Map<String, dynamic> json, int roomid) =>
       SuperChatItem(
-        id: safeToInt(json['id']) ?? Utils.random.nextInt(2147483647),
-        uid: safeToInt(json['uid'])!,
-        price: json['price'],
+        id: safeToInt(json['id']) ?? _derivedId(json, roomid),
+        uid: safeToInt(json['uid']) ?? 0,
+        price: safeToInt(json['price']) ?? 0,
         backgroundImage: nonNullOrEmptyString(json['background_image']),
         backgroundColor: json['background_color'] ?? '#EDF5FF',
         backgroundBottomColor: json['background_bottom_color'] ?? '#2A60B2',
         backgroundPriceColor: json['background_price_color'] ?? '#7497CD',
         messageFontColor: json['message_font_color'] ?? '#FFFFFF',
-        startSime: safeToInt(json['start_time'])!,
-        endTime: safeToInt(json['end_time'])!,
-        message: json['message'],
-        token: json['token'],
-        ts: safeToInt(json['ts'])!,
-        userInfo: UserInfo.fromJson(json['user_info'] as Map<String, dynamic>),
+        startSime: safeToInt(json['start_time']) ?? 0,
+        endTime: safeToInt(json['end_time']) ?? 0,
+        message: json['message'] is String ? json['message'] : '',
+        token: json['token'] is String ? json['token'] : '',
+        ts: safeToInt(json['ts']) ?? 0,
+        userInfo: json['user_info'] is Map
+            ? UserInfo.fromJson(Map<String, dynamic>.from(json['user_info']))
+            : UserInfo(
+                face: '',
+                faceFrame: null,
+                uname: '',
+                nameColor: '#666666',
+              ),
         medalInfo: GlobalData().showMedal
             ? UinfoMedal.lightMedal(json['uinfo']?['medal'])
             : null,
         roomid: roomid,
       );
+
+  /// 服务端没给 `id` 时的稳定兜底：同一笔 SuperChat（同房间 + 同内容）必须
+  /// 得到同一个值，不能每次解析都换一个随机数。
+  static int _derivedId(Map<String, dynamic> json, int roomid) =>
+      Object.hash(roomid, json['uid'], json['ts'], json['message']) &
+      0x7fffffff;
 
   SuperChatItem copyWith({
     int? id,

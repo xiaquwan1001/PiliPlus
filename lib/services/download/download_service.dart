@@ -618,18 +618,26 @@ class DownloadService extends GetxService {
     }
   }
 
-  Future<void> _downloadSubtitle(
+  /// 返回是否真的落盘。`subtitleUrl` 可能为 null（旧 `entry.json` 的
+  /// `_fromLocal` 版本不存 `subtitle_url`，见 `subtitle.dart`）：那种条目没有
+  /// 可下载的地址，直接跳过，不能靠 `subtitleUrl!` 抛异常再被 catch 吞掉 ——
+  /// 那样只是把「没地址」伪装成「下载失败」，排查时看不出区别。
+  Future<bool> _downloadSubtitle(
     BiliDownloadEntryInfo entry,
     Subtitle sub,
   ) async {
+    final subtitleUrl = sub.subtitleUrl;
+    if (subtitleUrl == null) return false;
     try {
-      final bytes = await SubtitleUtils.getSubtitle(sub.subtitleUrl!);
-      if (bytes == null) return;
+      final bytes = await SubtitleUtils.getSubtitle(subtitleUrl);
+      if (bytes == null) return false;
       final file = File(sub.toPath(entry.entryDirPath));
       if (!file.existsSync()) await file.create(recursive: true);
       file.writeAsBytes(bytes);
+      return true;
     } catch (e, s) {
       if (kDebugMode) debugPrint('$e\n\n$s');
+      return false;
     }
   }
 
@@ -915,6 +923,13 @@ class DownloadService extends GetxService {
   @visibleForTesting
   Future<void> writeEntryJsonForTest(BiliDownloadEntryInfo entry) =>
       _updateBiliDownloadEntryJson(entry);
+
+  /// 单测入口：走一次字幕落盘。
+  @visibleForTesting
+  Future<bool> downloadSubtitleForTest(
+    BiliDownloadEntryInfo entry,
+    Subtitle sub,
+  ) => _downloadSubtitle(entry, sub);
 
   /// 单测接缝：取播放地址要联网（`DownloadHttp.getVideoUrl`），替换掉才能驱动到
   /// 「取地址之后」的归属守卫；不设置时走真实实现。
