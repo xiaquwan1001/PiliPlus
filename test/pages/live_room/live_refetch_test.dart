@@ -140,7 +140,7 @@ void main() {
     test('回调内容就是「重新 queryLiveUrl + setDataSource」', () {
       final refetch = slice(
         'Future<DataSource> _refetchLiveSource()',
-        to: 'Future<void> queryLiveUrl(',
+        to: 'Future<bool> queryLiveUrl(',
       );
       // 只刷新地址：重开由 refetchAndPlay 的 _applyDataSource 做，否则同一
       // 地址会被连开两次（视频页 queryVideoUrl(initPlayer: false) 同一约定）。

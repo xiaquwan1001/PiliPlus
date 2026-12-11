@@ -29,6 +29,7 @@ import 'package:PiliPlus/pages/live_room/send_danmaku/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/services/logger.dart' show logger;
 import 'package:PiliPlus/services/service_locator.dart';
@@ -94,6 +95,18 @@ class LiveUrlGeneration {
   /// [gen] 这一轮取流的响应是否已作废。
   bool isStale(int gen) => _closed || gen != _gen;
 }
+
+/// 切清晰度后的菜单档位：成功就停在 [requested]（实际值随后由服务端
+/// `currentQn` 覆盖），失败则回滚到切换前的 [previous]。
+///
+/// 不能像旧实现那样失败后仍显示目标档：菜单高亮与在播的流不一致，
+/// 且同一档再点会被 `currentQn == qn` 的早退吞掉（F1-15）。
+@visibleForTesting
+LiveQuality? resolveQnAfterSwitch({
+  required LiveQuality? previous,
+  required LiveQuality requested,
+  required bool success,
+}) => success ? requested : previous;
 
 /// [CodecItem.urlInfo] 里除 [primaryIndex] 外的其余 host 拼成的备用 CDN 地址。
 ///
@@ -184,8 +197,7 @@ class LiveRoomController extends GetxController
     );
   }
 
-  Future<void>? playerInit({
-    bool autoplay = true,
+  Future<void>? playerInit({    bool autoplay = true,
     bool autoFullScreenFlag = false,
   }) {
     final source = _liveSource();
@@ -221,9 +233,13 @@ class LiveRoomController extends GetxController
     return source;
   }
 
-  Future<void> queryLiveUrl({
+  /// [qn] 为本次要请求的清晰度（切清晰度时显式传入）；null 表示沿用
+  /// [currentQn]。返回 `true` 表示已取到并在播新地址，失败（含未开播、
+  /// 无地址、请求失败）一律返回 `false`，供 [changeQn] 决定是否回滚。
+  Future<bool> queryLiveUrl({
     bool autoFullScreenFlag = false,
     bool initPlayer = true,
+    LiveQuality? qn,
   }) async {
     final gen = _liveUrlGen.next();
     currentQn.value ??= .fromCode(
@@ -231,22 +247,23 @@ class LiveRoomController extends GetxController
           ? Pref.liveQuality
           : Pref.liveQualityCellular,
     );
-    if (_liveUrlGen.isStale(gen)) return;
+    if (_liveUrlGen.isStale(gen)) return false;
+    final requestQn = qn ?? currentQn.value!;
     final res = await LiveHttp.liveRoomInfo(
       roomId: roomId,
-      qn: currentQn.value!.code,
+      qn: requestQn.code,
       onlyAudio: plPlayerController.onlyPlayAudio.value,
     );
-    if (_liveUrlGen.isStale(gen)) return;
+    if (_liveUrlGen.isStale(gen)) return false;
     if (res case Success(:final response)) {
       if (response.liveStatus != 1) {
         _failToLoadLiveUrl('当前直播间未开播');
-        return;
+        return false;
       }
       final playurl = response.playurlInfo?.playurl;
       if (playurl == null) {
         _failToLoadLiveUrl('无法获取播放地址');
-        return;
+        return false;
       }
 
       // uid
@@ -274,12 +291,14 @@ class LiveRoomController extends GetxController
         ),
         if (!isLoaded.value && isMainLogin) _fetchBlockRules(),
       ]);
-      if (_liveUrlGen.isStale(gen)) return;
+      if (_liveUrlGen.isStale(gen)) return false;
       isLoaded.value = true;
       // 取流成功：撤掉上一次失败的错误占位。
       plPlayerController.lastPlayerError.value = null;
+      return true;
     } else {
       _failToLoadLiveUrl(res.toString());
+      return false;
     }
   }
 
@@ -421,12 +440,24 @@ class LiveRoomController extends GetxController
   }
 
   // 修改画质
-  Future<void>? changeQn(LiveQuality qn) {
-    if (currentQn.value == qn) {
-      return null;
-    }
+  /// 切清晰度，返回本次切换是否成功（达成服务端确认的在播地址）。
+  ///
+  /// 旧实现先把 [currentQn] 写成目标档、失败不回滚，于是菜单高亮与实际在播
+  /// 的流不一致；且同一档再点会被早退吞掉，无法重试（F1-15）。现在失败即把
+  /// 高亮回滚到切换前的档位，同一档因此可以再点一次真的重试。
+  Future<bool> changeQn(LiveQuality qn) async {
+    final previous = currentQn.value;
+    if (previous == qn) return true;
     currentQn.value = qn;
-    return queryLiveUrl();
+    final ok = await queryLiveUrl(qn: qn);
+    if (!ok) {
+      currentQn.value = resolveQnAfterSwitch(
+        previous: previous,
+        requested: qn,
+        success: false,
+      );
+    }
+    return ok;
   }
 
   void toastNotLogin() {

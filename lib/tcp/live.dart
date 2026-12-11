@@ -57,9 +57,23 @@ class PackageHeaderRes extends PackageHeader {
   final int totalSize;
   final int headerSize;
 
+  /// 固定头长度：`totalSize(4) + headerSize(2) + protocolVer(2)`
+  /// `+ operationCode(4) + seq(4)`，即 [seq] 读完至少需要 16 字节。
+  static const int fixedHeaderSize = 0x10;
+
+  /// 解析帧头。**任何**输入都不抛异常：不足 [fixedHeaderSize]、头长越界
+  /// （`headerSize < 16` 或超出实际字节）以及 `totalSize < headerSize` 的帧
+  /// 一律返回 null。
+  ///
+  /// 旧实现的守卫只挡 `< 10`，10–15 字节的帧在 `getUint32(12)` 处抛
+  /// RangeError；而调用点在 `_processingData` 的 try 之外（`onData` 顶部），
+  /// 异常直接逸出帧回调（B1-05）。
+  ///
+  /// `totalSize > data.length` 不在此处判：多子包帧的首包总长本来就小于整帧，
+  /// 截断判定只能由拿到子包切片的 `_processingData` 做。
   static PackageHeaderRes? fromBytesData(Uint8List data) {
-    if (data.length < 10) {
-      logger.w('数据不足以解析PackageHeader');
+    if (data.length < fixedHeaderSize) {
+      logger.w('数据不足以解析PackageHeader: len=${data.length} < $fixedHeaderSize');
       return null;
     }
     final byteData = ByteData.sublistView(data);
@@ -69,6 +83,19 @@ class PackageHeaderRes extends PackageHeader {
     final protocolVer = byteData.getUint16(6, Endian.big);
     final operationCode = byteData.getUint32(8, Endian.big);
     final seq = byteData.getUint32(12, Endian.big);
+
+    // 头长必须容得下固定头、也不能超出实际收到的字节；总长必须覆盖头。
+    // 否则后续 `[]`/`sublistView` 会抛 RangeError（越界点在原实现的 try 之外）。
+    if (headerSize < fixedHeaderSize || headerSize > data.length) {
+      logger.w(
+        'PackageHeader 头长非法: headerSize=$headerSize len=${data.length}',
+      );
+      return null;
+    }
+    if (totalSize < headerSize) {
+      logger.w('PackageHeader 总长非法: totalSize=$totalSize headerSize=$headerSize');
+      return null;
+    }
 
     return PackageHeaderRes(
       totalSize: totalSize,
@@ -151,6 +178,35 @@ class HeartbeatPackage extends AbstractPackage<dynamic> {
   }
 }
 
+/// 连接是否「真的连上了」：从建连起存活满一个心跳间隔才算健康。
+///
+/// 服务端对登录态/风控失败的连接会**先回认证包再立刻断开**，旧实现以
+/// 「认证回包到达」为健康标志并清零重连计数 ⇒ 「连上即被断」退化成无限 1s
+/// 重连、永不触发 [LiveMessageStream.maxReconnectAttempts]（B1-04）。
+@visibleForTesting
+bool isHealthyConnection(
+  DateTime connectedAt,
+  DateTime now,
+  Duration heartbeatInterval,
+) => now.difference(connectedAt) >= heartbeatInterval;
+
+/// `op=8` 认证回包里 `code` 无法解析成整数时的哨兵值。
+///
+/// 旧实现只认 `int`，`"-101"`/缺失/body 解不开一律得到 null，而 null 被当成
+/// 「认证成功」⇒ token 失效被掩盖到 watchdog 超时（B1-07）。哨兵取非 0 且
+/// 不在 [LiveMessageStream.tokenInvalidCodes] 里，因此走「普通断开 + 重连预算」。
+const int unparsableAuthCode = -1;
+
+/// 把 `op=8` 回包里的 `code` 归一成 int：服务端实际发过 int / num / 数字字符串。
+/// 解析不出返回 null（调用方转 [unparsableAuthCode]，不得当成功）。
+@visibleForTesting
+int? parseAuthCode(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim());
+  return null;
+}
+
 class LiveMessageStream {
   String streamToken;
   int roomId, uid;
@@ -165,6 +221,8 @@ class LiveMessageStream {
     this.handshakeTimeout = _defaultHandshakeTimeout,
     this.maxReconnectAttempts = _defaultMaxReconnectAttempts,
     this.toast = SmartDialog.showToast,
+    this.heartbeatInterval = _defaultHeartbeatInterval,
+    this.watchdogInterval = _defaultWatchdogInterval,
   });
 
   static final _zlib = ZLibDecoder();
@@ -176,15 +234,18 @@ class LiveMessageStream {
   Timer? _reconnectTimer;
   Timer? _watchdogTimer;
   DateTime _lastMessageAt = DateTime.now();
+
+  /// 本次建连的时刻；健康判据 [isHealthyConnection] 的起点（B1-04）
+  DateTime _connectedAt = DateTime.now();
   int _reconnectAttempt = 0;
   static const String logTag = "LiveStreamService";
 
-  /// 心跳间隔（服务端 op=8 认证回包后启动）
-  static const Duration _heartbeatInterval = Duration(seconds: 30);
+  /// 心跳间隔（服务端 op=8 认证回包后启动），同时是「连上多久才算健康」的门槛
+  static const Duration _defaultHeartbeatInterval = Duration(seconds: 30);
+  static const Duration _defaultWatchdogInterval = Duration(seconds: 15);
 
   /// 超过该时长没收到任何帧即判定为半开连接，主动重连（测试可注入短超时）
   static const Duration _defaultHeartbeatTimeout = Duration(seconds: 75);
-  static const Duration _watchdogInterval = Duration(seconds: 15);
 
   /// 单个 host 从发起连接到 WS 升级完成的上限。
   /// 没有它时 `channel.ready` 只能等 OS 的 TCP 重传耗尽（Linux 约 127s），
@@ -201,6 +262,13 @@ class LiveMessageStream {
 
   final Duration heartbeatTimeout;
 
+  /// 心跳间隔：既决定心跳发送频率，也是重连计数归零所需的「存活时长」。
+  /// 可注入，测试用亚秒级间隔驱动 B1-04 的两种走向。
+  final Duration heartbeatInterval;
+
+  /// 存活检测周期（可注入）
+  final Duration watchdogInterval;
+
   /// 单 host 握手超时；一轮连接的时长上限是 `servers.length × handshakeTimeout`
   final Duration handshakeTimeout;
   final int maxReconnectAttempts;
@@ -212,6 +280,10 @@ class LiveMessageStream {
   /// 否则暂停/恢复、二级页返回都会拿同一个死 token 重建连接。
   /// 在 [_onAuthFailure] 里、[toast] 之后调用。
   void Function(int code)? onAuthFailed;
+
+  /// 重连达上限后的终止通知：页面据此作废 [_msgStream]（否则死对象会永久
+  /// 挡住重建）。在 [toast] 之后调用，且每次流对象最多一次。
+  void Function()? onTerminated;
 
   /// 最近一次断开的描述（含失败的 host），测试用来断言失败被记录
   @visibleForTesting
@@ -281,6 +353,7 @@ class LiveMessageStream {
 
     _channel = channel;
     _lastMessageAt = DateTime.now();
+    _connectedAt = _lastMessageAt;
     _socketSubscription = channel.stream.listen(
       onData,
       onDone: () => _onDisconnected('连接已关闭'),
@@ -293,7 +366,23 @@ class LiveMessageStream {
       _onDisconnected("认证包发送失败: $e");
       return;
     }
-    _watchdogTimer ??= Timer.periodic(_watchdogInterval, _checkAlive);
+    _watchdogTimer ??= Timer.periodic(watchdogInterval, _checkAlive);
+  }
+
+  /// 收到任何帧 / 存活检测时复核健康：只有建连起存活 ≥ [heartbeatInterval]
+  /// 才把重连计数清零。
+  ///
+  /// 认证回包本身**不**清零（B1-04）：「认证通过后立刻被踢」的连接会一直
+  /// 累加计数并在 [maxReconnectAttempts] 后放弃，而不是无限 1s 重连。
+  void _noteAlive() {
+    if (_reconnectAttempt == 0) return;
+    if (!isHealthyConnection(_connectedAt, DateTime.now(), heartbeatInterval)) {
+      return;
+    }
+    _reconnectAttempt = 0;
+    if (kDebugMode) {
+      logger.i("$logTag 存活 ≥ $heartbeatInterval，重连计数归零 $hashCode");
+    }
   }
 
   /// 心跳 watchdog：半开连接（TCP 还在但服务端不再推数据）不会触发 onDone/onError
@@ -303,9 +392,13 @@ class LiveMessageStream {
       _watchdogTimer = null;
       return;
     }
-    if (DateTime.now().difference(_lastMessageAt) > heartbeatTimeout) {
+    final now = DateTime.now();
+    if (now.difference(_lastMessageAt) > heartbeatTimeout) {
       _onDisconnected('心跳超时');
+      return;
     }
+    // 安静房间可能长时间没有弹幕帧，存活复核不能只挂在 onData 上
+    _noteAlive();
   }
 
   void _onDisconnected(String reason) {
@@ -324,10 +417,14 @@ class LiveMessageStream {
     _reconnectTimer?.cancel();
     _reconnectAttempt++;
     if (_reconnectAttempt > maxReconnectAttempts) {
-      // 放弃重连，不再静默重试；页面需重新进房才能再建立连接
+      // 放弃重连，不再静默重试；页面需重新进房才能再建立连接。
+      // 提示走注入出口（测试可断言、也不绕过页面的统一 toast 皮肤），
+      // 再回调 [onTerminated] 让页面把死掉的流对象作废（B1-12 / F1-07）。
       _active = false;
       if (kDebugMode) logger.w("$logTag 重连达上限 $hashCode: $reason");
-      SmartDialog.showToast("弹幕连接已断开，重连失败");
+      _teardown();
+      toast('弹幕连接已断开，重连失败');
+      onTerminated?.call();
       return;
     }
     final delay = reconnectDelay(_reconnectAttempt);
@@ -354,30 +451,58 @@ class LiveMessageStream {
     _channel = null;
   }
 
+  /// 逐个解析同帧内的子包。隔离粒度是「子包」与「listener」，而不是整帧：
+  /// 旧实现的 try 覆盖了 listener 循环与递归，一个坏子包/一个抛异常的 listener
+  /// 就吞掉同帧后续整批弹幕（B1-06）。
   @pragma('vm:notify-debugger-on-exception')
   void _processingData(Uint8List data) {
-    try {
-      final subHeader = PackageHeaderRes.fromBytesData(data);
-      if (subHeader != null) {
-        if (_eventListeners.isNotEmpty) {
-          final msgBody = jsonDecode(
-            utf8.decode(
-              Uint8List.sublistView(
-                data,
-                subHeader.headerSize,
-                subHeader.totalSize,
-              ),
+    final subHeader = PackageHeaderRes.fromBytesData(data);
+    if (subHeader == null) {
+      // 已由 fromBytesData 记日志；剩余字节无法定界，只能丢弃本帧剩余部分
+      return;
+    }
+    if (subHeader.totalSize > data.length) {
+      logger.w(
+        "$logTag 子包长度越界 totalSize=${subHeader.totalSize} len=${data.length}",
+      );
+      return;
+    }
+
+    if (_eventListeners.isNotEmpty && subHeader.totalSize > subHeader.headerSize) {
+      Object? msgBody;
+      var decoded = false;
+      try {
+        msgBody = jsonDecode(
+          utf8.decode(
+            Uint8List.sublistView(
+              data,
+              subHeader.headerSize,
+              subHeader.totalSize,
             ),
-          );
-          for (final f in _eventListeners) {
+          ),
+        );
+        decoded = true;
+      } catch (e) {
+        logger.w(
+          "$logTag 子包 body 解析失败 op=${subHeader.operationCode}: $e",
+        );
+      }
+      if (decoded) {
+        // 逐个 listener try：一个页面的回调抛错不该让其他订阅者整批丢消息
+        for (final f in List<void Function(dynamic)>.of(_eventListeners)) {
+          try {
             f(msgBody);
+          } catch (e, s) {
+            logger.w("$logTag listener 抛错: $e\n$s");
           }
         }
-        if (subHeader.totalSize < data.length) {
-          _processingData(Uint8List.sublistView(data, subHeader.totalSize));
-        }
       }
-    } catch (_) {}
+    }
+
+    // 本帧还有后续子包：继续解析（递归点搬出 try，坏子包不再截断整帧）
+    if (subHeader.totalSize < data.length) {
+      _processingData(Uint8List.sublistView(data, subHeader.totalSize));
+    }
   }
 
   Future<void> _heartBeat() async {
@@ -387,10 +512,9 @@ class LiveMessageStream {
       return;
     }
     if (kDebugMode) logger.i("$logTag 直播间信息流认证成功 $hashCode");
-    // 认证回包说明连接健康，重置退避计数
-    _reconnectAttempt = 0;
+    // 认证回包**不**清零重连计数：健康判据是「存活 ≥ 心跳间隔」，见 [_noteAlive]
     int heartBeatCount = 1;
-    _timer ??= Timer.periodic(_heartbeatInterval, (timer) {
+    _timer ??= Timer.periodic(heartbeatInterval, (timer) {
       if (!_active) {
         if (kDebugMode) logger.i("$logTag heartBeat inactive $hashCode");
         timer.cancel();
@@ -422,54 +546,73 @@ class LiveMessageStream {
 
   @pragma('vm:notify-debugger-on-exception')
   void onData(dynamic data) {
+    if (data is! Uint8List) {
+      logger.w("$logTag 收到非 Uint8List 帧: ${data.runtimeType}");
+      return;
+    }
+    final header = PackageHeaderRes.fromBytesData(data);
+    if (header == null) {
+      // 坏帧不算「活着」：旧实现无条件刷活跃时间，坏帧/空帧会把半开连接
+      // 伪装成健康，watchdog 因此永不超时（B1-05）。
+      return;
+    }
     _lastMessageAt = DateTime.now();
-    final header = PackageHeaderRes.fromBytesData(data as Uint8List);
-    if (header != null) {
-      //心跳包回复不用处理
-      if (header.operationCode == 3) return;
-      if (header.operationCode == 8) {
-        final code = _authCode(data, header);
-        if (code != null && code != 0) {
-          // token 类失败靠重连恢复不了（服务端换 token 才可能好）；
-          // 其余非 0 code（风控/限流等）按普通断开走重连预算。
-          if (tokenInvalidCodes.contains(code)) {
-            _onAuthFailure(code);
-          } else {
-            _onDisconnected('认证回包 code=$code');
-          }
-          return;
+    _noteAlive();
+
+    //心跳包回复不用处理
+    if (header.operationCode == 3) return;
+    if (header.operationCode == 8) {
+      final code = _authCode(data, header);
+      if (code != 0) {
+        // token 类失败靠重连恢复不了（服务端换 token 才可能好）；
+        // 其余非 0 code（风控/限流、或 code 解析不出的哨兵）按普通断开
+        // 走重连预算 —— 绝不能当成认证成功（B1-07）。
+        if (tokenInvalidCodes.contains(code)) {
+          _onAuthFailure(code);
+        } else if (code == unparsableAuthCode) {
+          _onDisconnected('认证回包 code 不可解析');
+        } else {
+          _onDisconnected('认证回包 code=$code');
         }
-        _heartBeat();
+        return;
       }
-      final List<int> decompressedData;
-      try {
-        switch (header.protocolVer) {
-          case 0:
-          case 1:
-            _processingData(data);
-            return;
-          case 2:
-            decompressedData = _zlib.convert(Uint8List.sublistView(data, 0x10));
-            break;
-          case 3:
-            decompressedData = Request.brotli.convert(
-              Uint8List.sublistView(data, 0x10),
-            );
-          //debugPrint('Body: ${utf8.decode()}');
-          default:
-            return;
-        }
-        _processingData(
-          decompressedData is Uint8List
-              ? decompressedData
-              : Uint8List.fromList(decompressedData),
-        );
-      } catch (_) {}
+      _heartBeat();
+    }
+    final List<int> decompressedData;
+    try {
+      switch (header.protocolVer) {
+        case 0:
+        case 1:
+          _processingData(data);
+          return;
+        case 2:
+          decompressedData = _zlib.convert(
+            Uint8List.sublistView(data, header.headerSize),
+          );
+          break;
+        case 3:
+          decompressedData = Request.brotli.convert(
+            Uint8List.sublistView(data, header.headerSize),
+          );
+        //debugPrint('Body: ${utf8.decode()}');
+        default:
+          return;
+      }
+      _processingData(
+        decompressedData is Uint8List
+            ? decompressedData
+            : Uint8List.fromList(decompressedData),
+      );
+    } catch (e) {
+      logger.w("$logTag 帧解压/解析失败 protover=${header.protocolVer}: $e");
     }
   }
 
-  /// op=8 认证回包里的 code（非 0 表示认证被拒）；解析不出则返回 null
-  int? _authCode(Uint8List data, PackageHeaderRes header) {
+  /// op=8 认证回包里的 code（非 0 表示认证被拒）。
+  ///
+  /// 返回 [unparsableAuthCode] 表示「回包在但 code 读不出来」——那同样不是
+  /// 成功：服务端拒认证时也可能发字符串 code 或异常 body（B1-07）。
+  int _authCode(Uint8List data, PackageHeaderRes header) {
     try {
       final body = jsonDecode(
         utf8.decode(
@@ -477,10 +620,12 @@ class LiveMessageStream {
         ),
       );
       if (body is Map) {
-        if (body['code'] case final int code) return code;
+        return parseAuthCode(body['code']) ?? unparsableAuthCode;
       }
-    } catch (_) {}
-    return null;
+    } catch (e) {
+      logger.w("$logTag 认证回包 body 解析失败: $e");
+    }
+    return unparsableAuthCode;
   }
 
   /// token 失效时服务端不会推送任何帧，等 watchdog 超时再重连会静默 ~6 分钟；

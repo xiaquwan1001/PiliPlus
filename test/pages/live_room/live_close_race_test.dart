@@ -93,7 +93,7 @@ void main() {
   group('直播间接线：闸接在每个 await 之后', () {
     test('queryLiveUrl 开闸 + 三处 await 后都过闸', () {
       final query = slice(
-        'Future<void> queryLiveUrl(',
+        'Future<bool> queryLiveUrl(',
         to: 'late List<Stream> stream;',
       );
       final open = query.indexOf('final gen = _liveUrlGen.next();');
@@ -110,7 +110,7 @@ void main() {
       );
       // isLoaded 只能在闸内落：迟到响应不得把页面标成已加载。
       expect(
-        query.indexOf('if (_liveUrlGen.isStale(gen)) return;\n      isLoaded.value = true;'),
+        query.indexOf('if (_liveUrlGen.isStale(gen)) return false;\n      isLoaded.value = true;'),
         isNonNegative,
       );
     });

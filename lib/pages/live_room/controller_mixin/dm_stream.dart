@@ -74,8 +74,19 @@ mixin _LiveDMStreamMixin
           .toList(),
     )..addEventListener(_danmakuListener);
     stream.onAuthFailed = (_) => _onDmAuthFailed(stream);
+    stream.onTerminated = () => _onDmTerminated(stream);
     _msgStream = stream;
     stream.init();
+  }
+
+  /// 重连达上限：流对象已通过自己注入的出口提示过用户，这里只把死对象作废。
+  ///
+  /// 旧实现只置流内部的 `_active=false`，[_msgStream] 仍非空 ⇒ 之后的
+  /// `startLiveMsgStream`（暂停恢复、二级页返回、生命周期事件）全被
+  /// `_msgStream != null` 挡住，再也不会重建（F1-07）。
+  void _onDmTerminated(LiveMessageStream stream) {
+    if (!identical(_msgStream, stream)) return;
+    _msgStream = null;
   }
 
   /// token 失效：[dmInfo] 里的旧凭证不能再拿来重建，否则暂停/恢复、二级页返回
@@ -268,3 +279,23 @@ mixin _LiveDMStreamMixin
     _msgStream = null;
   }
 }
+
+/// 播放器回到播放态时是否该恢复弹幕：页面不可见时交给生命周期/路由回调，
+/// 播放器事件不得在后台重新拉起连接。
+bool shouldStartDm({
+  required PlayerStatus status,
+  required bool pageVisible,
+}) => pageVisible && status.isPlaying;
+
+/// 播放器事件是否该关掉弹幕长连接。
+///
+/// 只看「用户明确暂停」（`PlPlayerController.userPaused`，唯一来源是
+/// `PauseIntent`），不看 `status.isPlaying`：Android 缓存耗尽时 mpv 会发
+/// `playing=false`，那不是用户意图，据此 `stopService()` 会连带关 WS + 停
+/// 计时器（F1-08）。页面不可见时同样返回 false —— 后台
+/// `stopService(stopDM: false)` 的「保留弹幕」意图不能被播放器事件抵消。
+bool shouldStopDm({
+  required PlayerStatus status,
+  required bool userPaused,
+  required bool pageVisible,
+}) => pageVisible && !status.isPlaying && userPaused;
