@@ -64,6 +64,58 @@ import 'package:screen_brightness_platform_interface/screen_brightness_platform_
 
 const baseWhite = Color(0xFFEEEEEE);
 
+/// 取流失败占位：直播还未取到流（`isLoaded == false`）且已有错误文本时渲染，
+/// 取代原来的永久黑屏 + 一次性对话框（F1-04）。
+class LiveUrlFailurePlaceholder extends StatelessWidget {
+  const LiveUrlFailurePlaceholder({
+    super.key,
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+              ),
+            ),
+            TextButton(onPressed: onRetry, child: const Text('重试')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// `videoPlayerPanel` 的决定：还没加载成功且有错误文本才出占位；已加载由
+/// `PLVideoPlayer` 自己的错误占位负责（`DataStatus.error`）。
+Widget buildLiveUrlFailurePlaceholder({
+  required bool isLoaded,
+  required String? lastPlayerError,
+  required VoidCallback onRetry,
+}) {
+  if (isLoaded || lastPlayerError == null) {
+    return const SizedBox.shrink();
+  }
+  return LiveUrlFailurePlaceholder(
+    message: lastPlayerError,
+    onRetry: onRetry,
+  );
+}
+
 class LiveRoomPage extends StatefulWidget {
   const LiveRoomPage({super.key});
 
@@ -327,7 +379,11 @@ class _LiveRoomPageState extends State<LiveRoomPage>
                   ),
           );
         }
-        return const SizedBox.shrink();
+        return buildLiveUrlFailurePlaceholder(
+          isLoaded: liveController.isLoaded.value,
+          lastPlayerError: plPlayerController.lastPlayerError.value,
+          onRetry: liveController.queryLiveUrl,
+        );
       },
     );
     if (liveController.showSuperChat &&
