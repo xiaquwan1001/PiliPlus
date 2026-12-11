@@ -27,6 +27,9 @@
 
 <br/>
 
+> **本仓是下游 fork（`xiaquwan1001/PiliPlus`）**：在上游 2.2.1 基础上包含上游逻辑缺陷修复（审计 Batch1–6，P0/P1 均带回归测试）、Linux/arm64 桌面适配与主题语义修正。
+> 全部改动清单见 [`DOWNSTREAM.md`](DOWNSTREAM.md)，上游缺陷清单见 [`docs/UPSTREAM-BUGS.md`](docs/UPSTREAM-BUGS.md)，发布见 [Releases](https://github.com/xiaquwan1001/PiliPlus/releases)。
+
 ## 适配平台
 
 - [x] Android
