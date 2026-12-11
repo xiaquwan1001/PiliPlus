@@ -702,12 +702,7 @@ class DownloadService extends GetxService {
       final noVolumeBefore = entry.volume == null;
 
       final qaBefore = entry.preferedVideoQuality;
-      final mediaFileInfo = await DownloadHttp.getVideoUrl(
-        entry: entry,
-        ep: entry.ep,
-        source: entry.source,
-        pageData: entry.pageData,
-      );
+      final mediaFileInfo = await _getMediaFileInfo(entry);
       // 取地址期间用户可能已暂停 / 取消：不能再落盘、不能再开 DownloadManager。
       if (stale()) return;
       if (qaBefore != entry.preferedVideoQuality) waitDownloadQueue.refresh();
@@ -780,6 +775,20 @@ class DownloadService extends GetxService {
     }
   }
 
+  /// 取播放地址与媒体信息（真实实现走网络，单测可换成 `mediaFileInfoForTest`）。
+  Future<BiliDownloadMediaInfo> _getMediaFileInfo(
+    BiliDownloadEntryInfo entry,
+  ) {
+    final override = mediaFileInfoForTest;
+    if (override != null) return override(entry);
+    return DownloadHttp.getVideoUrl(
+      entry: entry,
+      ep: entry.ep,
+      source: entry.source,
+      pageData: entry.pageData,
+    );
+  }
+
   /// 单条失败：保留失败标记、把条目挪到队尾（否则它会占住队首把后面全堵死），
   /// 释放当前条目并返回是否应继续下一条。一轮以内每条都失败就返回 false：
   /// 队列明确停下，等用户手动重试，而不是无限跳过。
@@ -827,6 +836,24 @@ class DownloadService extends GetxService {
     if (entry == null) return false;
     return _failAndAdvance(entry, status);
   }
+
+  /// 单测入口：直接驱动一次 `_startDownload`。代际由调用方给，才能构造
+  /// 「期间已被暂停 / 取消 / 换条目」，断言每个 await 之后的归属守卫。
+  @visibleForTesting
+  Future<void> startDownloadForTest(
+    BiliDownloadEntryInfo entry,
+    int generation,
+  ) => _startDownload(entry, generation);
+
+  /// 单测入口：驱动一次完成收尾（不经过真实下载），断言写盘失败时条目去向。
+  @visibleForTesting
+  Future<void> completeDownloadForTest() => _completeDownload();
+
+  /// 单测接缝：取播放地址要联网（`DownloadHttp.getVideoUrl`），替换掉才能驱动到
+  /// 「取地址之后」的归属守卫；不设置时走真实实现。
+  @visibleForTesting
+  Future<BiliDownloadMediaInfo> Function(BiliDownloadEntryInfo entry)?
+  mediaFileInfoForTest;
 
   Future<void> _updateBiliDownloadEntryJson(BiliDownloadEntryInfo entry) {
     final entryJsonFile = File(path.join(entry.entryDirPath, _entryFile));
@@ -911,14 +938,14 @@ class DownloadService extends GetxService {
     try {
       await _updateBiliDownloadEntryJson(entry);
     } catch (e) {
-      // 目录被删 / 磁盘满：写不进索引也必须把队列交出去，
-      // 否则后面排队的条目永远不动（B2-07）。
+      // 目录被删 / 磁盘满：写不进索引也不能让条目「凭空消失」（既不在队列也不在
+      // 列表里，用户找不回来）。保留失败标记留在队列里，随队列重试。
       if (kDebugMode) debugPrint('write entry.json failed: $e');
       entry.isCompleted = false;
-      waitDownloadQueue.remove(entry);
+      if (_failAndAdvance(entry, DownloadStatus.failDownload)) {
+        nextDownload();
+      }
       flagNotifier.refresh();
-      _releaseCurrent();
-      nextDownload();
       return;
     }
     waitDownloadQueue.remove(entry);
@@ -991,6 +1018,11 @@ class DownloadService extends GetxService {
     }
     if (refresh) {
       flagNotifier.refresh();
+    }
+    // 删掉的正好是「正在下载的那一组」时队列停在原地，这里接手；
+    // 当前还有别的在飞任务（删的是别组）就别抢它的队列。
+    if (curDownload.value?.status.isDownloading != true) {
+      nextDownload();
     }
   }
 
