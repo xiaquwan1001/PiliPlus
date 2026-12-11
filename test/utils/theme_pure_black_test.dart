@@ -1,13 +1,27 @@
 import 'dart:io';
 
 import 'package:PiliPlus/main.dart';
+import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:flutter/foundation.dart' show Brightness;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
-import 'package:material_ui/material_ui.dart' show Colors, ThemeMode;
+import 'package:material_ui/material_ui.dart'
+    show
+        AppLifecycleState,
+        Builder,
+        Color,
+        Colors,
+        MaterialApp,
+        MaterialPageRoute,
+        Navigator,
+        Scaffold,
+        Text,
+        TextButton,
+        Theme,
+        ThemeMode;
 
 /// 纯黑主题（OLED）的构造契约（PLAN 2026-12-11 §3-5 + §7 语义）。
 ///
@@ -240,6 +254,185 @@ void main() {
       block.contains("SmartDialog.showToast('纯黑主题仅在深色外观下生效')"),
       isTrue,
       reason: '亮色下需要提示「仅在深色外观下生效」',
+    );
+  });
+
+  group('dividerColor 参与纯黑派生', () {
+    // `ThemeData.dividerColor` 是构造期固化的字段（M3 默认取 colorScheme.outline），
+    // `copyWith(colorScheme:)` 不会重算：不显式派生就停在 seed 原色（纯黑下偏亮）。
+    test('纯黑下 dividerColor 跟随派生 outlineVariant，且与 base 不同', () {
+      buildThemes(pureBlack: false);
+      final base = ThemeUtils.darkTheme;
+      buildThemes(pureBlack: true);
+      final pure = ThemeUtils.darkTheme;
+
+      expect(
+        pure.dividerColor,
+        isNot(base.dividerColor),
+        reason: 'dividerColor 必须真的重算，而不是沿用 copyWith 前的种子值',
+      );
+      expect(pure.dividerColor, pure.colorScheme.outlineVariant);
+      expect(
+        pure.dividerColor,
+        isNot(Colors.black),
+        reason: '分割线不能和 surface 一起压成不可见的 #000',
+      );
+    });
+
+    test('纯黑 dividerColor 随 seed 变化', () {
+      buildThemes(pureBlack: true, customColor: 0);
+      final green = ThemeUtils.darkTheme.dividerColor;
+      buildThemes(pureBlack: true, customColor: 12);
+      final blue = ThemeUtils.darkTheme.dividerColor;
+
+      expect(
+        green,
+        isNot(blue),
+        reason: '分割线必须从当前 seed 派生，不能是与主题无关的固定灰',
+      );
+    });
+  });
+
+  group('回前台刷新动态 palette（可注入）', () {
+    test('resumed 且动态取色开：重取成功才重建主题', () async {
+      var refreshCalls = 0;
+      var themeRebuilds = 0;
+      await MyApp.onAppLifecycleState(
+        AppLifecycleState.resumed,
+        isDynamicColor: () => true,
+        refreshPalette: () async {
+          refreshCalls++;
+          return true;
+        },
+        applyTheme: () => themeRebuilds++,
+      );
+
+      expect(refreshCalls, 1, reason: '回前台必须重取 palette（换壁纸后缓存是旧的）');
+      expect(themeRebuilds, 1, reason: '取到 palette 后必须重建主题');
+    });
+
+    test('非 resumed / 动态取色关 / 重取失败：不重取或不重建', () async {
+      var refreshCalls = 0;
+      var themeRebuilds = 0;
+      Future<void> drive(
+        AppLifecycleState state, {
+        bool dynamicColor = true,
+        bool paletteOk = true,
+      }) => MyApp.onAppLifecycleState(
+        state,
+        isDynamicColor: () => dynamicColor,
+        refreshPalette: () async {
+          refreshCalls++;
+          return paletteOk;
+        },
+        applyTheme: () => themeRebuilds++,
+      );
+
+      await drive(AppLifecycleState.paused);
+      expect(refreshCalls, 0, reason: '只有 resumed 才重取');
+
+      await drive(AppLifecycleState.resumed, dynamicColor: false);
+      expect(refreshCalls, 0, reason: '动态取色关时不该打平台通道');
+
+      await drive(AppLifecycleState.resumed, paletteOk: false);
+      expect(refreshCalls, 1);
+      expect(
+        themeRebuilds,
+        0,
+        reason: '取不到 palette（已被置为 dynamicColor=false）不重建主题',
+      );
+    });
+
+    test('生产接线：resumed observer 走到注入对象', () {
+      final src = File('lib/main.dart').readAsStringSync();
+      expect(
+        RegExp(
+          r'addObserver\(\s*const _DynamicPaletteLifecycleObserver\(\),?\s*\)',
+        ).hasMatch(src),
+        isTrue,
+        reason: '生命周期 observer 必须真的注册到 WidgetsBinding',
+      );
+      expect(
+        RegExp(
+          r'didChangeAppLifecycleState\(AppLifecycleState state\)[\s\S]*?MyApp\.onAppLifecycleState\(',
+        ).hasMatch(src),
+        isTrue,
+        reason: 'observer 必须把状态转交给可单测的刷新入口',
+      );
+      expect(
+        RegExp(
+          r'onAppLifecycleState\([\s\S]*?refreshPalette: MyApp\.refreshDynamicPalette,[\s\S]*?applyTheme: Get\.updateMyAppTheme,',
+        ).hasMatch(src),
+        isTrue,
+        reason: '生产路径必须与设置页同一刷新/重建入口',
+      );
+    });
+  });
+
+  testWidgets('纯黑 × 动态取色：二级页 Theme.of 拿到纯黑派生的 dividerColor', (
+    tester,
+  ) async {
+    // 动态取色给的是插件算好的 scheme，这里直接用同一条 seed 派生链模拟一份深色
+    // 动态 scheme；纯黑只由 Pref.isPureBlackTheme 叠加。
+    final dynamicDark = const Color(
+      0xFF4285F4,
+    ).asColorSchemeSeed(.material, .dark);
+
+    // Hive 写入是真实异步：testWidgets 的 FakeAsync 里直接 await 会挂死，
+    // 必须放进 runAsync 让它走真实事件循环（否则写队列悬着，tearDownAll 的
+    // Hive.close() 也收不干净）。
+    await tester.runAsync(
+      () => setting.put(SettingBoxKey.isPureBlackTheme, false),
+    );
+    final base = ThemeUtils.getThemeData(
+      colorScheme: dynamicDark,
+      isDynamic: true,
+    );
+    await tester.runAsync(
+      () => setting.put(SettingBoxKey.isPureBlackTheme, true),
+    );
+    final pureBlack = ThemeUtils.getThemeData(
+      colorScheme: dynamicDark,
+      isDynamic: true,
+    );
+
+    expect(pureBlack.colorScheme.surface, Colors.black);
+    expect(pureBlack.brightness, Brightness.dark);
+
+    late Color secondPageDivider;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pureBlack,
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (context) {
+                  secondPageDivider = Theme.of(context).dividerColor;
+                  return const Scaffold();
+                },
+              ),
+            ),
+            child: const Text('二级页'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('二级页'));
+    // 不用 pumpAndSettle：路由过渡之外任何常驻动画/定时器都会让它无限等。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(secondPageDivider, pureBlack.dividerColor);
+    expect(
+      secondPageDivider,
+      pureBlack.colorScheme.outlineVariant,
+      reason: '二级页的分割线必须来自纯黑派生后的 outlineVariant',
+    );
+    expect(
+      secondPageDivider,
+      isNot(base.dividerColor),
+      reason: '必须与未派生的 seed outline 区分开，否则纯黑下分割线偏亮',
     );
   });
 }

@@ -178,8 +178,17 @@ abstract final class ThemeUtils {
   /// `colorScheme`（即当前 seed）按比例压暗，并补齐 `darkenTheme` 时代漏掉的
   /// M3 token（surfaceContainerLow/Lowest、surfaceDim/Bright、outline*、
   /// onSurfaceVariant），使纯黑主题保留主题色层次、同一屏不再「纯黑 + 近黑」混排。
+  ///
+  /// `dividerColor` 必须显式给：`ThemeData` 在构造时把它固化成
+  /// `colorScheme.outline`（M3 分支），`copyWith(colorScheme:)` 不会重算，
+  /// 不补就会停在纯黑派生前的 seed outline（比容器系亮一档）。其余同类的
+  /// 非重算字段：`canvasColor` 已显式 `#000`；`shadowColor` 默认即
+  /// `Colors.black`；`hintColor` 是固定的 `Colors.white60`、不从 `colorScheme`
+  /// 派生，不存在「停在旧 seed」的问题。
   static ThemeData pureBlackFrom(ThemeData base) {
     final colorScheme = base.colorScheme;
+    // 分割线用派生后的 outlineVariant（比 outline.darken(0.2) 再暗一档）。
+    final outlineVariant = colorScheme.outlineVariant.darken(0.3);
     final containerLowest = colorScheme.surfaceContainerLowest.darken(0.8);
     final containerLow = colorScheme.surfaceContainerLow.darken(0.7);
     final container = colorScheme.surfaceContainer.darken(0.6);
@@ -188,6 +197,7 @@ abstract final class ThemeUtils {
     return base.copyWith(
       canvasColor: Colors.black,
       scaffoldBackgroundColor: Colors.black,
+      dividerColor: outlineVariant,
       appBarTheme: base.appBarTheme.copyWith(
         backgroundColor: Colors.black,
       ),
@@ -228,7 +238,7 @@ abstract final class ThemeUtils {
         onSurface: colorScheme.onSurface.darken(0.15),
         onSurfaceVariant: colorScheme.onSurfaceVariant.darken(0.1),
         outline: colorScheme.outline.darken(0.2),
-        outlineVariant: colorScheme.outlineVariant.darken(0.3),
+        outlineVariant: outlineVariant,
         surfaceTint: colorScheme.surfaceTint.darken(),
         inverseSurface: colorScheme.inverseSurface.darken(),
         onInverseSurface: colorScheme.onInverseSurface.darken(),

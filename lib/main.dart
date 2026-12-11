@@ -22,6 +22,7 @@ import 'package:nativeapi/nativeapi.dart' as nativeapi;
 import 'package:PiliPlus/utils/desktop/calc_window_position.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/core_palettes_ext.dart';
+import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
@@ -135,6 +136,25 @@ final class _ImageCacheMemoryObserver with WidgetsBindingObserver {
   }
 }
 
+/// 应用回前台时重取动态 palette：换壁纸 / 系统配色后 dynamic_color 插件
+/// 不会主动通知，只有回前台重读。主题重建走 `Get.updateMyAppTheme()`——与设置页
+/// 「动态取色 关→开」同一入口，不另造一套。
+final class _DynamicPaletteLifecycleObserver with WidgetsBindingObserver {
+  const _DynamicPaletteLifecycleObserver();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 生命周期回调是同步签名，未来得及 await：失败分支已在 initPlatformState 内
+    // 处理（取不到 palette 时自己关掉 dynamicColor 设置）。
+    MyApp.onAppLifecycleState(
+      state,
+      isDynamicColor: () => Pref.dynamicColor,
+      refreshPalette: MyApp.refreshDynamicPalette,
+      applyTheme: Get.updateMyAppTheme,
+    );
+  }
+}
+
 /// 启动阶段的一步初始化（名字只用于日志）。
 typedef StartupStep = ({String name, Future<void> Function() run});
 
@@ -178,6 +198,9 @@ void main() async {
   }
   ScaledWidgetsFlutterBinding.instance.scaleFactor = Pref.uiScale;
   WidgetsBinding.instance.addObserver(const _ImageCacheMemoryObserver());
+  WidgetsBinding.instance.addObserver(
+    const _DynamicPaletteLifecycleObserver(),
+  );
   await runStartupSteps([
     (name: 'downPath', run: _initDownPath),
     (name: 'tmpPath', run: _initTmpPath),
@@ -486,6 +509,23 @@ class MyApp extends StatelessWidget {
     _light = null;
     _dark = null;
     return initPlatformState();
+  }
+
+  /// 生命周期 → 主题刷新的唯一入口：`resumed` 且动态取色开时重取 palette，
+  /// **取到新 palette 才重建主题**（失败时 `initPlatformState` 已把 dynamicColor
+  /// 设置写成 false，不必再重建）。判断与副作用全部从参数注入，单测不需要平台通道。
+  static Future<void> onAppLifecycleState(
+    AppLifecycleState state, {
+    required bool Function() isDynamicColor,
+    required Future<bool> Function() refreshPalette,
+    required VoidCallback applyTheme,
+  }) async {
+    if (state != AppLifecycleState.resumed || !isDynamicColor()) {
+      return;
+    }
+    if (await refreshPalette()) {
+      applyTheme();
+    }
   }
 
   /// from [DynamicColorBuilderState.initPlatformState]
