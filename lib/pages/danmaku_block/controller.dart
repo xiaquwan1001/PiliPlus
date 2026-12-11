@@ -65,8 +65,8 @@ class DanmakuBlockController extends GetxController
   }
 
   void _replaceRules(int tabIndex, List<SimpleRule> incoming) {
-    final target = rules[tabIndex];
-    target
+    // 先清后填：重复同步只替换、不累加（F2-11）。
+    rules[tabIndex]
       ..clear()
       ..addAll(incoming);
   }
