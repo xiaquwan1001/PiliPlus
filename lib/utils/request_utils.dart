@@ -42,6 +42,21 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Outcome of the 「刚发布的动态是否已经可见」self-check.
+///
+/// Success-with-data, success-without-data and failure are genuinely different
+/// answers; collapsing them into a bool cannot express the middle one.
+enum DynCheckOutcome {
+  /// The request succeeded and returned the dynamic: it is publicly readable.
+  visible,
+
+  /// The request succeeded but carried no dynamic (审核中 / 尚未同步).
+  emptyResult,
+
+  /// The request failed; the server code decides why.
+  failed,
+}
+
 abstract final class RequestUtils {
   static Future<void> syncHistoryStatus() async {
     final account = Accounts.history;
@@ -317,6 +332,36 @@ abstract final class RequestUtils {
     }
   }
 
+  /// Three-way result of the 「动态是否已发布」self-check.
+  ///
+  /// The check used to read the binary [LoadingState.isSuccess] and report every
+  /// non-success as 「被 shadow ban」. A successful-but-empty response means the
+  /// opposite of a failure — the API answered, there simply is no dynamic to read
+  /// yet — so it gets its own case instead of being folded into [failed].
+  static DynCheckOutcome dynCheckOutcome(
+    LoadingState<DynamicItemModel?> state,
+  ) => switch (state) {
+    Success(:final response) when response != null => DynCheckOutcome.visible,
+    Success() => DynCheckOutcome.emptyResult,
+    // Loading 与 Error 都是失败：页面拿不到任何动态内容。
+    _ => DynCheckOutcome.failed,
+  };
+
+  /// Copy shown by [checkCreatedDyn]. [code] only matters for [
+  /// DynCheckOutcome.failed], where `-352` is the risk-control block that hides
+  /// the dynamic from anonymous readers.
+  static String dynCheckMessage(DynCheckOutcome outcome, {int? code}) =>
+      switch (outcome) {
+        DynCheckOutcome.visible => '无账号状态下找到了你的动态，动态正常！',
+        DynCheckOutcome.emptyResult => '无账号状态下没有找到你的动态，可能仍在审核或同步中。',
+        DynCheckOutcome.failed when code == -352 => '你的动态被shadow ban（仅自己可见）！',
+        DynCheckOutcome.failed => '检查失败（${code ?? '网络异常'}），请稍后重试。',
+      };
+
+  /// 申诉入口只对风控拦截（`-352`）有意义：空结果和普通错误都不是 shadow ban。
+  static bool dynCheckNeedsAppeal(DynCheckOutcome outcome, {int? code}) =>
+      outcome == DynCheckOutcome.failed && code == -352;
+
   static Future<void> checkCreatedDyn({
     dynamic id,
     String? dynText,
@@ -332,15 +377,21 @@ abstract final class RequestUtils {
             id: id,
             clearCookie: true,
           );
-          final isSuccess = res.isSuccess;
+          final outcome = dynCheckOutcome(res);
+          final errCode = switch (res) {
+            Error(:final code) => code,
+            _ => null,
+          };
           showDialog(
             context: Get.context!,
             barrierDismissible: isManual,
             builder: (context) {
               final colorScheme = ColorScheme.of(context);
-              final color = isSuccess ? colorScheme.primary : colorScheme.error;
+              final color = outcome == DynCheckOutcome.failed
+                  ? colorScheme.error
+                  : colorScheme.primary;
               final actions = [
-                if (!isSuccess)
+                if (dynCheckNeedsAppeal(outcome, code: errCode))
                   TextButton(
                     onPressed: () {
                       Get.back();
@@ -370,7 +421,7 @@ abstract final class RequestUtils {
                     children: [
                       WidgetSpan(
                         alignment: .middle,
-                        child: isSuccess
+                        child: outcome == DynCheckOutcome.visible
                             ? Icon(
                                 size: 22,
                                 color: color,
@@ -390,7 +441,7 @@ abstract final class RequestUtils {
                   ),
                 ),
                 content: SelectionText(
-                  '${isSuccess ? '无账号状态下找到了你的动态，动态正常！' : '你的动态被shadow ban（仅自己可见）！'}${dynText != null ? ' \n\n动态内容: $dynText' : ''}',
+                  '${dynCheckMessage(outcome, code: errCode)}${dynText != null ? ' \n\n动态内容: $dynText' : ''}',
                 ),
                 actions: actions.isEmpty ? null : actions,
               );
@@ -506,24 +557,32 @@ abstract final class RequestUtils {
                             .join(','),
                         mid: isCopy ? mid : null,
                       ).then((res) {
-                        if (res.isSuccess) {
-                          ctr.handleSelect(checked: false);
-                          if (!isCopy) {
-                            ctr.loadingState
-                              ..value.data!.removeWhere(removeList.contains)
-                              ..refresh();
-                            if (isFav) {
-                              (ctr as BaseFavController).updateCount?.call(
-                                removeList.length,
-                              );
+                        // 请求可能抛错（.data 不再裸解包，但 toast/refresh 也可能）；
+                        // 遮罩必须在任何分支都关掉，否则页面被 loading 卡死。
+                        try {
+                          if (res.isSuccess) {
+                            ctr.handleSelect(checked: false);
+                            if (!isCopy) {
+                              ctr.loadingState
+                                ..value.dataOrNull?.removeWhere(
+                                  removeList.contains,
+                                )
+                                ..refresh();
+                              if (isFav) {
+                                (ctr as BaseFavController).updateCount?.call(
+                                  removeList.length,
+                                );
+                              }
                             }
+                            SmartDialog.showToast(
+                              '${isCopy ? '复制' : '移动'}成功',
+                            );
+                            Get.back();
+                          } else {
+                            res.toast();
                           }
+                        } finally {
                           SmartDialog.dismiss();
-                          SmartDialog.showToast('${isCopy ? '复制' : '移动'}成功');
-                          Get.back();
-                        } else {
-                          SmartDialog.dismiss();
-                          res.toast();
                         }
                       });
                     }

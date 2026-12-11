@@ -49,7 +49,7 @@ class BlackListController
       final result = await VideoHttp.relationMod(mid: mid, act: 6, reSrc: 11);
       if (result.isSuccess) {
         loadingState
-          ..value.data!.removeAt(index)
+          ..value.dataOrNull?.removeAt(index)
           ..refresh();
         _total -= 1;
         SmartDialog.showToast('移除成功');

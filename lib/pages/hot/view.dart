@@ -134,7 +134,7 @@ class _HotPageState extends State<HotPage>
                   return VideoCardH(
                     videoItem: response[index],
                     onRemove: () => controller.loadingState
-                      ..value.data!.removeAt(index)
+                      ..value.dataOrNull?.removeAt(index)
                       ..refresh(),
                   );
                 },

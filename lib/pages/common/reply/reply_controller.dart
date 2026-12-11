@@ -321,7 +321,7 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
 
   void onRemove(int index, ReplyInfo item, int? subIndex) {
     if (subIndex == null) {
-      loadingState.value.data!.removeAt(index);
+      loadingState.value.dataOrNull?.removeAt(index);
     } else {
       item
         ..count -= 1
@@ -356,10 +356,12 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
     if (res.isSuccess) {
       item.replyControl.isUpTop = !isUpTop;
       if (!isUpTop && index != 0) {
-        final list = loadingState.value.data!;
-        list
-          ..first.replyControl.isUpTop = false
-          ..insert(0, list.removeAt(index));
+        final list = loadingState.value.dataOrNull;
+        if (list != null) {
+          list
+            ..first.replyControl.isUpTop = false
+            ..insert(0, list.removeAt(index));
+        }
       }
       loadingState.refresh();
       SmartDialog.showToast('${isUpTop ? '取消' : ''}置顶成功');

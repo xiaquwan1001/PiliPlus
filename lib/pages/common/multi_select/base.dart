@@ -70,11 +70,12 @@ mixin CommonMultiSelectMixin<T extends MultiSelectData>
   int get checkedCount => rxCount.value;
 
   Iterable<T> get allChecked =>
-      loadingState.value.data!.where((v) => v.checked);
+      loadingState.value.dataOrNull?.where((v) => v.checked) ?? const [];
 
   @override
   void onSelect(T item) {
-    List<T> list = loadingState.value.data!;
+    final list = loadingState.value.dataOrNull;
+    if (list == null) return;
     item.checked = !item.checked;
     if (item.checked) {
       rxCount.value++;
@@ -109,7 +110,8 @@ mixin CommonMultiSelectMixin<T extends MultiSelectData>
 mixin DeleteItemMixin<R, T extends MultiSelectData>
     on CommonListController<R, T>, CommonMultiSelectMixin<T> {
   Future<void> afterDelete(Set<T> removeList) async {
-    final list = loadingState.value.data!;
+    final list = loadingState.value.dataOrNull;
+    if (list == null) return;
     if (removeList.length == list.length) {
       list.clear();
     } else if (removeList.length == 1) {

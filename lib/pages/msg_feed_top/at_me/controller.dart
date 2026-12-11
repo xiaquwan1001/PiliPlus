@@ -42,7 +42,7 @@ class AtMeController extends CommonListController<MsgAtData, MsgAtItem> {
       final res = await MsgHttp.delMsgfeed(2, id);
       if (res.isSuccess) {
         loadingState
-          ..value.data!.removeAt(index)
+          ..value.dataOrNull?.removeAt(index)
           ..refresh();
         SmartDialog.showToast('删除成功');
       } else {

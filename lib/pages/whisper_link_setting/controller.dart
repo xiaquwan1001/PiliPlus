@@ -109,7 +109,7 @@ class WhisperLinkSettingController extends GetxController {
     );
     if (res.isSuccess) {
       msgDnd
-        ..value.data!.first.setting = setting
+        ..value.dataOrNull?.first.setting = setting
         ..refresh();
     } else {
       res.toast();

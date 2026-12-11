@@ -23,7 +23,8 @@ class _FavSortPageState extends State<FavSortPage> with ReorderMixin {
   FavDetailController get _favDetailController => widget.favDetailController;
 
   late List<FavDetailItemModel> sortList = List<FavDetailItemModel>.from(
-    _favDetailController.loadingState.value.data!,
+    _favDetailController.loadingState.value.dataOrNull ??
+        const <FavDetailItemModel>[],
   );
   List<String> sort = <String>[];
 

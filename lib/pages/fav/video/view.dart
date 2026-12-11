@@ -73,7 +73,7 @@ class _FavVideoPageState extends State<FavVideoPage>
                       );
                       if (res == true) {
                         _favController.loadingState
-                          ..value.data!.removeAt(index)
+                          ..value.dataOrNull?.removeAt(index)
                           ..refresh();
                       }
                     },

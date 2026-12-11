@@ -126,7 +126,7 @@ class WhisperDetailController extends CommonListController<RspSessionMsg, Msg> {
     if (res.isSuccess) {
       if (msgType == .EN_MSG_TYPE_DRAW_BACK) {
         loadingState
-          ..value.data![index!].msgStatus = 1
+          ..value.dataOrNull?[index!].msgStatus = 1
           ..refresh();
         SmartDialog.showToast('撤回成功');
       } else {

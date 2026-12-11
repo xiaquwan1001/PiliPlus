@@ -39,7 +39,7 @@ class SysMsgController
       final res = await MsgHttp.delSysMsg(id);
       if (res.isSuccess) {
         loadingState
-          ..value.data!.removeAt(index)
+          ..value.dataOrNull?.removeAt(index)
           ..refresh();
         SmartDialog.showToast('删除成功');
       } else {

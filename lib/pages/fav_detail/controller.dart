@@ -41,7 +41,7 @@ mixin BaseFavController
     );
     if (res.isSuccess) {
       loadingState
-        ..value.data!.removeAt(index)
+        ..value.dataOrNull?.removeAt(index)
         ..refresh();
       updateCount?.call(1);
       SmartDialog.showToast('取消收藏');

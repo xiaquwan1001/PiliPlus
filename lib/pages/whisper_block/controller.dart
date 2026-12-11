@@ -35,7 +35,7 @@ class WhisperBlockController
     if (res.isSuccess) {
       Get.back();
       loadingState
-        ..value.data!.add(KeywordBlockingItem(keyword: keyword))
+        ..value.dataOrNull?.add(KeywordBlockingItem(keyword: keyword))
         ..refresh();
       count.value += 1;
       SmartDialog.showToast('添加成功');
@@ -48,7 +48,7 @@ class WhisperBlockController
     final res = await ImGrpc.keywordBlockingDelete(item.keyword);
     if (res.isSuccess) {
       loadingState
-        ..value.data!.remove(item)
+        ..value.dataOrNull?.remove(item)
         ..refresh();
       count.value -= 1;
       SmartDialog.showToast('删除成功');

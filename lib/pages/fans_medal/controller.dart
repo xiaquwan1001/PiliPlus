@@ -64,7 +64,7 @@ class FansMedalController
   Future<bool> onWear(FansMedalItem item, {bool refresh = true}) async {
     final res = await LiveHttp.wearFansMedal(medalId: item.uinfoMedal.id!);
     if (res.isSuccess) {
-      for (final e in loadingState.value.data!) {
+      for (final e in loadingState.value.dataOrNull ?? const []) {
         if (e.medal.wearingStatus == 1) {
           e.medal.wearingStatus = 0;
           break;
@@ -94,7 +94,7 @@ class FansMedalController
   Future<void> onDel(FansMedalItem item) async {
     if (kDebugMode) {
       loadingState
-        ..value.data!.remove(item)
+        ..value.dataOrNull?.remove(item)
         ..refresh();
       return;
     }

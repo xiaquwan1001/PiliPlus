@@ -66,7 +66,7 @@ mixin BaseLaterController
               final res = await UserHttp.toViewDel(aids: aid);
               if (res.isSuccess) {
                 loadingState
-                  ..value.data!.removeAt(index)
+                  ..value.dataOrNull?.removeAt(index)
                   ..refresh();
                 updateCount?.call(1);
               }
