@@ -90,13 +90,13 @@ void main() {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
         final text = entity.readAsStringSync();
         for (final m in RegExp(r'\.get\(').allMatches(text)) {
-          final args = _balancedArgs(text, m.end() - 1);
+          final args = _balancedArgs(text, m.end - 1);
           final stripped = args
               .split('\n')
               .map((line) => line.replaceAll(RegExp(r'//.*$'), ''))
               .join('\n');
           if (stripped.contains("'csrf':")) {
-            hits.add('${entity.path}:${_lineOf(text, m.start())}');
+            hits.add('${entity.path}:${_lineOf(text, m.start)}');
           }
         }
       }
@@ -109,7 +109,7 @@ void main() {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
         final text = entity.readAsStringSync();
         for (final m in RegExp(r'\.get\(').allMatches(text)) {
-          final stripped = _balancedArgs(text, m.end() - 1)
+          final stripped = _balancedArgs(text, m.end - 1)
               .split('\n')
               .map((line) => line.replaceAll(RegExp(r'//.*$'), ''))
               .join('\n');
