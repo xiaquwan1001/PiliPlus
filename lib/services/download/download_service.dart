@@ -187,6 +187,7 @@ class DownloadService extends GetxService {
                   )
                   ..pageDirPath = pageDir.path
                   ..entryDirPath = entryDirPath;
+            _ensureEntryIdentity(entry);
             if (entry.isCompleted) {
               result.add(entry);
             } else {
@@ -200,6 +201,23 @@ class DownloadService extends GetxService {
     }
 
     return result;
+  }
+
+  /// 宽容解析之后必须补回「身份字段拿不到 = 文件已坏」的判定。
+  ///
+  /// `fromJson` 现在缺键/类型漂移不再抛（B3-04），代价是 `page_data` 漂成非 Map
+  /// 或 `cid` 漂成 `"abc"` 时能构造出一条**没有 cid** 的 entry。而
+  /// `entry.cid` 是 `source?.cid ?? pageData!.cid`：
+  /// - `pageData == null && source == null` ⇒ 任何取 cid 的地方 NPE；
+  /// - 解析出的 cid 为 0 ⇒ 列表去重 / 队列推进按同一个 cid 撞在一起。
+  ///
+  /// 基线这种行为在 `fromJson` 就抛、走 `_quarantineEntryFile`；宽容之后要在
+  /// 这里补同一判定，否则「语义上已坏」的文件会变成活条目（P2-1）。
+  void _ensureEntryIdentity(BiliDownloadEntryInfo entry) {
+    final cid = entry.source?.cid ?? entry.pageData?.cid ?? 0;
+    if (cid <= 0) {
+      throw const FormatException('entry.json 缺 page_data/source 或 cid 无效');
+    }
   }
 
   /// 损坏的 `entry.json`：改名成 `entry.json.broken` + 计数 + 日志。

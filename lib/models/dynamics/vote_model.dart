@@ -96,7 +96,11 @@ class VoteInfo extends SimpleVoteInfo {
       ..myVotes = (json['my_votes'] as List?)?.fromCast(); // voteInfo
   }
 
-  /// 与 [VoteInfo.fromJson] 对称：`fromJson(toJson())` 后这些字段都不得丢。
+  /// 出站请求体（`DynamicsHttp.createVote` / `updateVote` 的 `vote_info`）。
+  ///
+  /// 只发接口要的键：响应侧的 `uid / ctime / my_votes / options_cnt /
+  /// voter_level / face / name / end_time / status` 不进请求体（本仓没有
+  /// “从响应重建再发出去”的场景，多塞字段只是换服务端行为，无收益）。
   Map<String, dynamic> toJson() => {
     'title': title,
     'desc': desc,
@@ -107,22 +111,19 @@ class VoteInfo extends SimpleVoteInfo {
     'only_fans_level': onlyFansLevel,
     'vote_publisher': votePublisher,
     if (voteId != null) 'vote_id': voteId,
-    'uid': uid,
-    'ctime': ctime,
-    'my_votes': myVotes,
-    'options_cnt': optionsCnt,
-    'voter_level': voterLevel,
-    'face': face,
-    'name': name,
-    'end_time': endTime,
-    'status': status,
   };
 }
 
 class Option {
   int? optIdx;
   String? optDesc;
-  late int cnt;
+
+  /// 票数。构造 UI 新建选项（`dynamics_create_vote/controller.dart:20`、
+  /// `view.dart:144` 的 `Option(optDesc: '', imgUrl: '')`）不传它：`late int`
+  /// 下这些选项一被读就抛 `LateInitializationError`（修前 `toJson()` 读 cnt，
+  /// 发布 / 更新投票在发请求前就崩；本批把请求体恢复成不带 cnt 之后，余下
+  /// 的读点是 `pages/dynamics/widgets/vote.dart:455` 的 `sum + opt.cnt`）。
+  int cnt = 0;
   String? imgUrl;
 
   Option({
@@ -137,11 +138,9 @@ class Option {
     imgUrl = json['img_url'];
   }
 
-  /// 与 [Option.fromJson] 对称：`opt_idx` / `cnt` 不能在缓存里丢。
+  /// 出站请求体（选项形状）：只发 `opt_desc` / `img_url`。
   Map<String, dynamic> toJson() => {
-    'opt_idx': optIdx,
     'opt_desc': optDesc,
-    'cnt': cnt,
     'img_url': imgUrl,
   };
 }

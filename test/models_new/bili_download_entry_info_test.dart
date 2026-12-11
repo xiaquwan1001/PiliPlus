@@ -175,5 +175,69 @@ void main() {
       expect(service.waitDownloadQueue.map((e) => e.cid), [8]);
       expect(service.waitDownloadQueue.single.status, DownloadStatus.wait);
     });
+
+    // P2-1：宽容解析不能把「语义上已坏」的文件留成活条目。
+    // 基线这种文件在 fromJson 就抛 ⇒ 走 _quarantineEntryFile；宽容之后必须在
+    // 读盘处补回同一判定，否则 `entry.cid`（`pageData!.cid`）在后面 NPE。
+
+    test('page_data 是好 JSON 但不是 Map：判坏、改名 .broken、不留活条目', () async {
+      final pageDir = '${tmp.path}/100';
+      final entryDir = Directory('$pageDir/c_9')..createSync(recursive: true);
+      File('${entryDir.path}/entry.json').writeAsStringSync(
+        jsonEncode({
+          ...legacyEntryJson(),
+          'page_data': [1, 2],
+          'source': null,
+        }),
+      );
+
+      final service = DownloadService()..initDownloadList();
+      await service.waitForInitialization;
+
+      expect(
+        service.brokenEntryCount,
+        1,
+        reason: '没有 page_data/source ⇒ 取不到 cid',
+      );
+      expect(service.downloadList, isEmpty, reason: '不得留一条 cid 取不到的活条目');
+      expect(service.waitDownloadQueue, isEmpty);
+      expect(File('${entryDir.path}/entry.json.broken').existsSync(), isTrue);
+    });
+
+    test('cid 是 "abc"（解析成 0）：判坏，不当成 cid 0 的正常条目', () async {
+      final pageDir = '${tmp.path}/100';
+      final entryDir = Directory('$pageDir/c_10')..createSync(recursive: true);
+      File('${entryDir.path}/entry.json').writeAsStringSync(
+        jsonEncode({
+          ...legacyEntryJson(),
+          'page_data': {'cid': 'abc', 'page': 1},
+        }),
+      );
+
+      final service = DownloadService()..initDownloadList();
+      await service.waitForInitialization;
+
+      expect(service.brokenEntryCount, 1);
+      expect(service.downloadList, isEmpty);
+      expect(File('${entryDir.path}/entry.json.broken').existsSync(), isTrue);
+    });
+
+    test('source 在但 cid 也坏：同样判坏（不按 source.cid = 0 进库）', () async {
+      final pageDir = '${tmp.path}/100';
+      final entryDir = Directory('$pageDir/c_11')..createSync(recursive: true);
+      File('${entryDir.path}/entry.json').writeAsStringSync(
+        jsonEncode({
+          ...legacyEntryJson(),
+          'page_data': null,
+          'source': {'av_id': 'abc', 'cid': 0},
+        }),
+      );
+
+      final service = DownloadService()..initDownloadList();
+      await service.waitForInitialization;
+
+      expect(service.brokenEntryCount, 1);
+      expect(service.downloadList, isEmpty);
+    });
   });
 }

@@ -61,9 +61,11 @@ class DanmakuMsg {
     );
   }
 
-  /// 注意：能 `jsonEncode` 是硬要求（以前 `emots` 直接塞 `Map<String, BaseEmote>`
-  /// 对象，`jsonEncode` 必定抛 `JsonUnsupportedObjectError`）。`emots` 的 value
-  /// 必须先 `toJson()` 成 Map。
+  /// `emots` 的 value 必须显式 `toJson()` 成 Map：`BaseEmote` 本身有 `toJson`，
+  /// 所以 `jsonEncode(msg.toJson())` 在旧写法（直接塞对象）下也**不会**抛 ——
+  /// dart:convert 的默认 `toEncodable` 会隐式回落调 `o.toJson()`。不能靠这个
+  /// 隐式回转：结果 Map 里躺着的是活对象，`Isolate.run` 传它、或任何不经
+  /// `toEncodable` 的严格编码器都会拿到不可发送对象。
   Map<String, dynamic> toJson() => <String, dynamic>{
     'name': name,
     'text': text,
