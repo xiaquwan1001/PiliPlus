@@ -1,8 +1,10 @@
 import 'dart:async' show Timer, unawaited;
+import 'dart:convert' show jsonEncode;
 import 'dart:io';
 
 import 'package:PiliPlus/utils/json_file_handler.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:catcher_2/catcher_2.dart' show Report;
 import 'package:catcher_2/utils/log_printer.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
@@ -115,6 +117,40 @@ final logger = Logger(
 
 abstract final class LoggerUtils {
   static File? _logFile;
+
+  /// 写一行普通日志进日志页读的那份 JSONL（[getLogsPath]）。
+  ///
+  /// 日志页逐行按 `Report.fromJson` 解码，所以这里也必须包成同一形状，否则
+  /// 页面上只会显示 `Parse log failed`。release 下 `debugPrint` 没有出口，
+  /// 「用户 / 排查者必须看得见」的事实（如坏掉的下载元数据）走这里。
+  ///
+  /// 写失败只 `debugPrint` 并返回：观测出口坏了不能反过来把调用方弄崩。
+  static Future<void> writeLine(String message) async {
+    try {
+      final json =
+          Report(
+            message,
+            null,
+            DateTime.now(),
+            const {},
+            const {},
+            const {},
+            null,
+          ).toJson(
+            enableDeviceParameters: false,
+            enableApplicationParameters: false,
+            enableStackTrace: false,
+          );
+      final file = await getLogsPath();
+      await file.writeAsString(
+        '${jsonEncode(json)}\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+    } catch (e) {
+      debugPrint('LoggerUtils.writeLine failed: $e（$message）');
+    }
+  }
 
   /// 轮转失败计数（只增不清）：用于观测「日志静默失效」。
   @visibleForTesting
