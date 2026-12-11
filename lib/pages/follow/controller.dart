@@ -1,6 +1,8 @@
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/member.dart';
 import 'package:PiliPlus/models/common/follow_order_type.dart';
+import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+    show removeByIdentity;
 import 'package:PiliPlus/models/member/tags.dart';
 import 'package:PiliPlus/pages/follow/child/child_controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -115,7 +117,8 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
   Future<void> onDelTag(int index, int tagid) async {
     final res = await MemberHttp.delFollowTag(tagid);
     if (res.isSuccess) {
-      tabs.removeAt(index);
+      // 标签列表可能已被刷新重排，按 tagid 定位（F2-05）。
+      removeByIdentity(tabs, (e) => e.tagid == tagid);
       onInitTab();
       followState.refresh();
       SmartDialog.showToast('删除成功');

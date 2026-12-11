@@ -4,6 +4,8 @@ import 'package:PiliPlus/http/msg.dart';
 import 'package:PiliPlus/models_new/msg/msg_like/data.dart';
 import 'package:PiliPlus/models_new/msg/msg_like/item.dart';
 import 'package:PiliPlus/pages/common/common_data_controller.dart';
+import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+    show removeByIdentity;
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
@@ -78,14 +80,16 @@ class LikeMeController
     try {
       final res = await MsgHttp.delMsgfeed(0, id);
       if (res.isSuccess) {
-        Pair<List<MsgLikeItem>, List<MsgLikeItem>> pair =
-            loadingState.value.data;
-        if (isLatest) {
-          pair.first.removeAt(index);
-        } else {
-          pair.second.removeAt(index);
+        // 形参 index 保留只为不改视图调用点（`like_me/view.dart` 不在本 lane
+        // SCOPE），定位按赞消息自身的 id。
+        final pair = loadingState.value.dataOrNull;
+        if (pair != null) {
+          removeByIdentity(
+            isLatest ? pair.first : pair.second,
+            (e) => e.id == id,
+          );
+          loadingState.refresh();
         }
-        loadingState.refresh();
         SmartDialog.showToast('删除成功');
       } else {
         res.toast();

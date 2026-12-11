@@ -3,6 +3,8 @@ import 'package:PiliPlus/http/msg.dart';
 import 'package:PiliPlus/models_new/msg/msg_reply/data.dart';
 import 'package:PiliPlus/models_new/msg/msg_reply/item.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+    show removeByIdentity;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 class ReplyMeController
@@ -41,9 +43,10 @@ class ReplyMeController
     try {
       final res = await MsgHttp.delMsgfeed(1, id);
       if (res.isSuccess) {
-        loadingState
-          ..value.dataOrNull?.removeAt(index)
-          ..refresh();
+        // 形参 index 保留只为不改视图调用点（`reply_me/view.dart` 不在本 lane
+        // SCOPE），定位按回复消息自身的 id。
+        removeByIdentity(loadingState.value.dataOrNull, (e) => e.id == id);
+        loadingState.refresh();
         SmartDialog.showToast('删除成功');
       } else {
         res.toast();

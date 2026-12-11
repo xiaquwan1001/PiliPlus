@@ -9,6 +9,8 @@ import 'package:PiliPlus/models_new/fav/fav_detail/data.dart';
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+    show removeByIdentity;
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
 import 'package:PiliPlus/pages/common/multi_select/multi_select_controller.dart';
 import 'package:PiliPlus/pages/common/page_order/page_order_mixin.dart';
@@ -41,9 +43,13 @@ mixin BaseFavController
       delIds: mediaId.toString(),
     );
     if (res.isSuccess) {
-      loadingState
-        ..value.dataOrNull?.removeAt(index)
-        ..refresh();
+      // 形参 index 保留只为不改视图调用点（`fav_detail/widget/fav_video_card.dart`
+      // 不在本 lane SCOPE），定位按收藏条目的 id + type。
+      removeByIdentity(
+        loadingState.value.dataOrNull,
+        (e) => e.id == id && e.type == type,
+      );
+      loadingState.refresh();
       updateCount?.call(1);
       SmartDialog.showToast('取消收藏');
     } else {

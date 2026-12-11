@@ -12,9 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 class MemberFavoriteCtr
     extends CommonDataController<List<SpaceFavData>?, List<SpaceFavData>?> {
-  MemberFavoriteCtr({
-    required this.mid,
-  });
+  MemberFavoriteCtr({required this.mid});
 
   final int mid;
 
@@ -51,10 +49,19 @@ class MemberFavoriteCtr
 
   @override
   Future<void> onRefresh() {
+    // 刷新会把页号打回第 2 页：同时换一代，在飞的 loadMore 响应回来时直接丢弃，
+    // 否则它会把第 N 页拼到刚刷新完的列表后面（F2-07）。
+    _gen++;
     favPage = 2;
     subPage = 2;
     return super.onRefresh();
   }
+
+  /// loadMore 闸门与代际（F2-07）：双触底 / 刷新交叉时的重复页、丢页、错拼都由
+  /// 这两个字段拦住，而不是靠「页号先加后拼」。
+  bool _favLoading = false;
+  bool _subLoading = false;
+  int _gen = 0;
 
   @override
   bool customHandleResponse(
@@ -80,17 +87,17 @@ class MemberFavoriteCtr
   }
 
   Future<void> userFavFolder() async {
+    if (_favLoading) return;
+    _favLoading = true;
+    final gen = _gen;
+    final page = favPage;
     try {
       final res = await Request().get(
         Api.userFavFolder,
-        queryParameters: {
-          'pn': favPage,
-          'ps': 20,
-          'up_mid': mid,
-        },
+        queryParameters: {'pn': page, 'ps': 20, 'up_mid': mid},
       );
+      if (gen != _gen) return;
       if (res.data['code'] == 0) {
-        favPage++;
         final data = res.data['data'];
         if (data != null) {
           favEnd.value = data['has_more'] == false;
@@ -101,6 +108,8 @@ class MemberFavoriteCtr
             favState
               ..value.mediaListResponse!.list!.addAll(list)
               ..refresh();
+            // 页号只在拼接成功后推进（F2-07）。
+            favPage = page + 1;
           } else {
             favEnd.value = true;
           }
@@ -108,26 +117,32 @@ class MemberFavoriteCtr
           favEnd.value = true;
         }
       } else {
-        SmartDialog.showToast(res.data['message']);
+        SmartDialog.showToast('${res.data['message']}');
       }
-    } catch (e) {
-      SmartDialog.showToast(e.toString());
+    } catch (_) {
+      SmartDialog.showToast('加载失败，请重试');
+    } finally {
+      _favLoading = false;
     }
   }
 
   Future<void> userSubFolder() async {
+    if (_subLoading) return;
+    _subLoading = true;
+    final gen = _gen;
+    final page = subPage;
     try {
       final res = await Request().get(
         Api.userSubFolder,
         queryParameters: {
           'up_mid': mid,
           'ps': 20,
-          'pn': subPage,
+          'pn': page,
           'platform': 'web',
         },
       );
+      if (gen != _gen) return;
       if (res.data['code'] == 0) {
-        subPage++;
         final data = res.data['data'];
         if (data != null) {
           subEnd.value = data['has_more'] == false;
@@ -138,6 +153,7 @@ class MemberFavoriteCtr
             subState
               ..value.mediaListResponse!.list!.addAll(list)
               ..refresh();
+            subPage = page + 1;
           } else {
             subEnd.value = true;
           }
@@ -145,10 +161,12 @@ class MemberFavoriteCtr
           subEnd.value = true;
         }
       } else {
-        SmartDialog.showToast(res.data['message']);
+        SmartDialog.showToast('${res.data['message']}');
       }
-    } catch (e) {
-      SmartDialog.showToast(e.toString());
+    } catch (_) {
+      SmartDialog.showToast('加载失败，请重试');
+    } finally {
+      _subLoading = false;
     }
   }
 

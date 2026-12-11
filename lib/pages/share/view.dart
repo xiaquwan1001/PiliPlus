@@ -40,11 +40,7 @@ class UserModel {
 }
 
 class SharePanel extends StatefulWidget {
-  const SharePanel({
-    super.key,
-    required this.content,
-    this.userList,
-  });
+  const SharePanel({super.key, required this.content, this.userList});
 
   final Map content;
   final List<UserModel>? userList;
@@ -149,9 +145,7 @@ class _SharePanelState extends State<SharePanel> {
                                       height: 50,
                                       decoration: BoxDecoration(
                                         color: theme.colorScheme.primary
-                                            .withValues(
-                                              alpha: 0.3,
-                                            ),
+                                            .withValues(alpha: 0.3),
                                         shape: BoxShape.circle,
                                         border: Border.all(
                                           width: 1.5,
@@ -177,9 +171,7 @@ class _SharePanelState extends State<SharePanel> {
                   onTap: () async {
                     _focusNode.unfocus();
                     final UserModel? userModel = await Navigator.of(context)
-                        .push(
-                          GetPageRoute(page: () => const ContactPage()),
-                        );
+                        .push(GetPageRoute(page: () => const ContactPage()));
                     if (userModel != null) {
                       _userList
                         ..remove(userModel)
@@ -267,30 +259,42 @@ class _SharePanelState extends State<SharePanel> {
     );
   }
 
+  /// 在飞闸门：双击「发送」不会群发两轮（F2-09）。
+  bool _sending = false;
+
   Future<void> _onSend() async {
+    if (_sending) return;
     final list = _userList.where((user) => user.selected);
     if (list.isEmpty) {
       SmartDialog.showToast('请选择分享的用户');
       return;
     }
+    _sending = true;
     SmartDialog.showLoading();
-    final res = await Future.wait(
-      list.map(
-        (user) => RequestUtils.pmShare(
-          receiverId: user.mid,
-          content: widget.content,
-          message: _controller.text,
+    try {
+      final res = await Future.wait(
+        list.map(
+          (user) => RequestUtils.pmShare(
+            receiverId: user.mid,
+            content: widget.content,
+            message: _controller.text,
+          ),
         ),
-      ),
-    );
-    SmartDialog.dismiss();
-    if (res.every((e) => e)) {
-      Get.back();
-      SmartDialog.showToast('分享成功');
-    } else if (res.every((e) => !e)) {
+      );
+      if (res.every((e) => e)) {
+        if (mounted) Get.back();
+        SmartDialog.showToast('分享成功');
+      } else if (res.every((e) => !e)) {
+        SmartDialog.showToast('分享失败');
+      } else {
+        SmartDialog.showToast('部分分享失败');
+      }
+    } catch (_) {
       SmartDialog.showToast('分享失败');
-    } else {
-      SmartDialog.showToast('部分分享失败');
+    } finally {
+      _sending = false;
+      // 遮罩必须在 finally 里收：pmShare 抛异常曾让 loading 永久不消失。
+      SmartDialog.dismiss();
     }
   }
 }
