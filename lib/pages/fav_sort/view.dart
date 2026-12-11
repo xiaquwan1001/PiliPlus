@@ -10,6 +10,24 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 排序成功后接管详情页列表（F2-16）。
+///
+/// 排序是对**整个收藏夹**重排的，详情页本地还抱着旧的 `page`/`isEnd`：
+/// `isEnd` 停在 true 就再也没有「加载更多」（永久挡住），`page` 停在末页则
+/// 按新序取第 N 页（拼出重复/错位的一段）。所以先回到首页并解除末页封印。
+({int page, bool isEnd}) favSortListReset() => (page: 1, isEnd: false);
+
+void applyFavSortResult(
+  FavDetailController controller,
+  List<FavDetailItemModel> sortedList,
+) {
+  final reset = favSortListReset();
+  controller
+    ..page = reset.page
+    ..isEnd = reset.isEnd
+    ..loadingState.value = Success(sortedList);
+}
+
 class FavSortPage extends StatefulWidget {
   const FavSortPage({super.key, required this.favDetailController});
 
@@ -64,7 +82,7 @@ class _FavSortPageState extends State<FavSortPage> with ReorderMixin {
               ).then((res) {
                 if (res.isSuccess) {
                   SmartDialog.showToast('排序完成');
-                  _favDetailController.loadingState.value = Success(sortList);
+                  applyFavSortResult(_favDetailController, sortList);
                   if (mounted) {
                     Get.back();
                   }

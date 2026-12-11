@@ -21,8 +21,7 @@ const _kItemExtent = 38.0;
 
 enum _ShutdownType with EnumWithLabel {
   pause('暂停视频'),
-  exit('退出APP'),
-  ;
+  exit('退出APP');
 
   @override
   final String label;
@@ -56,10 +55,28 @@ class ShutdownTimerService {
   bool get isWaiting =>
       _waiting &&
       (_waitingMedia == null || _waitingMedia == _currentMediaKey());
+
+  /// 「额外等待视频播放完毕」是**媒体级**开关：只有在设置它的那个媒体上仍然有效。
+  /// 谁置谁清——换媒体（或页面换了 cid）就自动作废，不会把上一个视频的选择
+  /// 带到下一段播放里（B2-18 子项 3）。
   bool _waitUntilCompleted = false;
+  Object? _waitUntilCompletedMedia;
+
+  bool get _waitUntilCompletedActive =>
+      _waitUntilCompleted && _waitUntilCompletedMedia == _currentMediaKey();
+
+  void _setWaitUntilCompleted(bool value) {
+    _waitUntilCompleted = value;
+    _waitUntilCompletedMedia = value ? _currentMediaKey() : null;
+  }
 
   /// 退出动作（单测可替换，避免在测试进程里直接 exit）。
   VoidCallback? onExit;
+
+  /// 可见提示（单测可替换，避免依赖 SmartDialog）。
+  void Function(String message)? toast;
+
+  void _showToast(String message) => (toast ?? SmartDialog.showToast)(message);
 
   Object? _currentMediaKey() {
     final resolve = mediaKey;
@@ -90,12 +107,12 @@ class ShutdownTimerService {
     }
   }
 
+  /// 收尾：计时器与 deadline 一起清。deadline 必须无条件清 —— 只清计时器会留下
+  /// 一个已到点的 deadline，倒计时 UI 与 `isActive` 就永久对不上（B2-18 子项 2）。
   void _stopTimer() {
-    if (_shutdownTimer != null) {
-      _deadline = null;
-      _shutdownTimer!.cancel();
-      _shutdownTimer = null;
-    }
+    _shutdownTimer?.cancel();
+    _shutdownTimer = null;
+    _deadline = null;
   }
 
   void reset([int durationInMinutes = 0]) {
@@ -107,10 +124,10 @@ class ShutdownTimerService {
   void _startShutdownTimer(int durationInMinutes) {
     reset(durationInMinutes);
     if (durationInMinutes == 0) {
-      SmartDialog.showToast('取消定时关闭');
+      _showToast('取消定时关闭');
       return;
     }
-    SmartDialog.showToast('设置 ${_format(durationInMinutes)} 后定时关闭');
+    _showToast('设置 ${_format(durationInMinutes)} 后定时关闭');
     _deadline = DateTime.now().add(Duration(minutes: durationInMinutes));
     _shutdownTimer = Timer(
       Duration(minutes: durationInMinutes),
@@ -124,17 +141,23 @@ class ShutdownTimerService {
         late final player = PlPlayerController.instance;
         final isPlaying =
             this.isPlaying?.call() ?? player?.playerStatus.isPlaying ?? false;
+        if (isPlaying && _waitUntilCompletedActive) {
+          _enterWaiting();
+          return;
+        }
+        // 到点一律先收尾：无论是暂停还是「本来就没在播」，都不能留下
+        // 已到点的 deadline / 还活着的计时器（B2-18 子项 2）。
+        _durationInMinutes = 0;
+        _stopTimer();
         if (isPlaying) {
-          if (_waitUntilCompleted) {
-            _enterWaiting();
-          } else {
-            _durationInMinutes = 0;
-            (onPause ?? player?.pause)?.call();
-            SmartDialog.showToast('定时时间已到，已暂停');
-          }
+          (onPause ?? player?.pause)?.call();
+          _showToast('定时时间已到，已暂停');
+        } else {
+          // 没在播放时也要给可见反馈，不能静默过期（B2-18 子项 1）。
+          _showToast('定时时间已到');
         }
       case .exit:
-        if (_waitUntilCompleted) {
+        if (_waitUntilCompletedActive) {
           final isPlaying =
               this.isPlaying?.call() ??
               PlPlayerController.instance?.playerStatus.isPlaying ??
@@ -144,6 +167,8 @@ class ShutdownTimerService {
             return;
           }
         }
+        _durationInMinutes = 0;
+        _stopTimer();
         _syncProgressAndExit();
     }
   }
@@ -161,7 +186,8 @@ class ShutdownTimerService {
     switch (type) {
       case .pause:
         _durationInMinutes = 0;
-        SmartDialog.showToast('定时时间已到，已暂停');
+        _stopTimer();
+        _showToast('定时时间已到，已暂停');
       case .exit:
         _syncProgressAndExit();
     }
@@ -197,7 +223,7 @@ class ShutdownTimerService {
     reset();
     _durationInMinutes = durationInMinutes;
     _shutdownType = exit ? _ShutdownType.exit : _ShutdownType.pause;
-    _waitUntilCompleted = waitUntilCompleted;
+    _setWaitUntilCompleted(waitUntilCompleted);
     this.isPlaying = () => isPlaying;
     this.onPause = onPause;
     _deadline = DateTime.now().add(Duration(minutes: durationInMinutes));
@@ -210,6 +236,11 @@ class ShutdownTimerService {
       );
     }
   }
+
+  /// 单测入口：直接走一次到点处理，让用例可以在 [debugSchedule] 与到点之间
+  /// 插入「换媒体 / 播放状态变化」。
+  @visibleForTesting
+  void debugHandleShutdown() => _handleShutdown();
 
   static (int hour, int minute) _parseMinutes(int minutes) =>
       (minutes ~/ 60, minutes % 60);
@@ -321,7 +352,7 @@ class ShutdownTimerService {
     const Set<int> scheduleTimeMinutes = {0, 15, 30, 45, 60};
     const TextStyle titleStyle = TextStyle(fontSize: 14);
     if (isLive) {
-      _waitUntilCompleted = false;
+      _setWaitUntilCompleted(false);
     }
 
     final child = ShutdownPanel(
@@ -354,13 +385,10 @@ class ShutdownTimerService {
                           Navigator.pop(context);
                           _startShutdownTimer(minutes);
                         },
-                        title: Text(
-                          switch (minutes) {
-                            0 => '禁用',
-                            _ => _format(minutes),
-                          },
-                          style: titleStyle,
-                        ),
+                        title: Text(switch (minutes) {
+                          0 => '禁用',
+                          _ => _format(minutes),
+                        }, style: titleStyle),
                         trailing: _durationInMinutes == minutes
                             ? Icon(
                                 size: 20,
@@ -380,7 +408,7 @@ class ShutdownTimerService {
                   Builder(
                     builder: (context) {
                       void onChanged([_]) {
-                        _waitUntilCompleted = !_waitUntilCompleted;
+                        _setWaitUntilCompleted(!_waitUntilCompletedActive);
                         (context as Element).markNeedsBuild();
                       }
 
@@ -392,7 +420,7 @@ class ShutdownTimerService {
                           alignment: .centerRight,
                           scale: 0.8,
                           child: Switch(
-                            value: _waitUntilCompleted,
+                            value: _waitUntilCompletedActive,
                             onChanged: onChanged,
                           ),
                         ),
