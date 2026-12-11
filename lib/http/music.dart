@@ -1,4 +1,5 @@
 import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/music/bgm_detail.dart';
@@ -19,7 +20,7 @@ abstract final class MusicHttp {
     if (res.data['code'] == 0) {
       return Success(MusicDetail.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -39,7 +40,7 @@ abstract final class MusicHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -48,9 +49,7 @@ abstract final class MusicHttp {
   ) async {
     final res = await Request().get(
       Api.bgmRecommend,
-      queryParameters: {
-        'music_id': musicId,
-      },
+      queryParameters: {'music_id': musicId},
     );
     if (res.data['code'] == 0) {
       return Success(
@@ -59,7 +58,7 @@ abstract final class MusicHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }

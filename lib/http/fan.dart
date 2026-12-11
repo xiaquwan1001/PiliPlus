@@ -14,17 +14,20 @@ abstract final class FanHttp {
     final res = await Request().get(
       Api.fans,
       queryParameters: {
-        'vmid': vmid,
-        'pn': pn,
+        // 可选参数用 null-aware 元素：直接写 `'vmid': vmid` 会在 dio 的
+        // `urlEncodeQueryMap` 里编成裸键（`vmid&pn&ps=20`），B 站会当成空串
+        // 而不是「不传」（B4-12）。
+        'vmid': ?vmid,
+        'pn': ?pn,
         'ps': ps,
         'order': 'desc',
-        'order_type': orderType,
+        'order_type': ?orderType,
       },
     );
     if (res.data['code'] == 0) {
       return Success(FollowData.fromJson(res.data['data']));
     } else {
-      return Error(errorMsg[res.data['code']] ?? res.data['message']);
+      return apiError(res.data);
     }
   }
 }

@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/emote/data.dart';
@@ -52,7 +53,7 @@ abstract final class ReplyHttp {
     if (res.data['code'] == 0) {
       return Success(ReplyData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -72,7 +73,6 @@ abstract final class ReplyHttp {
         'pn': pageNum,
         'type': type,
         'sort': 1,
-        if (isLogin) 'csrf': Accounts.main.csrf,
       },
       options: !isLogin ? options : null,
     );
@@ -108,7 +108,7 @@ abstract final class ReplyHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -133,7 +133,7 @@ abstract final class ReplyHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -150,7 +150,7 @@ abstract final class ReplyHttp {
     if (res.data['code'] == 0) {
       return Success(EmoteModelData.fromJson(res.data['data']).packages);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -174,7 +174,7 @@ abstract final class ReplyHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -205,7 +205,7 @@ abstract final class ReplyHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -215,11 +215,7 @@ abstract final class ReplyHttp {
   }) async {
     final res = await Request().get(
       Api.replyInteraction,
-      queryParameters: {
-        'oid': oid,
-        'type': type,
-        'web_location': 333.1369,
-      },
+      queryParameters: {'oid': oid, 'type': type, 'web_location': 333.1369},
     );
     if (res.data['code'] == 0) {
       try {
@@ -228,7 +224,7 @@ abstract final class ReplyHttp {
         return Error(e.toString());
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 

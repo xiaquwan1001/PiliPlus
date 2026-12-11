@@ -1,4 +1,5 @@
 import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/danmaku/post.dart';
@@ -119,7 +120,7 @@ abstract final class DanmakuHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
 
     /// res.data['data']['block']
@@ -152,7 +153,7 @@ abstract final class DanmakuHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['message']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -180,7 +181,7 @@ abstract final class DanmakuHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['message']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }

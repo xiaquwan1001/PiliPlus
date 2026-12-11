@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/login/captcha_config.dart';
@@ -71,15 +72,12 @@ abstract final class LoginHttp {
         return Error('$e\n\n$s');
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
   static Future codePoll(String authCode) async {
-    final params = {
-      'auth_code': authCode,
-      'local_id': '0',
-    };
+    final params = {'auth_code': authCode, 'local_id': '0'};
     AppSign.appSign(params);
     final res = await Request().post(Api.qrcodePoll, queryParameters: params);
     return {
@@ -221,9 +219,9 @@ abstract final class LoginHttp {
     String? recaptchaToken,
   }) async {
     dynamic publicKey = RSAKeyParser().parse(key);
-    String passwordEncrypted = Encrypter(
-      RSA(publicKey: publicKey),
-    ).encrypt(salt + password).base64;
+    String passwordEncrypted = Encrypter(RSA(publicKey: publicKey))
+        .encrypt(salt + password)
+        .base64;
 
     Map<String, String> data = {
       'bili_local_id': deviceId,
@@ -238,9 +236,9 @@ abstract final class LoginHttp {
       'device_platform': 'Android14vivo',
       'disable_rcmd': '0',
       'dt': Uri.encodeComponent(
-        Encrypter(
-          RSA(publicKey: publicKey),
-        ).encrypt(Utils.generateRandomString(16)).base64,
+        Encrypter(RSA(publicKey: publicKey))
+            .encrypt(Utils.generateRandomString(16))
+            .base64,
       ),
       'from_pv': 'main.homepage.avatar-nologin.all.click',
       'from_url': Uri.encodeComponent('bilibili://pegasus/promo'),
@@ -310,9 +308,9 @@ abstract final class LoginHttp {
       // 'device_tourist_id': '',
       'disable_rcmd': '0',
       'dt': Uri.encodeComponent(
-        Encrypter(
-          RSA(publicKey: publicKey),
-        ).encrypt(Utils.generateRandomString(16)).base64,
+        Encrypter(RSA(publicKey: publicKey))
+            .encrypt(Utils.generateRandomString(16))
+            .base64,
       ),
       'from_pv': 'main.my-information.my-login.0.click',
       'from_url': Uri.encodeComponent('bilibili://user_center/mine'),
@@ -347,14 +345,10 @@ abstract final class LoginHttp {
   }
 
   // 密码登录时风控验证手机
-  static Future safeCenterGetInfo({
-    required String tmpCode,
-  }) async {
+  static Future safeCenterGetInfo({required String tmpCode}) async {
     final res = await Request().get(
       Api.safeCenterGetInfo,
-      queryParameters: {
-        'tmp_code': tmpCode,
-      },
+      queryParameters: {'tmp_code': tmpCode},
     );
     if (res.data['code'] == 0) {
       return {'status': true, 'data': res.data['data']};
@@ -427,9 +421,7 @@ abstract final class LoginHttp {
       data: data,
       options: Options(
         contentType: Headers.formUrlEncodedContentType,
-        headers: {
-          "Referer": refererUrl,
-        },
+        headers: {"Referer": refererUrl},
       ),
     );
 
@@ -469,9 +461,7 @@ abstract final class LoginHttp {
       data: data,
       options: Options(
         contentType: Headers.formUrlEncodedContentType,
-        headers: {
-          "Referer": refererUrl,
-        },
+        headers: {"Referer": refererUrl},
       ),
     );
 
@@ -488,9 +478,7 @@ abstract final class LoginHttp {
   }
 
   // 风控验证手机：用oauthCode换回accessToken
-  static Future oauth2AccessToken({
-    required String code,
-  }) async {
+  static Future oauth2AccessToken({required String code}) async {
     final Map<String, String> data = {
       'build': '2001100',
       'buvid': _buvid,
@@ -543,7 +531,7 @@ abstract final class LoginHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -561,14 +549,11 @@ abstract final class LoginHttp {
       'statistics': Constants.statistics,
     };
     AppSign.appSign(params);
-    final res = await Request().get(
-      Api.loginDevices,
-      queryParameters: params,
-    );
+    final res = await Request().get(Api.loginDevices, queryParameters: params);
     if (res.data['code'] == 0) {
       return Success(LoginDevicesData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }

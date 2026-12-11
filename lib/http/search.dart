@@ -1,5 +1,6 @@
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/search/search_type.dart';
@@ -16,6 +17,18 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// `topicPubSearch` 的翻页参数（B4-10）。
+///
+/// 首页给 `page_size` + `page_num=1`，后续页只给 `offset`。`offset` 原先是
+/// 硬编码的 `20 * (pageNum - 1)`，隐含「每页 20 条、中间没有任何过滤」；
+/// 抽成纯函数后页大小可调，首页/后续页语义不变，且不需要联网就能钉住。
+Map<String, Object> topicPubSearchPaging({
+  required int pageNum,
+  int pageSize = 20,
+}) => pageNum <= 1
+    ? {'page_size': pageSize, 'page_num': 1}
+    : {'offset': pageSize * (pageNum - 1)};
 
 abstract final class SearchHttp {
   // 获取搜索建议
@@ -156,15 +169,12 @@ abstract final class SearchHttp {
   }) async {
     final res = await Request().get(
       Api.pgcInfo,
-      queryParameters: {
-        'season_id': ?seasonId,
-        'ep_id': ?epId,
-      },
+      queryParameters: {'season_id': ?seasonId, 'ep_id': ?epId},
     );
     if (res.data['code'] == 0) {
       return Success(PgcInfoModel.fromJson(res.data['result']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -174,15 +184,12 @@ abstract final class SearchHttp {
   }) async {
     final res = await Request().get(
       Api.pugvInfo,
-      queryParameters: {
-        'season_id': ?seasonId,
-        'ep_id': ?epId,
-      },
+      queryParameters: {'season_id': ?seasonId, 'ep_id': ?epId},
     );
     if (res.data['code'] == 0) {
       return Success(PgcInfoModel.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -196,7 +203,7 @@ abstract final class SearchHttp {
   //   if (res.data['code'] == 0) {
   //     return Success(res.data['data']);
   //   } else {
-  //     return Error(res.data['message']);
+  //     return apiError(res.data);
   //   }
   // }
 
@@ -206,16 +213,14 @@ abstract final class SearchHttp {
   }) async {
     final res = await Request().get(
       Api.searchTrending,
-      queryParameters: {
-        'limit': limit,
-      },
+      queryParameters: {'limit': limit},
     );
     if (res.data['code'] == 0) {
       return Success(
         SearchTrendingData.fromJson(res.data['data'], needsTop: needsTop),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -236,7 +241,7 @@ abstract final class SearchHttp {
     if (res.data['code'] == 0) {
       return Success(SearchRcmdData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -250,18 +255,14 @@ abstract final class SearchHttp {
       queryParameters: {
         'keywords': keywords,
         'content': content,
-        if (pageNum == 1) ...{
-          'page_size': 20,
-          'page_num': 1,
-        } else
-          'offset': 20 * (pageNum - 1),
+        ...topicPubSearchPaging(pageNum: pageNum),
         'web_location': 333.1365,
       },
     );
     if (res.data['code'] == 0) {
       return Success(TopicPubSearchData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }

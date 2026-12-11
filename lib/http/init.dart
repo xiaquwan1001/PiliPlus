@@ -166,7 +166,8 @@ class Request {
     final http11Adapter = IOHttpClientAdapter(
       createHttpClient: () => HttpClient()
         ..idleTimeout = const Duration(seconds: 15)
-        ..autoUncompress = false // Http2Adapter没有自动解压, 统一行为
+        ..autoUncompress =
+            false // Http2Adapter没有自动解压, 统一行为
         ..findProxy = enableSystemProxy
             ? ((_) => 'PROXY $systemProxyHost:$systemProxyPort')
             : null
@@ -560,9 +561,7 @@ class Request {
     } on DioException catch (e) {
       // if (kDebugMode) debugPrint('downloadFile error: $e');
       return Response(
-        data: {
-          'message': await AccountManager.dioError(e),
-        },
+        data: {'message': await AccountManager.dioError(e)},
         statusCode: e.response?.statusCode ?? -1,
         requestOptions: e.requestOptions,
       );

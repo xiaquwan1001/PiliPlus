@@ -38,13 +38,38 @@ abstract final class DynamicsHttp {
     String? offset,
     Set<int>? tempBannedList,
     DynamicsTabType type = .all,
+    CancelToken? cancelToken,
+  }) => _followDynamicPage(
+    hostMid: hostMid,
+    offset: offset,
+    tempBannedList: tempBannedList,
+    type: type,
+    cancelToken: cancelToken,
+    depth: 0,
+  );
+
+  /// 自递归续翻的实现（对外入口 [followDynamic]）。
+  ///
+  /// [depth] 只用于「空页自动续翻」的深度计数，不对外暴露；[cancelToken]
+  /// 透传到每一层请求，否则用户退出页面后这条递归链照旧发请求（B4-08）。
+  static Future<LoadingState<DynamicsDataModel>> _followDynamicPage({
+    required int? hostMid,
+    required String? offset,
+    required Set<int>? tempBannedList,
+    required DynamicsTabType type,
+    required CancelToken? cancelToken,
+    required int depth,
   }) async {
     Map<String, dynamic> data = {
       if (type == .up) 'host_mid': hostMid else 'type': type.name,
       'offset': ?offset,
       'features': Constants.dynFeatures,
     };
-    final res = await Request().get(Api.followDynamic, queryParameters: data);
+    final res = await Request().get(
+      Api.followDynamic,
+      queryParameters: data,
+      cancelToken: cancelToken,
+    );
     final code = res.data['code'];
     if (code == 0) {
       try {
@@ -53,14 +78,23 @@ abstract final class DynamicsHttp {
           type: type,
           tempBannedList: tempBannedList,
         );
-        if (data.loadNext == true) {
-          return await followDynamic(
+        if (selfPagingDecision(
+              loadNext: data.loadNext,
+              currentOffset: offset,
+              nextOffset: data.offset,
+              depth: depth,
+            ) ==
+            SelfPagingDecision.fetchNext) {
+          return await _followDynamicPage(
             type: type,
             offset: data.offset,
             hostMid: hostMid,
             tempBannedList: tempBannedList,
+            cancelToken: cancelToken,
+            depth: depth + 1,
           );
         }
+        data.loadNext = false;
         return Success(data);
       } catch (e, s) {
         return Error('$e\n\n$s');
@@ -73,15 +107,12 @@ abstract final class DynamicsHttp {
   static Future<LoadingState<FollowUpModel>> followUp() async {
     final res = await Request().get(
       Api.followUp,
-      queryParameters: {
-        'up_list_more': 1,
-        'web_location': 333.1365,
-      },
+      queryParameters: {'up_list_more': 1, 'web_location': 333.1365},
     );
     if (res.data['code'] == 0) {
       return Success(FollowUpModel.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -97,7 +128,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(FollowUpModel.fromUpList(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -120,7 +151,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(FollowUpModel.fromFollowList(res.data['data']));
     } else {
-      return Error(errorMsg[res.data['code']] ?? res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -154,24 +185,14 @@ abstract final class DynamicsHttp {
   }) async {
     final res = await Request().post(
       Api.thumbDynamic,
-      queryParameters: {
-        'csrf': Accounts.main.csrf,
-      },
-      data: {
-        'dyn_id_str': dynamicId,
-        'up': up,
-        'spmid': '333.1365.0.0',
-      },
-      options: Options(
-        headers: {
-          'referer': HttpString.dynamicShareBaseUrl,
-        },
-      ),
+      queryParameters: {'csrf': Accounts.main.csrf},
+      data: {'dyn_id_str': dynamicId, 'up': up, 'spmid': '333.1365.0.0'},
+      options: Options(headers: {'referer': HttpString.dynamicShareBaseUrl}),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -203,11 +224,7 @@ abstract final class DynamicsHttp {
           "content": {
             "contents": [
               if (rawText != null)
-                {
-                  "raw_text": rawText,
-                  "type": 1,
-                  "biz_id": "",
-                },
+                {"raw_text": rawText, "type": 1, "biz_id": ""},
               ...?extraContent,
             ],
             if (title != null && title.isNotEmpty) 'title': title,
@@ -246,18 +263,20 @@ abstract final class DynamicsHttp {
         if (dynIdStr != null || rid != null)
           "web_repost_src": {
             "dyn_id_str": ?dynIdStr,
-            if (rid != null)
-              "revs_id": {
-                "dyn_type": dynType,
-                "rid": rid,
-              },
+            if (rid != null) "revs_id": {"dyn_type": dynType, "rid": rid},
           },
       },
+      // 请求体是嵌套 Map：不声明 jsonContentType 时 dio 走 `urlEncodeMap`，
+      // 把嵌套结构编成 PHP 风格扁平键（`dyn_req[content][contents][0]…`），
+      // 与同文件 `doVote`/`editDyn` 的 `Headers.jsonContentType` 自相矛盾
+      // （B4-04）。服务端对这份表单的处理方式未抓包定性（[推断]），本改动
+      // 只保证「嵌套 Map 的 post 必须声明 JSON」这一源码约束。
+      options: Options(contentType: Headers.jsonContentType),
     );
     if (res.data['code'] == 0) {
       return Success(res.data['data']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -281,56 +300,48 @@ abstract final class DynamicsHttp {
         'web_location': '333.1330',
         'x-bili-device-req-json':
             '{"platform":"web","device":"pc","spmid":"333.1330"}',
-        if (!clearCookie && Accounts.main.isLogin) 'csrf': Accounts.main.csrf,
       },
       options: clearCookie ? ReplyHttp.options : null,
     );
     if (res.data['code'] == 0) {
       try {
-        return Success(DynamicItemModel.fromJson(res.data['data']['item']));
+        // `data`/`item` 缺一个都不能抛 TypeError（B4-13）。
+        final item = res.data['data']?['item'];
+        if (item is Map<String, dynamic>) {
+          return Success(DynamicItemModel.fromJson(item));
+        }
+        return const Error('动态详情为空');
       } catch (e, s) {
         return Error('$e\n\n$s');
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
-  static Future<LoadingState<void>> setTop({
-    required Object dynamicId,
-  }) async {
+  static Future<LoadingState<void>> setTop({required Object dynamicId}) async {
     final res = await Request().post(
       Api.setTopDyn,
-      queryParameters: {
-        'csrf': Accounts.main.csrf,
-      },
-      data: {
-        'dyn_str': dynamicId,
-      },
+      queryParameters: {'csrf': Accounts.main.csrf},
+      data: {'dyn_str': dynamicId},
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
-  static Future<LoadingState<void>> rmTop({
-    required Object dynamicId,
-  }) async {
+  static Future<LoadingState<void>> rmTop({required Object dynamicId}) async {
     final res = await Request().post(
       Api.rmTopDyn,
-      queryParameters: {
-        'csrf': Accounts.main.csrf,
-      },
-      data: {
-        'dyn_str': dynamicId,
-      },
+      queryParameters: {'csrf': Accounts.main.csrf},
+      data: {'dyn_str': dynamicId},
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -349,7 +360,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(ArticleInfoData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -367,7 +378,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(ArticleViewData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -385,7 +396,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(DynamicItemModel.fromOpusJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -400,7 +411,7 @@ abstract final class DynamicsHttp {
           ? const Error('无效的投票id')
           : Success(voteInfo);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -428,9 +439,14 @@ abstract final class DynamicsHttp {
       options: Options(contentType: Headers.jsonContentType),
     );
     if (res.data['code'] == 0) {
-      return Success(VoteInfo.fromJson(res.data['data']['vote_info']));
+      return Success(
+        VoteInfo.fromJson(
+          // 链式解包补 null-aware：投票信息缺失时给空模型，不抛 TypeError（B4-13）。
+          res.data['data']?['vote_info'] ?? const <String, dynamic>{},
+        ),
+      );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -439,10 +455,7 @@ abstract final class DynamicsHttp {
   }) async {
     final res = await Request().get(
       Api.topicTop,
-      queryParameters: {
-        'topic_id': topicId,
-        'source': 'Web',
-      },
+      queryParameters: {'topic_id': topicId, 'source': 'Web'},
     );
     if (res.data['code'] == 0) {
       TopDetails? data = res.data['data']?['top_details'] == null
@@ -450,7 +463,7 @@ abstract final class DynamicsHttp {
           : TopDetails.fromJson(res.data['data']['top_details']);
       return Success(data);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -478,7 +491,7 @@ abstract final class DynamicsHttp {
         return Success(TopicCardList.fromJson(list));
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -488,10 +501,7 @@ abstract final class DynamicsHttp {
   }) async {
     final res = await Request().get(
       Api.topicFold,
-      queryParameters: {
-        'topic_id': topicId,
-        'sort_by': sortBy,
-      },
+      queryParameters: {'topic_id': topicId, 'sort_by': sortBy},
     );
     if (res.data['code'] == 0) {
       final list = res.data['data']?['topic_card_list'];
@@ -501,7 +511,7 @@ abstract final class DynamicsHttp {
         return Success(TopicCardList.fromJson(list));
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -510,15 +520,12 @@ abstract final class DynamicsHttp {
   }) async {
     final res = await Request().get(
       Api.articleList,
-      queryParameters: {
-        'id': id,
-        'web_location': 333.1400,
-      },
+      queryParameters: {'id': id, 'web_location': 333.1400},
     );
     if (res.data['code'] == 0) {
       return Success(ArticleListData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -530,9 +537,7 @@ abstract final class DynamicsHttp {
   }) async {
     final res = await Request().post(
       Api.dynReserve,
-      queryParameters: {
-        'csrf': Accounts.main.csrf,
-      },
+      queryParameters: {'csrf': Accounts.main.csrf},
       data: {
         'reserve_id': ?reserveId,
         'cur_btn_status': ?curBtnStatus,
@@ -543,7 +548,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(DynReserveData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -565,17 +570,14 @@ abstract final class DynamicsHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
   static Future<LoadingState<List<OpusPicModel>?>> dynPic(dynamic id) async {
     final res = await Request().get(
       Api.dynPic,
-      queryParameters: {
-        'id': id,
-        'web_location': 333.1368,
-      },
+      queryParameters: {'id': id, 'web_location': 333.1368},
     );
     if (res.data['code'] == 0) {
       return Success(
@@ -584,7 +586,7 @@ abstract final class DynamicsHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -599,11 +601,9 @@ abstract final class DynamicsHttp {
       },
     );
     if (res.data['code'] == 0) {
-      return Success(
-        DynMentionData.fromJson(res.data['data']).groups,
-      );
+      return Success(DynMentionData.fromJson(res.data['data']).groups);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -616,7 +616,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['data']?['vote_id']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -629,7 +629,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['data']?['vote_id']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -653,7 +653,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['data']?['sid']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -679,7 +679,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['data']?['sid']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -688,16 +688,12 @@ abstract final class DynamicsHttp {
   }) async {
     final res = await Request().get(
       Api.reserveInfo,
-      queryParameters: {
-        'from': 1,
-        'id': sid,
-        'web_location': 333.1365,
-      },
+      queryParameters: {'from': 1, 'id': sid, 'web_location': 333.1365},
     );
     if (res.data['code'] == 0) {
       return Success(ReserveInfoData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -706,9 +702,7 @@ abstract final class DynamicsHttp {
   }) async {
     final res = await Request().get(
       Api.followeeVotes,
-      queryParameters: {
-        'vote_id': voteId,
-      },
+      queryParameters: {'vote_id': voteId},
     );
     if (res.data['code'] == 0) {
       return Success(
@@ -717,7 +711,7 @@ abstract final class DynamicsHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -728,10 +722,7 @@ abstract final class DynamicsHttp {
   }) async {
     final res = await Request().post(
       Api.dynPrivatePubSetting,
-      queryParameters: {
-        'platform': 'web',
-        'csrf': Accounts.main.csrf,
-      },
+      queryParameters: {'platform': 'web', 'csrf': Accounts.main.csrf},
       data: {
         "object_id": jsonEncode({
           "dyn_id": dynId.toString(),
@@ -744,7 +735,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -778,11 +769,7 @@ abstract final class DynamicsHttp {
           "content": {
             "contents": [
               if (rawText != null)
-                {
-                  "raw_text": rawText,
-                  "type": 1,
-                  "biz_id": "",
-                },
+                {"raw_text": rawText, "type": 1, "biz_id": ""},
               ...?extraContent,
             ],
             if (title != null && title.isNotEmpty) 'title': title,
@@ -826,7 +813,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -852,7 +839,7 @@ abstract final class DynamicsHttp {
     if (res.data['code'] == 0) {
       return Success(BubbleData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -862,16 +849,12 @@ abstract final class DynamicsHttp {
   }) async {
     final res = await Request().get(
       Api.dynReaction,
-      queryParameters: {
-        'id': id,
-        'offset': ?offset,
-        'web_location': 333.1369,
-      },
+      queryParameters: {'id': id, 'offset': ?offset, 'web_location': 333.1369},
     );
     if (res.data['code'] == 0) {
       return Success(DynReactionData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }

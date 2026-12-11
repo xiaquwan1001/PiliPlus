@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/msg/im_user_infos/datum.dart';
@@ -38,7 +39,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return Success(MsgReplyData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -60,7 +61,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return Success(MsgAtData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -82,7 +83,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return Success(MsgLikeData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -106,7 +107,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return Success(MsgLikeDetailData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -131,23 +132,21 @@ abstract final class MsgHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
   static Future<LoadingState<void>> msgSysUpdateCursor(int cursor) async {
-    String csrf = Accounts.main.csrf;
-    final res = await Request().get(
+    // 「更新已读游标」是写操作：csrf 不能进 GET query（B4-15）。
+    final res = await Request().post(
       Api.msgSysUpdateCursor,
-      queryParameters: {
-        'csrf': csrf,
-        'cursor': cursor,
-      },
+      data: {'csrf': Accounts.main.csrf, 'cursor': cursor},
+      options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -168,7 +167,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['data']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -191,13 +190,11 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return Success(UploadBfsResData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
-  static Future<LoadingState<void>> createTextDynamic(
-    Object content,
-  ) async {
+  static Future<LoadingState<void>> createTextDynamic(Object content) async {
     String csrf = Accounts.main.csrf;
     Map<String, dynamic> data = await WbiSign.makSign({
       'dynamic_id': 0,
@@ -218,7 +215,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -229,26 +226,17 @@ abstract final class MsgHttp {
   }) async {
     final res = await Request().post(
       Api.removeDynamic,
-      queryParameters: {
-        'platform': 'web',
-        'csrf': Accounts.main.csrf,
-      },
-      data: {
-        "dyn_id_str": dynIdStr,
-        "dyn_type": ?dynType,
-        "rid_str": ?ridStr,
-      },
+      queryParameters: {'platform': 'web', 'csrf': Accounts.main.csrf},
+      data: {"dyn_id_str": dynIdStr, "dyn_type": ?dynType, "rid_str": ?ridStr},
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
-  static Future<LoadingState<void>> removeMsg(
-    Object talkerId,
-  ) async {
+  static Future<LoadingState<void>> removeMsg(Object talkerId) async {
     String csrf = Accounts.main.csrf;
     Map<String, dynamic> data = await WbiSign.makSign({
       'talker_id': talkerId,
@@ -269,14 +257,11 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
-  static Future<LoadingState<void>> delMsgfeed(
-    int tp,
-    dynamic id,
-  ) async {
+  static Future<LoadingState<void>> delMsgfeed(int tp, dynamic id) async {
     String csrf = Accounts.main.csrf;
     final res = await Request().post(
       Api.delMsgfeed,
@@ -293,20 +278,15 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
-  static Future<LoadingState<void>> delSysMsg(
-    Object id,
-  ) async {
+  static Future<LoadingState<void>> delSysMsg(Object id) async {
     String csrf = Accounts.main.csrf;
     final res = await Request().post(
       HttpString.messageBaseUrl + Api.delSysMsg,
-      queryParameters: {
-        'mobi_app': 'android',
-        'csrf': csrf,
-      },
+      queryParameters: {'mobi_app': 'android', 'csrf': csrf},
       data: {
         'csrf': csrf,
         'ids': [id],
@@ -318,7 +298,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -347,7 +327,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -427,7 +407,7 @@ abstract final class MsgHttp {
   //   if (res.data['code'] == 0) {
   //     return const Success(null);
   //   } else {
-  //     return Error(res.data['message']);
+  //     return apiError(res.data);
   //   }
   // }
 
@@ -452,14 +432,12 @@ abstract final class MsgHttp {
         'csrf_token': csrf,
         'csrf': csrf,
       },
-      options: Options(
-        contentType: Headers.formUrlEncodedContentType,
-      ),
+      options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -485,7 +463,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -509,7 +487,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -524,7 +502,6 @@ abstract final class MsgHttp {
         'build': 0,
         'mobi_app': 'web',
         'csrf_token': csrf,
-        'csrf': csrf,
       },
     );
     if (res.data['code'] == 0) {
@@ -534,7 +511,7 @@ abstract final class MsgHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -549,13 +526,12 @@ abstract final class MsgHttp {
         'build': 0,
         'mobi_app': 'web',
         'csrf_token': csrf,
-        'csrf': csrf,
       },
     );
     if (res.data['code'] == 0) {
       return Success(SessionSsData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -571,7 +547,6 @@ abstract final class MsgHttp {
         'build': 0,
         'mobi_app': 'web',
         'csrf_token': csrf,
-        'csrf': csrf,
       },
     );
     if (res.data['code'] == 0) {
@@ -581,7 +556,7 @@ abstract final class MsgHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -598,7 +573,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return Success(SingleUnreadData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -614,7 +589,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return Success(MsgFeedUnreadData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -643,7 +618,7 @@ abstract final class MsgHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }
