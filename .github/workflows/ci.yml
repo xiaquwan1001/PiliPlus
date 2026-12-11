@@ -13,7 +13,7 @@ jobs:
   analyze-and-test:
     name: analyze + test
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -51,8 +51,26 @@ jobs:
           "$HOME/flutter/bin/flutter" --version
         shell: bash
 
-      - name: pub get
-        run: flutter pub get
+      # 本仓代码依赖打好补丁的 SDK（shouldIgnorePointer / shortestSideOf / rawText 等闭源 API
+      # 都是 lib/scripts/*.patch 加进去的）。不跑这一步，analyze 会报上百条 undefined_*。
+      # 与 build.yml 用同一脚本、同一平台参数，可编译即证明本步骤生效。
+      - name: Apply Flutter patches
+        shell: pwsh
+        run: lib/scripts/patch.ps1 android
+
+      # 判据自证：必须实测到补丁痕迹，否则整个 CI 读数是假的。
+      - name: Assert patched SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="${FLUTTER_ROOT:-$HOME/flutter}"
+          grep -q 'bool get shouldIgnorePointer' "$root/packages/flutter/lib/src/widgets/scrollable.dart" \
+            || { echo "::error::SDK 缺 shouldIgnorePointer，补丁未生效 ($root)"; exit 1; }
+          grep -q 'shortestSideOf' "$root/packages/flutter/lib/src/widgets/media_query.dart" \
+            || { echo "::error::SDK 缺 shortestSideOf，补丁未生效 ($root)"; exit 1; }
+          ls -d "$HOME"/.pub-cache/hosted/pub.dev/material_ui-* >/dev/null \
+            || { echo "::error::material_ui 未解析"; exit 1; }
+          echo "patched SDK ok: $root"
 
       - name: analyze lib
         run: flutter analyze --no-pub --no-fatal-infos lib
@@ -60,4 +78,5 @@ jobs:
       - name: test
         run: |
           mapfile -t files < <(find test -name '*_test.dart' ! -name 'deleted_account_test.dart' | sort)
+          echo "测试文件数: ${#files[@]}"
           flutter test --no-pub "${files[@]}"
