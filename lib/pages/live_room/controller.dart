@@ -54,7 +54,8 @@ import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_debounce/easy_throttle.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
+import 'package:flutter/foundation.dart'
+    show kDebugMode, kReleaseMode, visibleForTesting;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -138,6 +139,10 @@ class LiveRoomController extends GetxController
   /// 直播取流的代际闸：每个 `await` 之后都过一遍，关页/新一轮取流后
   /// 在飞的旧响应一律作废。
   final _liveUrlGen = LiveUrlGeneration();
+
+  /// 供测试驱动真实的闸（onClose 关闸 / 迟到响应作废）。
+  @visibleForTesting
+  LiveUrlGeneration get liveUrlGeneration => _liveUrlGen;
 
   /// 当前地址的备用 CDN（`url_info` 里除当前 index 外的其余 host）。
   List<String> _liveBackups = const <String>[];

@@ -164,7 +164,9 @@ void main() {
     expect(server.connections, 1, reason: '第 1 个 host 超时后必须尝试第 2 个 host');
     // token 失效必须有回调（页面据此作废缓存凭证），而不只是一句 toast
     expect(codes, [-111]);
-    expect(toasts, isNotEmpty);
+    // 文案只说事实：「是否重取」由页面决定并各自提示（P2-1），
+    // 流层不再宣称「正在重新获取」而实际不重取。
+    expect(toasts, ['弹幕连接认证失败']);
 
     // 旧 token 不得再拿去做连接尝试：认证失败不消耗重连预算
     await Future<void>.delayed(const Duration(milliseconds: 1300));
