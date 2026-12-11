@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
@@ -80,7 +81,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -112,7 +113,7 @@ abstract final class LiveHttp {
         return Error(e.toString());
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -126,7 +127,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return Success(RoomInfoH5Data.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -154,7 +155,7 @@ abstract final class LiveHttp {
         return Error(e.toString());
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -175,7 +176,7 @@ abstract final class LiveHttp {
         return Error(e.toString());
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -184,15 +185,12 @@ abstract final class LiveHttp {
   }) async {
     final res = await Request().get(
       Api.getLiveEmoticons,
-      queryParameters: {
-        'platform': 'pc',
-        'room_id': roomId,
-      },
+      queryParameters: {'platform': 'pc', 'room_id': roomId},
     );
     if (res.data['code'] == 0) {
       return Success(LiveEmoteData.fromJson(res.data['data']).data);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -246,7 +244,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return Success(LiveIndexData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -263,7 +261,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return Success(LiveFollowData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -324,7 +322,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return Success(LiveSecondData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -344,10 +342,7 @@ abstract final class LiveHttp {
       'statistics': Constants.statisticsApp,
     };
     AppSign.appSign(params);
-    final res = await Request().get(
-      Api.liveAreaList,
-      queryParameters: params,
-    );
+    final res = await Request().get(Api.liveAreaList, queryParameters: params);
     if (res.data['code'] == 0) {
       return Success(
         (res.data['data']?['list'] as List?)
@@ -355,7 +350,7 @@ abstract final class LiveHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -375,10 +370,7 @@ abstract final class LiveHttp {
       'statistics': Constants.statisticsApp,
     };
     AppSign.appSign(params);
-    final res = await Request().get(
-      Api.getLiveFavTag,
-      queryParameters: params,
-    );
+    final res = await Request().get(Api.getLiveFavTag, queryParameters: params);
 
     if (res.data['code'] == 0) {
       return Success(
@@ -388,13 +380,11 @@ abstract final class LiveHttp {
             <AreaItem>[],
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
-  static Future<LoadingState<void>> setLiveFavTag({
-    required String ids,
-  }) async {
+  static Future<LoadingState<void>> setLiveFavTag({required String ids}) async {
     final data = {
       'tags': ids,
       'access_key': Accounts.main.accessKey,
@@ -420,7 +410,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -454,7 +444,7 @@ abstract final class LiveHttp {
         (res.data['data'] as List?)?.map((e) => AreaItem.fromJson(e)).toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -482,14 +472,11 @@ abstract final class LiveHttp {
       'type': type.name,
     };
     AppSign.appSign(params);
-    final res = await Request().get(
-      Api.liveSearch,
-      queryParameters: params,
-    );
+    final res = await Request().get(Api.liveSearch, queryParameters: params);
     if (res.data['code'] == 0) {
       return Success(LiveSearchData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -508,7 +495,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return Success(LiveInfoByUserData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -519,18 +506,13 @@ abstract final class LiveHttp {
     final csrf = Accounts.main.csrf;
     final res = await Request().post(
       Api.liveSetSilent,
-      data: {
-        'type': type,
-        'level': level,
-        'csrf': csrf,
-        'csrf_token': csrf,
-      },
+      data: {'type': type, 'level': level, 'csrf': csrf, 'csrf_token': csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -540,17 +522,13 @@ abstract final class LiveHttp {
     final csrf = Accounts.main.csrf;
     final res = await Request().post(
       Api.addShieldKeyword,
-      data: {
-        'keyword': keyword,
-        'csrf': csrf,
-        'csrf_token': csrf,
-      },
+      data: {'keyword': keyword, 'csrf': csrf, 'csrf_token': csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -560,17 +538,13 @@ abstract final class LiveHttp {
     final csrf = Accounts.main.csrf;
     final res = await Request().post(
       Api.delShieldKeyword,
-      data: {
-        'keyword': keyword,
-        'csrf': csrf,
-        'csrf_token': csrf,
-      },
+      data: {'keyword': keyword, 'csrf': csrf, 'csrf_token': csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -594,7 +568,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return Success(ShieldUserList.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -604,9 +578,12 @@ abstract final class LiveHttp {
     required Object uid,
     Object? anchorId,
   }) async {
+    // 签名参数放 `queryParameters`，与同文件 `sendLiveMsg` 对齐（B4-15）。
+    // 原先放 `data` + `formUrlEncoded`：wbi 签名只能覆盖 query 里的标量，
+    // 签名键集合与实际发送键集合不一致。
     final res = await Request().post(
       Api.liveLikeReport,
-      data: await WbiSign.makSign({
+      queryParameters: await WbiSign.makSign({
         'click_time': clickTime,
         'room_id': roomId,
         'uid': uid,
@@ -614,27 +591,20 @@ abstract final class LiveHttp {
         'web_location': 444.8,
         'csrf': Accounts.heartbeat.csrf,
       }),
-      options: Options(
-        contentType: Headers.formUrlEncodedContentType,
-        extra: {Request.wbiNoReplayExtra: true},
-      ),
+      options: Options(extra: {Request.wbiNoReplayExtra: true}),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
   @pragma('vm:notify-debugger-on-exception')
-  static Future<LoadingState<SuperChatData>> superChatMsg(
-    int roomId,
-  ) async {
+  static Future<LoadingState<SuperChatData>> superChatMsg(int roomId) async {
     final res = await Request().get(
       Api.superChatMsg,
-      queryParameters: {
-        'room_id': roomId,
-      },
+      queryParameters: {'room_id': roomId},
     );
     if (res.data['code'] == 0) {
       try {
@@ -643,7 +613,7 @@ abstract final class LiveHttp {
         return Error('$e\n\n$s');
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -683,7 +653,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -713,7 +683,7 @@ abstract final class LiveHttp {
         return Error('$e\n\n$s');
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -749,7 +719,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -763,7 +733,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return Success(MedalWallData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -793,14 +763,11 @@ abstract final class LiveHttp {
       'page': page,
     };
     AppSign.appSign(params);
-    final res = await Request().get(
-      Api.liveFeedback,
-      queryParameters: params,
-    );
+    final res = await Request().get(Api.liveFeedback, queryParameters: params);
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -811,12 +778,13 @@ abstract final class LiveHttp {
     );
     if (res.data['code'] == 0) {
       try {
-        return Success(res.data['data']['medal_name'] as String);
+        // 链式解包补 null-aware：`data`/`medal_name` 缺一个都不能抛 TypeError（B4-13）。
+        return Success(res.data['data']?['medal_name'] as String?);
       } catch (e) {
         return Error(e.toString());
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -862,7 +830,7 @@ abstract final class LiveHttp {
         return Error(e.toString());
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -903,7 +871,7 @@ abstract final class LiveHttp {
         return Error(e.toString());
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -925,7 +893,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return Success(FansMedalData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -935,15 +903,12 @@ abstract final class LiveHttp {
   }) async {
     final res = await Request().get(
       Api.userMedalInfo,
-      queryParameters: {
-        'uid': uid,
-        'up_uid': upId,
-      },
+      queryParameters: {'uid': uid, 'up_uid': upId},
     );
     if (res.data['code'] == 0) {
       return Success(Medal.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -965,7 +930,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -973,18 +938,13 @@ abstract final class LiveHttp {
     final csrf = Accounts.main.csrf;
     final res = await Request().post(
       Api.takeOffFansMedal,
-      data: {
-        'target_id': 0,
-        'room_id': 0,
-        'csrf_token': csrf,
-        'csrf': csrf,
-      },
+      data: {'target_id': 0, 'room_id': 0, 'csrf_token': csrf, 'csrf': csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -994,17 +954,13 @@ abstract final class LiveHttp {
     final csrf = Accounts.main.csrf;
     final res = await Request().post(
       Api.delFansMedal,
-      data: {
-        'medal_id': medalId,
-        'csrf_token': csrf,
-        'csrf': csrf,
-      },
+      data: {'medal_id': medalId, 'csrf_token': csrf, 'csrf': csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -1013,7 +969,7 @@ abstract final class LiveHttp {
     if (res.data['code'] == 0) {
       return Success(ConfigPlusData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -1024,18 +980,13 @@ abstract final class LiveHttp {
     final csrf = Accounts.main.csrf;
     final res = await Request().post(
       Api.liveEditPlugs,
-      data: {
-        'key': key,
-        'status': status,
-        'csrf_token': csrf,
-        'csrf': csrf,
-      },
+      data: {'key': key, 'status': status, 'csrf_token': csrf, 'csrf': csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }

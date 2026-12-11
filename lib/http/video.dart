@@ -6,6 +6,7 @@ import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
@@ -43,6 +44,15 @@ import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:protobuf/protobuf.dart';
+
+/// `replyDel`（删评论）失败分支的取文案规则（B4-05）。
+///
+/// 原先任何非 0 码都返回常量「请退出账号后重新登录」：`-352`（风控校验失败）、
+/// `12002`（评论已删除）、`-101`（未登录）折叠成同一条误导提示，把服务端/风控
+/// 的原因全部归昝成「用户登录态坏了」。现在按码给文案：码表命中的码用码表
+/// 文案，其余用服务端 message，`code` 一并带到 [Error.code]，页面要分支时不必
+/// 猜文案。抽成纯函数是为了能单测（[res] 的结构与 dio 一致）。
+Error replyDelOutcome(dynamic res) => apiError(res);
 
 /// view层根据 status 判断渲染逻辑
 abstract final class VideoHttp {
@@ -105,7 +115,8 @@ abstract final class VideoHttp {
     );
     if (res.data['code'] == 0) {
       List<RcmdVideoItemModel> list = <RcmdVideoItemModel>[];
-      for (final i in res.data['data']['item']) {
+      // 链式解包补 null-aware：`data`/`item` 缺一个也不能抛 TypeError（B4-13）。
+      for (final i in res.data['data']?['item'] ?? const []) {
         //过滤掉live与ad，以及拉黑用户
         if (_filterWebRcmd(i)) continue;
         final videoItem = RcmdVideoItemModel.fromJson(i);
@@ -115,7 +126,7 @@ abstract final class VideoHttp {
       }
       return Success(list);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -211,7 +222,7 @@ abstract final class VideoHttp {
       }
       return Success(list);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -244,7 +255,7 @@ abstract final class VideoHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -396,7 +407,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(VideoDetailData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -410,7 +421,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(VideoRelation.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -431,7 +442,7 @@ abstract final class VideoHttp {
           : items?.toList();
       return Success(list);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -446,7 +457,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(PgcLCF.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -470,7 +481,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -495,7 +506,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(PgcTriple.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -527,7 +538,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(UgcTriple.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -544,7 +555,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['data']['toast']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -596,7 +607,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -624,7 +635,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -679,7 +690,7 @@ abstract final class VideoHttp {
         return const Success(null);
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -702,7 +713,7 @@ abstract final class VideoHttp {
       await replyCache?.delete(rpid.toString());
       return const Success(null);
     } else {
-      return const Error('请退出账号后重新登录');
+      return replyDelOutcome(res.data);
     }
   }
 
@@ -756,19 +767,28 @@ abstract final class VideoHttp {
       }
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
-  static Future<void> roomEntryAction({required Object roomId}) {
+  // 下面四个写接口原先是 `static Future<void>`：`Request().post` 返回的
+  // [Response] 被直接赋给 `Future<void>`，非 0 返回码全被丢掉（B4-11）。
+  // 改成 `Future<Response>` 后调用点仍可忽略返回值，但需要时能拿到响应码。
+  // csrf 必须走请求体：原先放 `queryParameters` 里，等于把凭据写进 URL
+  // （访问日志 / 代理日志可见），与同仓其它写接口不一致（B4-15）。
+  static Future<Response> roomEntryAction({required Object roomId}) {
     return Request().post(
       Api.roomEntryAction,
-      queryParameters: {'csrf': Accounts.heartbeat.csrf},
-      data: {'room_id': roomId, 'platform': 'pc'},
+      data: {
+        'room_id': roomId,
+        'platform': 'pc',
+        'csrf': Accounts.heartbeat.csrf,
+      },
+      options: Options(contentType: Headers.formUrlEncodedContentType),
     );
   }
 
-  static Future<void> historyReport({
+  static Future<Response> historyReport({
     required Object aid,
     required Object type,
   }) {
@@ -780,7 +800,7 @@ abstract final class VideoHttp {
   }
 
   // 视频播放进度
-  static Future<void> heartBeat({
+  static Future<Response> heartBeat({
     Object? aid,
     Object? bvid,
     required Object cid,
@@ -807,7 +827,7 @@ abstract final class VideoHttp {
     );
   }
 
-  static Future<void> medialistHistory({
+  static Future<Response> medialistHistory({
     required int desc,
     required Object oid,
     required Object upperMid,
@@ -832,9 +852,10 @@ abstract final class VideoHttp {
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
-      return Success(res.data['result']['toast']);
+      // `result`/`toast` 缺一个都不能抛 TypeError ⇒ 空串（B4-13）。
+      return Success(res.data['result']?['toast']?.toString() ?? '');
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -846,9 +867,9 @@ abstract final class VideoHttp {
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
-      return Success(res.data['result']['toast']);
+      return Success(res.data['result']?['toast']?.toString() ?? '');
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -866,9 +887,9 @@ abstract final class VideoHttp {
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
-      return Success(res.data['result']['toast']);
+      return Success(res.data['result']?['toast']?.toString() ?? '');
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -884,9 +905,9 @@ abstract final class VideoHttp {
       queryParameters: {'aid': aid, 'bvid': bvid, 'cid': cid},
     );
     if (res.data['code'] == 0) {
-      return Success(res.data['data']['total']);
+      return Success(res.data['data']?['total']?.toString() ?? '');
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -910,7 +931,7 @@ abstract final class VideoHttp {
         return Error(null, code: dataCode);
       }
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -935,7 +956,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(PlayInfoData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -973,7 +994,7 @@ abstract final class VideoHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -996,7 +1017,7 @@ abstract final class VideoHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -1019,7 +1040,7 @@ abstract final class VideoHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -1031,7 +1052,6 @@ abstract final class VideoHttp {
     final res = await Request().get(
       Api.archiveNoteList,
       queryParameters: {
-        'csrf': Accounts.main.csrf,
         'oid': oid,
         'oid_type': 0,
         'pn': page,
@@ -1042,7 +1062,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(VideoNoteData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -1068,7 +1088,7 @@ abstract final class VideoHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -1092,7 +1112,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(PopularSeriesOneData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -1117,7 +1137,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(PopularPreciousData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -1147,7 +1167,7 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       return Success(PlayUrlModel.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -1178,6 +1198,6 @@ abstract final class VideoHttp {
         return const Error(null);
       }
     }
-    return Error(res.data['message']);
+    return apiError(res.data);
   }
 }

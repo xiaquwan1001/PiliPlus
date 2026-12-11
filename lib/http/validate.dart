@@ -1,4 +1,5 @@
 import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -8,20 +9,14 @@ abstract final class ValidateHttp {
   static Future<LoadingState<Map?>> gaiaVgateRegister(String vVoucher) async {
     final res = await Request().post(
       Api.gaiaVgateRegister,
-      queryParameters: {
-        if (Accounts.main.isLogin) 'csrf': Accounts.main.csrf,
-      },
-      data: {
-        'v_voucher': vVoucher,
-      },
-      options: Options(
-        contentType: Headers.formUrlEncodedContentType,
-      ),
+      queryParameters: {if (Accounts.main.isLogin) 'csrf': Accounts.main.csrf},
+      data: {'v_voucher': vVoucher},
+      options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return Success(res.data['data']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -33,9 +28,7 @@ abstract final class ValidateHttp {
   }) async {
     final res = await Request().post(
       Api.gaiaVgateValidate,
-      queryParameters: {
-        if (Accounts.main.isLogin) 'csrf': Accounts.main.csrf,
-      },
+      queryParameters: {if (Accounts.main.isLogin) 'csrf': Accounts.main.csrf},
       data: {
         'challenge': challenge,
         'seccode': seccode,
@@ -46,7 +39,7 @@ abstract final class ValidateHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['data']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }

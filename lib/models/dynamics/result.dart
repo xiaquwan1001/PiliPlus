@@ -12,6 +12,43 @@ import 'package:PiliPlus/utils/parse_int.dart';
 import 'package:PiliPlus/utils/parse_string.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
+/// 「空页自动续翻」的深度上限（见 [selfPagingDecision]）。
+const int selfPagingMaxDepth = 8;
+
+/// 自递归续翻的判定结果（B4-08）。
+enum SelfPagingDecision {
+  /// 不再续翻：`loadNext` 没置位，或服务端给的 `offset` 与请求时相同 / 为空
+  /// （再发一次只会拿到同一页）。
+  stop,
+
+  /// 续翻下一页。
+  fetchNext,
+
+  /// 已经连发 [selfPagingMaxDepth] 页空页：停。
+  depthExceeded,
+}
+
+/// 判定 `memberDynamic` / `followDynamic` 的空页自递归要不要再发一页（B4-08）。
+///
+/// 两条自递归原先只判 `data.loadNext == true`：既没有深度上限，也不看服务端
+/// 给的 `offset` 有没有前进。服务端持续回 `has_more=true` 而 `offset` 不动时
+/// 就是无限请求 + 无限递归（每层一个栈帧、一次网络请求）。
+SelfPagingDecision selfPagingDecision({
+  required bool? loadNext,
+  required String? currentOffset,
+  required String? nextOffset,
+  required int depth,
+  int maxDepth = selfPagingMaxDepth,
+}) {
+  if (loadNext != true) return SelfPagingDecision.stop;
+  final next = nextOffset;
+  if (next == null || next.isEmpty || next == currentOffset) {
+    return SelfPagingDecision.stop;
+  }
+  if (depth >= maxDepth) return SelfPagingDecision.depthExceeded;
+  return SelfPagingDecision.fetchNext;
+}
+
 class DynamicsDataModel {
   bool? hasMore;
   List<DynamicItemModel>? items;
@@ -84,9 +121,11 @@ class DynamicsDataModel {
         }
         items!.add(item);
       }
-      // filtered all
-      if (items!.isEmpty) {
-        loadNext = hasMore;
+      // filtered all：整页条目都被过滤掉且还有更多时才置位。没给新 offset
+      // 就不置位——置了只会让调用方原地重发同一页（B4-08）。
+      if (items!.isEmpty && hasMore == true) {
+        final nextOffset = json['offset']?.toString();
+        loadNext = nextOffset != null && nextOffset.isNotEmpty;
       }
     }
 

@@ -12,6 +12,19 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:collection/collection.dart';
 
+/// 取播放地址失败（[DownloadHttp.getVideoUrl]）。
+///
+/// 原先那里是 `throw res.toString()`：抛的是 `String`，不是 [Exception]，
+/// `catch (e)` 里既拿不到堆栈也不能按类型区分「业务失败」与「解析失败」（B4-14）。
+class DownloadUrlException implements Exception {
+  const DownloadUrlException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 abstract final class DownloadHttp {
   static const String referer = "https://www.bilibili.com/";
   static const String userAgent = "Bilibili Freedoooooom/MarkII";
@@ -56,7 +69,8 @@ abstract final class DownloadHttp {
           dash.video!,
           entry.preferedVideoQuality,
           response.acceptQuality,
-          response.supportFormats!,
+          // `supportFormats` 可能缺失（低清 / 老接口）：空表也比 `!` 崩掉好。
+          response.supportFormats ?? const <FormatItem>[],
           Pref.preferCodecs,
         );
         final videoUrl = VideoUtils.getCdnUrl(videoDash.playUrls);
@@ -110,17 +124,25 @@ abstract final class DownloadHttp {
               dashDrmType: 0,
             ),
           ];
-          entry.hasDashAudio = true;
         }
+        // dash 分支按本轮实际有无音轨决定；只置位不复位会在重试 / 重下时
+        // 沿用上一轮的值（B4-14）。
+        entry.hasDashAudio = audioFileList != null;
         return Type2(
-          duration: dash.duration!,
+          duration: dash.duration ?? 0,
           video: [videoFile],
           audio: audioFileList,
           referer: referer,
           userAgent: userAgent,
         );
       } else {
-        final first = response.durl!.first;
+        // durl（非 dash）没有独立音轨：必须显式清零，否则重试会沿用上一轮（B4-14）。
+        entry.hasDashAudio = false;
+        final durl = response.durl;
+        if (durl == null || durl.isEmpty) {
+          throw const DownloadUrlException('播放地址缺少分段（既无 dash 也无 durl）');
+        }
+        final first = durl.first;
         final List<Type1Segment> segmentList = [
           Type1Segment(
             backupUrls: [],
@@ -147,10 +169,7 @@ abstract final class DownloadHttp {
           ..qualityPithyDescription = description;
 
         final List<Type1PlayerCodecConfig> playerCodecConfigList = [
-          Type1PlayerCodecConfig(
-            player: "IJK_PLAYER",
-            useIjkMediaCodec: false,
-          ),
+          Type1PlayerCodecConfig(player: "IJK_PLAYER", useIjkMediaCodec: false),
           Type1PlayerCodecConfig(
             player: "ANDROID_PLAYER",
             useIjkMediaCodec: false,
@@ -172,7 +191,7 @@ abstract final class DownloadHttp {
           marlinToken: '',
           videoCodecId: 0,
           videoProject: true,
-          format: response.format!,
+          format: response.format ?? '',
           playerError: 0,
           needVip: false,
           needLogin: false,
@@ -182,7 +201,7 @@ abstract final class DownloadHttp {
         );
       }
     } else {
-      throw res.toString();
+      throw DownloadUrlException(res.toString());
     }
   }
 }

@@ -16,8 +16,9 @@ abstract final class FollowHttp {
     final res = await Request().get(
       Api.followings,
       queryParameters: {
-        'vmid': vmid,
-        'pn': pn,
+        // 同 [FanHttp.fans]：可选参数走 null-aware 元素，不能编成裸键（B4-12）。
+        'vmid': ?vmid,
+        'pn': ?pn,
         'ps': ps,
         'order': 'desc',
         'order_type': orderType,
@@ -26,7 +27,7 @@ abstract final class FollowHttp {
     if (res.data['code'] == 0) {
       return Success(FollowData.fromJson(res.data['data']));
     } else {
-      return Error(errorMsg[res.data['code']] ?? res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -39,16 +40,13 @@ abstract final class FollowHttp {
         'x-bili-device-req-json':
             '{"platform":"web","device":"pc","spmid":"333.1387"}',
       },
-      data: {
-        'tagids': tagids,
-        'csrf': Accounts.main.csrf,
-      },
+      data: {'tagids': tagids, 'csrf': Accounts.main.csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }

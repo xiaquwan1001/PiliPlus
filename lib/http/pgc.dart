@@ -1,4 +1,5 @@
 import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/pgc_review_type.dart';
@@ -33,7 +34,7 @@ abstract final class PgcHttp {
     if (res.data['code'] == 0) {
       return Success(PgcIndexResult.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -53,7 +54,7 @@ abstract final class PgcHttp {
     if (res.data['code'] == 0) {
       return Success(PgcIndexConditionData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -79,14 +80,15 @@ abstract final class PgcHttp {
         'season_type': 1,
         'pagesize': 20,
         'type': 1,
-        'page': page,
+        // `page` 可空：可选参数走 null-aware 元素，否则 dio 编成裸键 `page`（B4-12）。
+        'page': ?page,
         'index_type': ?indexType,
       },
     );
     if (res.data['code'] == 0) {
       return Success(PgcIndexResult.fromJson(res.data['data']).list);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -97,16 +99,12 @@ abstract final class PgcHttp {
   }) async {
     final res = await Request().get(
       Api.pgcTimeline,
-      queryParameters: {
-        'types': types,
-        'before': before,
-        'after': after,
-      },
+      queryParameters: {'types': types, 'before': before, 'after': after},
     );
     if (res.data['code'] == 0) {
       return Success(PgcTimeline.fromJson(res.data).result);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -129,7 +127,7 @@ abstract final class PgcHttp {
     if (res.data['code'] == 0) {
       return Success(PgcReviewData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -150,7 +148,7 @@ abstract final class PgcHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -171,7 +169,7 @@ abstract final class PgcHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -195,7 +193,7 @@ abstract final class PgcHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -219,7 +217,7 @@ abstract final class PgcHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -239,7 +237,7 @@ abstract final class PgcHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -251,7 +249,7 @@ abstract final class PgcHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['result']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }

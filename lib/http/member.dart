@@ -91,7 +91,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(SpaceArticleData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -101,18 +101,14 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.seasonSeries,
-      queryParameters: {
-        'mid': mid,
-        'page_num': pn,
-        'page_size': 10,
-      },
+      queryParameters: {'mid': mid, 'page_num': pn, 'page_size': 10},
     );
     if (res.data['code'] == 0) {
       return Success(
         SpaceSsData.fromJson(res.data['data']?['items_lists'] ?? {}),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -162,7 +158,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(SpaceArchiveData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -183,7 +179,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(SpaceAudioData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -203,7 +199,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(SpaceCheeseData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -246,7 +242,7 @@ abstract final class MemberHttp {
   //   if (res.data['code'] == 0) {
   //     return Success(res.data['data']);
   //   } else {
-  //     return Error(res.data['message']);
+  //     return apiError(res.data);
   //   }
   // }
 
@@ -279,7 +275,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(SpaceData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -313,7 +309,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(MemberInfoModel.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -325,7 +321,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['data']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -334,15 +330,12 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.memberCardInfo,
-      queryParameters: {
-        'mid': mid,
-        'photo': false,
-      },
+      queryParameters: {'mid': mid, 'photo': false},
     );
     if (res.data['code'] == 0) {
       return Success(MemberCardInfoData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -387,7 +380,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(SearchArchiveData.fromJson(res.data['data']));
     } else {
-      return Error(errorMsg[res.data['code']] ?? res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -430,7 +423,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(SeasonWebData.fromJson(res.data['data']));
     } else {
-      return Error(errorMsg[res.data['code']] ?? res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -439,6 +432,22 @@ abstract final class MemberHttp {
   static Future<LoadingState<DynamicsDataModel>> memberDynamic({
     String? offset,
     required int mid,
+    CancelToken? cancelToken,
+  }) => _memberDynamicPage(
+    offset: offset,
+    mid: mid,
+    cancelToken: cancelToken,
+    depth: 0,
+  );
+
+  /// 「整页都被过滤掉但 `has_more=true`」时的自递归续翻（对外入口
+  /// [memberDynamic]）。[depth] 与 [CancelToken] 透传每一层（B4-08）：
+  /// 原先没有深度上限，`offset` 不前进时会无限请求。
+  static Future<LoadingState<DynamicsDataModel>> _memberDynamicPage({
+    required String? offset,
+    required int mid,
+    required CancelToken? cancelToken,
+    required int depth,
   }) async {
     String dmImgStr = Utils.base64EncodeRandomString(16, 64);
     String dmCoverImgStr = Utils.base64EncodeRandomString(32, 128);
@@ -459,6 +468,7 @@ abstract final class MemberHttp {
     final res = await Request().get(
       Api.memberDynamic,
       queryParameters: params,
+      cancelToken: cancelToken,
       options: Options(
         headers: {
           'user-agent': BrowserUa.pc,
@@ -470,15 +480,27 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       try {
         DynamicsDataModel data = DynamicsDataModel.fromJson(res.data['data']);
-        if (data.loadNext == true) {
-          return await memberDynamic(offset: data.offset, mid: mid);
+        if (selfPagingDecision(
+              loadNext: data.loadNext,
+              currentOffset: offset,
+              nextOffset: data.offset,
+              depth: depth,
+            ) ==
+            SelfPagingDecision.fetchNext) {
+          return await _memberDynamicPage(
+            offset: data.offset,
+            mid: mid,
+            cancelToken: cancelToken,
+            depth: depth + 1,
+          );
         }
+        data.loadNext = false;
         return Success(data);
       } catch (e, s) {
         return Error('$e\n\n$s');
       }
     } else {
-      return Error(errorMsg[res.data['code']] ?? res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -502,7 +524,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(DynamicsDataModel.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -516,7 +538,7 @@ abstract final class MemberHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -526,16 +548,13 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().post(
       isAdd ? Api.addSpecial : Api.delSpecial,
-      data: {
-        'fid': fid,
-        'csrf': Accounts.main.csrf,
-      },
+      data: {'fid': fid, 'csrf': Accounts.main.csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -558,7 +577,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -591,7 +610,7 @@ abstract final class MemberHttp {
         ),
       );
     } else {
-      return Error(errorMsg[res.data['code']] ?? res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -602,16 +621,18 @@ abstract final class MemberHttp {
         'x-bili-device-req-json':
             '{"platform":"web","device":"pc","spmid":"333.1387"}',
       },
-      data: {
-        'tag': tagName,
-        'csrf': Accounts.main.csrf,
-      },
+      data: {'tag': tagName, 'csrf': Accounts.main.csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
-      return Success(res.data['data']['tagid']);
+      // 链式解包补 null-aware：`data`/`tagid` 缺一个都不能抛 TypeError（B4-13）。
+      final tagid = res.data['data']?['tagid'];
+      if (tagid is int) {
+        return Success(tagid);
+      }
+      return const Error('创建分组失败');
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -625,17 +646,13 @@ abstract final class MemberHttp {
         'x-bili-device-req-json':
             '{"platform":"web","device":"pc","spmid":"333.1387"}',
       },
-      data: {
-        'tagid': tagid,
-        'name': name,
-        'csrf': Accounts.main.csrf,
-      },
+      data: {'tagid': tagid, 'name': name, 'csrf': Accounts.main.csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -646,16 +663,13 @@ abstract final class MemberHttp {
         'x-bili-device-req-json':
             '{"platform":"web","device":"pc","spmid":"333.1387"}',
       },
-      data: {
-        'tagid': tagid,
-        'csrf': Accounts.main.csrf,
-      },
+      data: {'tagid': tagid, 'csrf': Accounts.main.csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -669,7 +683,7 @@ abstract final class MemberHttp {
             .toList(),
       );
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -682,7 +696,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(res.data['data']);
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -715,7 +729,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(FollowData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -738,7 +752,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(SpaceOpusData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -756,13 +770,12 @@ abstract final class MemberHttp {
         'privilege_type': ?privilegeType,
         'mobi_app': 'web',
         'web_location': 333.1196,
-        if (Accounts.main.isLogin) 'csrf': Accounts.main.csrf,
       },
     );
     if (res.data['code'] == 0) {
       return Success(UpowerRankData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -772,16 +785,12 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.coinArc,
-      queryParameters: {
-        'pn': page,
-        'ps': 20,
-        'vmid': mid,
-      },
+      queryParameters: {'pn': page, 'ps': 20, 'vmid': mid},
     );
     if (res.data['code'] == 0) {
       return Success(CoinLikeArcData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -791,16 +800,12 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.likeArc,
-      queryParameters: {
-        'pn': page,
-        'ps': 20,
-        'vmid': mid,
-      },
+      queryParameters: {'pn': page, 'ps': 20, 'vmid': mid},
     );
     if (res.data['code'] == 0) {
       return Success(CoinLikeArcData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -830,7 +835,7 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       return Success(SpaceShopData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 
@@ -840,16 +845,12 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.memberGuard,
-      queryParameters: {
-        'page': page,
-        'page_size': 20,
-        'ruid': ruid,
-      },
+      queryParameters: {'page': page, 'page_size': 20, 'ruid': ruid},
     );
     if (res.data['code'] == 0) {
       return Success(MemberGuardData.fromJson(res.data['data']));
     } else {
-      return Error(res.data['message']);
+      return apiError(res.data);
     }
   }
 }
