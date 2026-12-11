@@ -92,5 +92,11 @@ void main() {
     expect(intentAt, isNonNegative, reason: 'pause() 里找不到意图记账');
     expect(awaitAt, isNonNegative, reason: 'pause() 里找不到播放器暂停');
     expect(intentAt, lessThan(awaitAt));
+    // 注入钩子的生产 fallback 必须仍是真实播放器暂停（REVIEW-B5 §5-4）。
+    expect(
+      body,
+      contains('debugPausePlayer ?? _videoPlayerController?.pause'),
+      reason: '生产 fallback 被改成 null 就等于永远不暂停播放器',
+    );
   });
 }

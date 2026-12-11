@@ -90,6 +90,28 @@ void main() {
       // 别组的排队条目仍在队首，等当前这条下完自然接手。
       expect(service.waitDownloadQueue.single, same(queuedOther));
     });
+
+    test('当前条目处于暂停（非在飞）：删别组不得静默恢复用户暂停的队列', () async {
+      final service = _QueueService();
+      final otherGroup = '${tmp.path}/300';
+      File('$otherGroup/c_3/entry.json').createSync(recursive: true);
+      final paused = entry(1, dir: '${tmp.path}/100');
+      final queued = entry(2, dir: '${tmp.path}/200');
+
+      service
+        ..waitDownloadQueue.addAll([paused, queued])
+        ..curDownload.value = paused
+        ..curDownload.value!.status = DownloadStatus.pause;
+
+      await service.deletePage(pageDirPath: otherGroup);
+
+      expect(
+        service.started,
+        isEmpty,
+        reason: '用户暂停的队列不得因删除别组而自行重启（REVIEW-B5 §P2-1）',
+      );
+      expect(service.waitDownloadQueue, containsAll([paused, queued]));
+    });
   });
 
   group('_completeDownload 写盘失败（P3-3）', () {

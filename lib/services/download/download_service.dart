@@ -1003,6 +1003,7 @@ class DownloadService extends GetxService {
       ...downloadList.where((e) => e.pageDirPath == pageDirPath),
       ...waitDownloadQueue.where((e) => e.pageDirPath == pageDirPath),
     };
+    final hadCurrent = curDownload.value != null;
     for (final entry in entries) {
       await deleteDownload(
         entry: entry,
@@ -1019,9 +1020,10 @@ class DownloadService extends GetxService {
     if (refresh) {
       flagNotifier.refresh();
     }
-    // 删掉的正好是「正在下载的那一组」时队列停在原地，这里接手；
-    // 当前还有别的在飞任务（删的是别组）就别抢它的队列。
-    if (curDownload.value?.status.isDownloading != true) {
+    // 只接手「这一删把自己的在飞任务清掉了」的场景：`hadCurrent && 现在为空`。
+    // 当前条目处于 pause/wait 时 `isDownloading == false`，但它仍是用户可见的
+    // 当前条目——旧写法会在这里静默恢复用户暂停的队列（Batch5 REVIEW-B5 §P2-1）。
+    if (hadCurrent && curDownload.value == null) {
       nextDownload();
     }
   }
