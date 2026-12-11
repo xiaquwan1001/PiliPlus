@@ -144,14 +144,17 @@ final class _DynamicPaletteLifecycleObserver with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // 生命周期回调是同步签名，未来得及 await：失败分支已在 initPlatformState 内
-    // 处理（取不到 palette 时自己关掉 dynamicColor 设置）。
+    // 生命周期回调是同步签名，`onAppLifecycleState` 的 Future 只能丢弃：
+    // 平台异常与 missing plugin 已由 `initPlatformState`/`OptionalMethodChannel`
+    // 处理，这里只为其余异步异常兜底，避免变成未捕获的 zone 错误。
     MyApp.onAppLifecycleState(
       state,
       isDynamicColor: () => Pref.dynamicColor,
       refreshPalette: MyApp.refreshDynamicPalette,
       applyTheme: Get.updateMyAppTheme,
-    );
+    ).catchError((Object e, StackTrace s) {
+      if (kDebugMode) debugPrint('resume palette refresh failed: $e');
+    });
   }
 }
 
