@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,15 +27,18 @@ class _RecordingLiveRoomController extends LiveRoomController {
   String? nextUrl;
 
   @override
-  Future<void> queryLiveUrl({
+  Future<bool> queryLiveUrl({
     bool autoFullScreenFlag = false,
     bool initPlayer = true,
+    LiveQuality? qn,
   }) async {
     queryCalls += 1;
     initPlayerFlags.add(initPlayer);
     if (nextUrl case final url?) {
       videoUrl = url;
+      return true;
     }
+    return false;
   }
 
   @override

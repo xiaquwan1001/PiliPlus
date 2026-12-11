@@ -85,7 +85,7 @@ void main() {
     }
 
     test('queryLiveUrl 的三条失败路径都写 lastPlayerError，对话框主按钮改为重试', () {
-      final body = slice('Future<void> queryLiveUrl({', to: 'late List<Stream> stream;');
+      final body = slice('Future<bool> queryLiveUrl({', to: 'late List<Stream> stream;');
 
       expect(
         body.contains('_failToLoadLiveUrl'),

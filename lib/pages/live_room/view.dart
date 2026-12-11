@@ -247,14 +247,25 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   }
 
   void playerListener(PlayerStatus status) {
-    if (status.isPlaying) {
+    if (shouldStartDm(
+      status: status,
+      pageVisible: plPlayerController.visible,
+    )) {
       liveController
         ..danmakuController?.resume()
         ..startService();
-    } else {
+    } else if (shouldStopDm(
+      status: status,
+      userPaused: plPlayerController.userPaused,
+      pageVisible: plPlayerController.visible,
+    )) {
       liveController
         ..danmakuController?.pause()
         ..stopService();
+    } else if (!status.isPlaying) {
+      // 缓存/系统/切后台导致的 playing=false：只停弹幕动画，
+      // 不断开 WS、不停计时器（F1-08）
+      liveController.danmakuController?.pause();
     }
   }
 
