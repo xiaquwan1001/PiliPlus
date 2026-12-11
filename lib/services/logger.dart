@@ -116,6 +116,14 @@ final logger = Logger(
 abstract final class LoggerUtils {
   static File? _logFile;
 
+  /// 轮转失败计数（只增不清）：用于观测「日志静默失效」。
+  @visibleForTesting
+  static int rotateFailureCount = 0;
+
+  /// 直接指定当前日志文件（单测用，[null] 清空缓存）。
+  @visibleForTesting
+  static void setLogFileForTest(File? file) => _logFile = file;
+
   static Timer? _rotateTimer;
 
   static Future<File> getLogsPath() async {
@@ -168,7 +176,11 @@ abstract final class LoggerUtils {
         await rotateLogIfNeeded(basePath: file.path);
         return file.open(mode: FileMode.writeOnlyAppend);
       });
-    } catch (_) {}
+    } catch (e, s) {
+      // 别静默吞：轮转失败会连带影响后续写入，至少留痕 + 可观测计数
+      rotateFailureCount++;
+      debugPrint('日志轮转失败（累计 $rotateFailureCount 次）：$e\n$s');
+    }
   }
 
   static Future<bool> clearLogs() async {

@@ -492,7 +492,9 @@ class LiveMessageStream {
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _teardown();
-    toast('弹幕连接认证失败，正在重新获取弹幕凭证');
+    // 重取与否由页面决定（它会发一条与自身行为一致的提示），
+    // 这里只说事实，避免出现「正在重新获取」但实际不重取的文案。
+    toast('弹幕连接认证失败');
     onAuthFailed?.call(code);
   }
 

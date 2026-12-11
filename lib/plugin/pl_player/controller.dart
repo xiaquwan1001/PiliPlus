@@ -62,7 +62,7 @@ import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter/services.dart'
     show DeviceOrientation, HapticFeedback, KeyDownEvent;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -87,6 +87,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   VideoController? _videoController;
 
   static PlPlayerController? _instance;
+
+  /// 测试注入：替代 `_videoPlayerController.pause()`。生产环境恒为 null，
+  /// 离线单测用它驱动 [pauseIfExists] 的真实接线（P2-2a / B2-01）：
+  /// 缓冲期（`playerStatus == .paused`）的通知栏/拔耳机暂停必须真的落到
+  /// 播放器，且 `_pauseIntent` 记账早于这个 await。
+  @visibleForTesting
+  static Future<void> Function()? debugPausePlayer;
+
+  /// 测试可读写的 `_pauseIntent`（`userPaused` 的唯一来源）。生产代码不读它，
+  /// 仅供离线单测在用例间复位意图位。
+  @visibleForTesting
+  PauseIntent get debugPauseIntent => _pauseIntent;
 
   PlayerStatus playerStatus = .paused;
 
@@ -1885,7 +1897,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // 意图先记账再 await 播放器：mpv 已销毁/缓冲期时 `pause()` 可能抛错或拖住，
     // 记为系统暂停会把用户按下的暂停吞掉（缓冲填满后自动续播）。
     _pauseIntent.onPause(source);
-    await _videoPlayerController?.pause();
+    final pausePlayer = debugPausePlayer ?? _videoPlayerController?.pause;
+    if (pausePlayer != null) {
+      await pausePlayer();
+    }
     playerStatus = .paused;
 
     // 主动暂停时让出音频焦点

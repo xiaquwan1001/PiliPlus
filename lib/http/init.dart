@@ -16,6 +16,7 @@ import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:brotli/brotli.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
@@ -368,6 +369,68 @@ class Request {
     );
   }
 
+  /// wbi 风控失败码：命中即作废旧 key 并重放一次。
+  @visibleForTesting
+  static const wbiRiskCode = -352;
+
+  /// 统一请求出口的 wbi 自愈：
+  /// [send] 的响应命中 [wbiRiskCode] 且本次请求带 wbi 签名（参数里有 `w_rid`）时，
+  /// `invalidate()` 后重新取 key、重算 `wts`/`w_rid` 并**重放一次**；重放结果原样
+  /// 返回，不再第二次重放（防抖 + 防死循环）。非 wbi 请求完全不碰。
+  ///
+  /// 重放阶段的取 key 失败折成 `{code: -352, message: <error_msg 文案>}` 的伪
+  /// Response（与 [dioErrorResponse] 同一口径），[WbiKeyUnavailable] 不许冒到 UI。
+  @visibleForTesting
+  static Future<Response> withWbiRecovery({
+    required Map<String, dynamic>? queryParameters,
+    required Object? data,
+    required Future<Response> Function() send,
+  }) async {
+    final res = await send();
+    final signed = _wbiSignedParams(queryParameters, data);
+    final body = res.data;
+    if (signed == null || body is! Map || body['code'] != wbiRiskCode) {
+      return res;
+    }
+    await WbiSign.invalidate();
+    try {
+      await _resign(signed);
+    } on WbiKeyUnavailable {
+      return Response(
+        data: {'code': wbiRiskCode, 'message': errorMessage(wbiRiskCode)},
+        statusCode: -1,
+        requestOptions: res.requestOptions,
+      );
+    }
+    return send();
+  }
+
+  /// wbi 签名落在哪：query（绝大多数接口）或 body（`msg` / `live` 走 `data:`）。
+  static Map<dynamic, dynamic>? _wbiSignedParams(
+    Map<String, dynamic>? queryParameters,
+    Object? data,
+  ) {
+    if (queryParameters != null && queryParameters.containsKey('w_rid')) {
+      return queryParameters;
+    }
+    if (data is Map && data.containsKey('w_rid')) return data;
+    return null;
+  }
+
+  /// 就地重签：写回同一个参数对象，[withWbiRecovery] 的 `send` 闭包复用它。
+  static Future<void> _resign(Map<dynamic, dynamic> params) async {
+    final mixinKey = await WbiSign.getWbiKeys();
+    if (mixinKey.isEmpty) throw const WbiKeyUnavailable();
+    final resignable = <String, Object>{
+      for (final MapEntry(:key, :value) in params.entries)
+        if (key is String && value != null && key != 'w_rid' && key != 'wts')
+          key: value as Object,
+    };
+    WbiSign.encWbi(resignable, mixinKey);
+    params['wts'] = resignable['wts'];
+    params['w_rid'] = resignable['w_rid'];
+  }
+
   /*
    * get请求
    */
@@ -376,19 +439,27 @@ class Request {
     Map<String, dynamic>? queryParameters,
     Options? options,
     CancelToken? cancelToken,
-  }) async {
-    try {
-      return normalizeResponse(
-        await dio.get<T>(
-          url,
-          queryParameters: queryParameters,
-          options: options,
-          cancelToken: cancelToken,
-        ),
-      );
-    } on DioException catch (e) {
-      return dioErrorResponse(e);
+  }) {
+    Future<Response> send() async {
+      try {
+        return normalizeResponse(
+          await dio.get<T>(
+            url,
+            queryParameters: queryParameters,
+            options: options,
+            cancelToken: cancelToken,
+          ),
+        );
+      } on DioException catch (e) {
+        return dioErrorResponse(e);
+      }
     }
+
+    return withWbiRecovery(
+      queryParameters: queryParameters,
+      data: null,
+      send: send,
+    );
   }
 
   /*
@@ -400,22 +471,29 @@ class Request {
     Map<String, dynamic>? queryParameters,
     Options? options,
     CancelToken? cancelToken,
-  }) async {
-    // if (kDebugMode) debugPrint('post-data: $data');
-    try {
-      return normalizeResponse(
-        await dio.post<T>(
-          url,
-          data: data,
-          queryParameters: queryParameters,
-          options: options,
-          cancelToken: cancelToken,
-        ),
-      );
-    } on DioException catch (e) {
-      AccountManager.toast(e);
-      return dioErrorResponse(e);
+  }) {
+    Future<Response> send() async {
+      try {
+        return normalizeResponse(
+          await dio.post<T>(
+            url,
+            data: data,
+            queryParameters: queryParameters,
+            options: options,
+            cancelToken: cancelToken,
+          ),
+        );
+      } on DioException catch (e) {
+        AccountManager.toast(e);
+        return dioErrorResponse(e);
+      }
     }
+
+    return withWbiRecovery(
+      queryParameters: queryParameters,
+      data: data,
+      send: send,
+    );
   }
 
   Future<Response> request<T>(
@@ -424,20 +502,28 @@ class Request {
     Object? data,
     Options? options,
     CancelToken? cancelToken,
-  }) async {
-    try {
-      return normalizeResponse(
-        await dio.request<T>(
-          url,
-          data: data,
-          queryParameters: queryParameters,
-          options: options,
-          cancelToken: cancelToken,
-        ),
-      );
-    } on DioException catch (e) {
-      return dioErrorResponse(e);
+  }) {
+    Future<Response> send() async {
+      try {
+        return normalizeResponse(
+          await dio.request<T>(
+            url,
+            data: data,
+            queryParameters: queryParameters,
+            options: options,
+            cancelToken: cancelToken,
+          ),
+        );
+      } on DioException catch (e) {
+        return dioErrorResponse(e);
+      }
     }
+
+    return withWbiRecovery(
+      queryParameters: queryParameters,
+      data: data,
+      send: send,
+    );
   }
 
   /*

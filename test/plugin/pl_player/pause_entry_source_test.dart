@@ -85,9 +85,18 @@ void main() {
       to: 'bool tripling',
     );
     final intentAt = body.indexOf('_pauseIntent.onPause(source)');
-    final awaitAt = body.indexOf('await _videoPlayerController?.pause()');
+    // Batch5 P2-2a：播放器暂停改走可注入的 pausePlayer（生产环境仍等价于
+    // `_videoPlayerController?.pause`），顺序断言只看「记账早于 await」本身；
+    // 缓冲期暂停的行为由 pause_wiring_test.dart 直接驱动，不再依赖表达式形状。
+    final awaitAt = body.indexOf('await pausePlayer()');
     expect(intentAt, isNonNegative, reason: 'pause() 里找不到意图记账');
     expect(awaitAt, isNonNegative, reason: 'pause() 里找不到播放器暂停');
     expect(intentAt, lessThan(awaitAt));
+    // 注入钩子的生产 fallback 必须仍是真实播放器暂停（REVIEW-B5 §5-4）。
+    expect(
+      body,
+      contains('debugPausePlayer ?? _videoPlayerController?.pause'),
+      reason: '生产 fallback 被改成 null 就等于永远不暂停播放器',
+    );
   });
 }

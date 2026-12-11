@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/services/logger.dart';
 import 'package:catcher_2/catcher_2.dart';
+import 'package:flutter/foundation.dart';
 
 class JsonFileHandler extends ReportHandler {
   final bool enableDeviceParameters;
@@ -12,10 +13,33 @@ class JsonFileHandler extends ReportHandler {
   final bool printLogs;
   final bool handleWhenRejected;
 
-  static Future<RandomAccessFile> _future = LoggerUtils.getLogsPath()
+  static Future<RandomAccessFile> _future = _openLog();
+
+  /// 打开追加句柄。测试可替换（单测里没有 path_provider）。
+  static Future<RandomAccessFile> _openLog() {
+    final override = _openLogOverride;
+    return override != null ? override() : _openLogFile();
+  }
+
+  static Future<RandomAccessFile> Function()? _openLogOverride;
+
+  static Future<RandomAccessFile> _openLogFile() => LoggerUtils.getLogsPath()
       .then((file) => file.open(mode: FileMode.writeOnlyAppend))
       .then((raf) => raf.writeFrom(const []))
       .then(_flush);
+
+  /// 注入重新打开日志文件的实现（[null] 恢复默认）。
+  @visibleForTesting
+  static void setOpenLogForTest(Future<RandomAccessFile> Function()? open) {
+    _openLogOverride = open;
+  }
+
+  /// 把串行链的当前句柄换成 [future]（单测用）。
+  @visibleForTesting
+  static Future<void> setFutureForTest(Future<RandomAccessFile> future) {
+    _future = future;
+    return future.then((_) {}, onError: (_) {});
+  }
 
   JsonFileHandler._({
     this.enableDeviceParameters = true,
@@ -55,8 +79,22 @@ class JsonFileHandler extends ReportHandler {
   static Future<RandomAccessFile> add(
     Future<RandomAccessFile> Function(RandomAccessFile) onValue,
   ) {
-    return _future = _future.then(onValue).then(_flush);
+    final write = _future.then(onValue).then(_flush);
+    // 失败只污染这一次写入（句柄可能已关闭/损坏）：重建句柄，别让
+    // 一条 failed Future 把后续所有 add 都短路掉（B2-15）。
+    _future = write.catchError((Object e, StackTrace s) {
+      logger.e(
+        'Log file write failed, reopening handle',
+        error: e,
+        stackTrace: s,
+      );
+      return _reopen();
+    });
+    return write;
   }
+
+  /// 重新打开日志文件，作为串行链的新链表头。
+  static Future<RandomAccessFile> _reopen() => _openLog();
 
   @override
   Future<bool> handle(Report report) async {
