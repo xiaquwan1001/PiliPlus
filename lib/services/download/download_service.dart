@@ -91,6 +91,15 @@ class DownloadService extends GetxService {
 
   final _downloadLock = Lock();
 
+  /// `entry.json` 的写锁。`_startDownload` 里的 `updateUgcSegments(entry)` 是不
+  /// await 的火并忘调用，它会与进度 / 完成时的写重叠；只有串行化之后，
+  /// 「写 tmp 再 rename」才真的不会丢数据。
+  final _entryWriteLock = Lock();
+
+  /// 解不开的 `entry.json` 条数（改名成 `entry.json.broken` 的同时 +1）。
+  /// 读目录时不再静默跳过坏条目，坏了几条要能被观测到。
+  int brokenEntryCount = 0;
+
   final flagNotifier = SetNotifier();
   final waitDownloadQueue = RxList<BiliDownloadEntryInfo>();
   final downloadList = <BiliDownloadEntryInfo>[];
@@ -139,6 +148,10 @@ class DownloadService extends GetxService {
   }
 
   Future<void> _readDownloadList() async {
+    // 重建前必须清空队列：设置里改 / 重置下载目录会再调一次
+    // `initDownloadList()`，不清就会把同一批未完成条目再加一遍（队列翻倍，
+    // 完成时按 == 移除的可能是另一个副本，最后同一视频进库两次）。
+    waitDownloadQueue.clear();
     downloadList.clear();
     final downloadDir = Directory(await _getDownloadPath());
     await for (final dir in downloadDir.list()) {
@@ -178,14 +191,31 @@ class DownloadService extends GetxService {
             } else {
               waitDownloadQueue.add(entry..status = DownloadStatus.wait);
             }
-          } catch (_) {
-            if (kDebugMode) rethrow;
+          } catch (e) {
+            await _quarantineEntryFile(entryFile, e);
           }
         }
       }
     }
 
     return result;
+  }
+
+  /// 损坏的 `entry.json`：改名成 `entry.json.broken` + 计数 + 日志。
+  ///
+  /// 静默跳过 / debug 下 rethrow 都不行：跳过会让已下好的视频从库里无声消失
+  /// （文件成孤儿永久占空间），rethrow 会让所有等 `waitForInitialization` 的
+  /// 页面一起炸。留证 + 可观测计数，等用户手动重下。
+  Future<void> _quarantineEntryFile(File entryFile, Object error) async {
+    brokenEntryCount++;
+    debugPrint(
+      'broken entry.json (#$brokenEntryCount): ${entryFile.path}: $error',
+    );
+    try {
+      await entryFile.rename('${entryFile.path}.broken');
+    } catch (e) {
+      debugPrint('rename broken entry.json failed: $e');
+    }
   }
 
   void downloadVideo({
@@ -325,15 +355,16 @@ class DownloadService extends GetxService {
 
   Future<void> _createDownload(BiliDownloadEntryInfo entry) async {
     final entryDir = await _getDownloadEntryDir(entry);
-    final entryDirPath = entryDir.path;
-    final entryJsonFile = File(path.join(entryDirPath, _entryFile));
-    await entryJsonFile.writeAsString(jsonEncode(entry.toJson()));
     entry
       ..pageDirPath = entryDir.parent.path
-      ..entryDirPath = entryDirPath
+      ..entryDirPath = entryDir.path
       ..status = DownloadStatus.wait;
+    await _updateBiliDownloadEntryJson(entry);
     waitDownloadQueue.add(entry);
-    if (curDownload.value?.status.isDownloading != true) {
+    // 与 Batch5 `deletePage` 的新语义对齐：只有「当前没有条目」才立刻开始下。
+    // 当前条目停在 pause 时 `isDownloading == false`，但它仍是用户可见的当前
+    // 条目——旧写法会在这里静默恢复用户暂停的队列。
+    if (curDownload.value == null) {
       queueDownload(entry);
     }
   }
@@ -849,15 +880,49 @@ class DownloadService extends GetxService {
   @visibleForTesting
   Future<void> completeDownloadForTest() => _completeDownload();
 
+  /// 单测入口：驱动「视频流结束」的收尾。两个 manager 状态由调用方指定（真实
+  /// 路径取 `_downloadManager?.status` / `_audioDownloadManager?.status`）。
+  @visibleForTesting
+  Future<void> videoDoneForTest({
+    DownloadStatus videoManagerStatus = DownloadStatus.completed,
+    DownloadStatus? audioManagerStatus,
+    Object? error,
+  }) => _onVideoDone(
+    error,
+    _generation,
+    videoManagerStatus,
+    audioManagerStatus,
+  );
+
+  /// 单测入口：走一次 `_createDownload`（新建下载的落盘 + 抢占守卫）。
+  @visibleForTesting
+  Future<void> createDownloadForTest(BiliDownloadEntryInfo entry) =>
+      _createDownload(entry);
+
+  /// 单测入口：写一次 `entry.json`，用来验证原子写与串行写。
+  @visibleForTesting
+  Future<void> writeEntryJsonForTest(BiliDownloadEntryInfo entry) =>
+      _updateBiliDownloadEntryJson(entry);
+
   /// 单测接缝：取播放地址要联网（`DownloadHttp.getVideoUrl`），替换掉才能驱动到
   /// 「取地址之后」的归属守卫；不设置时走真实实现。
   @visibleForTesting
   Future<BiliDownloadMediaInfo> Function(BiliDownloadEntryInfo entry)?
   mediaFileInfoForTest;
 
+  /// 原子写 `entry.json`：先写 `entry.json.tmp`（flush 落盘）再 rename。
+  ///
+  /// 直接截断写目标文件时，进程被杀 / 断电会留下半截 JSON，下次启动解不开
+  /// ⇒ 这条下载的索引丢失（视频文件成孤儿）。JSON 在进锁前序列化，写者之间
+  /// 串行，rename 之前的失败不会动目标文件。
   Future<void> _updateBiliDownloadEntryJson(BiliDownloadEntryInfo entry) {
-    final entryJsonFile = File(path.join(entry.entryDirPath, _entryFile));
-    return entryJsonFile.writeAsString(jsonEncode(entry.toJson()));
+    final json = jsonEncode(entry.toJson());
+    final targetPath = path.join(entry.entryDirPath, _entryFile);
+    return _entryWriteLock.synchronized(() async {
+      final tempFile = File('$targetPath.tmp');
+      await tempFile.writeAsString(json, flush: true);
+      await tempFile.rename(targetPath);
+    });
   }
 
   void _onReceive(int progress, int total) {
@@ -874,12 +939,29 @@ class DownloadService extends GetxService {
   }
 
   void _onDone(Object? error, int generation) {
+    _onVideoDone(
+      error,
+      generation,
+      _downloadManager?.status ?? DownloadStatus.pause,
+      _audioDownloadManager?.status,
+    );
+  }
+
+  /// 视频流结束后的收尾。[videoStatus] / [audioStatus] 是生产路径里
+  /// `_downloadManager?.status` / `_audioDownloadManager?.status` 的等价物
+  /// （单测没有真实 `DownloadManager`，由调用方指定）。
+  Future<void> _onVideoDone(
+    Object? error,
+    int generation,
+    DownloadStatus videoStatus,
+    DownloadStatus? audioStatus,
+  ) async {
     // 代际变了说明期间已经暂停 / 取消 / 换条目：旧任务的收尾不得再动状态，
     // 也不得再推进队列（暂停是用户动作，队列应停在原地）。
     if (generation != _generation) return;
 
     if (error != null) {
-      final status = _downloadManager?.status ?? DownloadStatus.failDownload;
+      final status = videoStatus;
       if (status == DownloadStatus.pause) {
         _updateCurStatus(status);
         return;
@@ -889,19 +971,20 @@ class DownloadService extends GetxService {
       return;
     }
 
-    final status = switch (_audioDownloadManager?.status) {
+    final status = switch (audioStatus) {
       DownloadStatus.downloading => DownloadStatus.audioDownloading,
       DownloadStatus.failDownload => DownloadStatus.failDownloadAudio,
-      _ => _downloadManager?.status ?? DownloadStatus.pause,
+      _ => videoStatus,
     };
     _updateCurStatus(status);
 
     if (curDownload.value case final curEntryInfo?) {
-      curEntryInfo.downloadedBytes = curEntryInfo.totalBytes;
       if (status == DownloadStatus.completed) {
-        _completeDownload();
+        await _completeDownload();
       } else {
-        _updateBiliDownloadEntryJson(curEntryInfo);
+        // 音频还没下完（`audioDownloading`）时绝不能把进度拉满：那是假的
+        // 100%，还会被写进 entry.json（B2-14）。
+        await _updateBiliDownloadEntryJson(curEntryInfo);
       }
     }
   }
@@ -949,6 +1032,8 @@ class DownloadService extends GetxService {
       return;
     }
     waitDownloadQueue.remove(entry);
+    // 按 cid 去重：同一视频在库里只能有一条（否则下载页出现两份）。
+    downloadList.removeWhere((e) => e.cid == entry.cid);
     downloadList.insert(0, entry);
     flagNotifier.refresh();
     _releaseCurrent();
