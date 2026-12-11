@@ -19,6 +19,7 @@ import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliPlus/services/download/download_manager.dart';
 import 'package:PiliPlus/services/download/resume_policy.dart';
+import 'package:PiliPlus/services/logger.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/danmaku_utils.dart';
@@ -208,9 +209,15 @@ class DownloadService extends GetxService {
   /// 页面一起炸。留证 + 可观测计数，等用户手动重下。
   Future<void> _quarantineEntryFile(File entryFile, Object error) async {
     brokenEntryCount++;
+    final message =
+        '下载元数据损坏：$brokenEntryCount 条（已改名 .broken）'
+        '：${entryFile.path}：$error';
     debugPrint(
       'broken entry.json (#$brokenEntryCount): ${entryFile.path}: $error',
     );
+    // 光有 `debugPrint` 不够：release 下没有出口，坏了几条用户和排查者都看不见
+    // （视频文件变孤儿、只能看到内容凭空消失）。同时写一行到日志页能读的 JSONL。
+    await LoggerUtils.writeLine(message);
     try {
       await entryFile.rename('${entryFile.path}.broken');
     } catch (e) {
@@ -894,6 +901,11 @@ class DownloadService extends GetxService {
     audioManagerStatus,
   );
 
+  /// 单测入口：驱动「视频流结束」的真实接线，含 `_downloadManager` 缺失时的
+  /// 默认状态判定（[videoDoneForTest] 由调用方直接给状态，绕过这一段）。
+  @visibleForTesting
+  Future<void> onDoneForTest(Object? error) => _onDone(error, _generation);
+
   /// 单测入口：走一次 `_createDownload`（新建下载的落盘 + 抢占守卫）。
   @visibleForTesting
   Future<void> createDownloadForTest(BiliDownloadEntryInfo entry) =>
@@ -938,11 +950,15 @@ class DownloadService extends GetxService {
     curDownload.refresh();
   }
 
-  void _onDone(Object? error, int generation) {
-    _onVideoDone(
+  Future<void> _onDone(Object? error, int generation) {
+    return _onVideoDone(
       error,
       generation,
-      _downloadManager?.status ?? DownloadStatus.pause,
+      // manager 缺失（起流就失败 / 已被释放）时的默认值按成功 / 失败分开：
+      // 失败路径上默认成 `pause` 等于谎报「用户按了暂停」——`_onVideoDone`
+      // 见到 pause 就直接返回，条目留在队列里但队列不再推进（静默停摆）。
+      _downloadManager?.status ??
+          (error != null ? DownloadStatus.failDownload : DownloadStatus.pause),
       _audioDownloadManager?.status,
     );
   }
