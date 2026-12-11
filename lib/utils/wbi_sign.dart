@@ -11,7 +11,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:hive_ce/hive.dart';
 
 /// mixinKey 及其写入日期的存储；时间戳为毫秒时间戳（兼容旧缓存）。
@@ -44,6 +44,19 @@ class HiveWbiKeyStore implements WbiKeyStore {
     await _box.delete(LocalCacheKey.mixinKey);
     await _box.delete(LocalCacheKey.timeStamp);
   }
+}
+
+/// wbi 密钥在「作废并重取一次」之后仍然拿不到。
+///
+/// 只在 [WbiSign] 的**出口侧**使用（`Request` 命中 -352 后重新取 key 的路径）：
+/// 30 个 `makSign` 调用点都在实参求值阶段 `await`，从那里抛出会绕过
+/// `Request` 的统一出口、直接变成业务函数 Future 的未捕获异常（UI 无 try/catch），
+/// 所以 `makSign` 本身仍保持 fail-soft。
+class WbiKeyUnavailable implements Exception {
+  const WbiKeyUnavailable();
+
+  @override
+  String toString() => 'WbiKeyUnavailable: wbi 密钥获取失败';
 }
 
 abstract final class WbiSign {
@@ -91,6 +104,11 @@ abstract final class WbiSign {
   @visibleForTesting
   static Future<String> Function() fetchKeys = _fetchKeysFromApi;
 
+  /// 「作废并重取一次」之后仍为空 key 的签名次数。
+  /// 非零说明当前网络/登录态让 wbi 接口持续失败，出口的重放是唯一兜底。
+  @visibleForTesting
+  static int unavailableSignCount = 0;
+
   /// 完整日期（yyyy-MM-dd）相同才视为新鲜：跨月同号不复用。
   @visibleForTesting
   static bool isFresh(int cachedMillis, DateTime now) {
@@ -101,7 +119,7 @@ abstract final class WbiSign {
   }
 
   /// 使缓存与单飞 Future 失效，下次 [getWbiKeys] 会重新拉取。
-  @visibleForTesting
+  /// 生产调用方：`Request` 的统一出口在 wbi 请求命中 -352 时作废旧 key。
   static Future<void> invalidate() async {
     _future = null;
     await store.clear();
@@ -187,7 +205,18 @@ abstract final class WbiSign {
     Map<String, Object> params,
   ) async {
     // params 为需要加密的请求参数
-    final String mixinKey = await getWbiKeys();
+    var mixinKey = await getWbiKeys();
+    if (mixinKey.isEmpty) {
+      // 空 key 先自愈一次：作废缓存与单飞 Future 后重取，避免「本次注定 -352」。
+      await invalidate();
+      mixinKey = await getWbiKeys();
+      if (mixinKey.isEmpty) {
+        // 仍拿不到：保持 fail-soft（历史语义：照签、照发），由 `Request` 出口的
+        // -352 重放闭环兜底；这里只留观测点，绝不抛异常给 UI。
+        unavailableSignCount++;
+        debugPrint('WbiSign: wbi 密钥不可用，本次签名注定被 -352 拒绝');
+      }
+    }
     encWbi(params, mixinKey);
     return params;
   }
