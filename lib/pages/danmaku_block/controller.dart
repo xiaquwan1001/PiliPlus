@@ -35,7 +35,8 @@ class DanmakuBlockController extends GetxController
   ///
   /// 旧写法没有任何在飞标记：连点「同步」会发两次请求，rules[x].addAll 直接追加
   /// ⇒ 本地规则翻倍，下一次上报把重复项写回云端。遮罩也没有 finally，
-  /// 解析/网络抛异常就永久停在「正在同步……」。  bool _busy = false;
+  /// 解析/网络抛异常就永久停在「正在同步……」。
+  bool _busy = false;
 
   /// 单测入口：正在同步时不允许再进。
   bool get isBusy => _busy;
