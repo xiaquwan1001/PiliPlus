@@ -71,6 +71,7 @@ void main() {
   setUp(() {
     store = _MemoryStore();
     WbiSign.store = store;
+    WbiSign.resetBackoffForTest();
   });
 
   /// 把脚本化 adapter 挂到生产 dio 上：`Request()` 的拦截器链保持不变。
