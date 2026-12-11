@@ -14,6 +14,7 @@ import 'package:PiliPlus/models_new/space/space/setting.dart';
 import 'package:PiliPlus/models_new/space/space/tab2.dart';
 import 'package:PiliPlus/pages/common/common_data_controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/extension/nested_scroll_ext.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/share_utils.dart';
@@ -35,7 +36,8 @@ class MemberController extends CommonDataController<SpaceData, SpaceData?>
   String? username;
   String? userAvatar;
 
-  late final account = Accounts.main;
+  /// 每次现取：空间页的「是不是我 / 是否登录」判定跟当前主账号走
+  Account get account => Accounts.main;
 
   Live? live;
   int? silence;

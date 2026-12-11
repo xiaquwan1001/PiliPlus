@@ -6,6 +6,7 @@ import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
 import 'package:PiliPlus/pages/common/search/common_search_controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:flutter/widgets.dart' show Text;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -25,7 +26,8 @@ class HistorySearchController
     return response.list;
   }
 
-  final account = Accounts.history;
+  /// 每次现取：切号后历史查询/删除发出去的就是新账号
+  Account get account => Accounts.history;
 
   Future<void> onDelHistory(int index, kid, String business) async {
     final res = await UserHttp.delHistory(

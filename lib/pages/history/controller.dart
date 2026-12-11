@@ -81,14 +81,20 @@ class HistoryController
 
   // 观看历史暂停状态
   Future<void> historyStatus() async {
-    final res = await UserHttp.historyStatus(account: account);
+    // 账号按「发起时」钉住：await 期间用户可能已经切号，现取会把 A 的响应
+    // 写进 B 的键（AccountScopedKey.historyPause(mid)）。
+    final acc = account;
+    final res = await UserHttp.historyStatus(account: acc);
     if (res case Success(:final response)) {
-      baseCtr.pauseStatus.value = response;
       HistoryPauseStore.save(
         GStorage.localCache,
-        mid: account.mid,
+        mid: acc.mid,
         paused: response,
       );
+      // 真切了号就不把旧账号的暂停态写进新账号的 UI 快照
+      if (identical(account, acc)) {
+        baseCtr.pauseStatus.value = response;
+      }
     } else {
       res.toast();
     }

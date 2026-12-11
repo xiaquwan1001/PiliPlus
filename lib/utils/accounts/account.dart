@@ -47,8 +47,28 @@ sealed class Account {
   const Account();
 }
 
+/// gRPC 身份头：按 [accessKey] + [buvid] 派生，两者任一变化即重建。
+///
+/// 不用构造期的 `late final` 快照：buvid 会被服务端换掉、refresh token 换
+/// accessKey 后 gRPC 身份都必须跟着走，否则会静默停在旧 token 上。
+/// 同一对 (accessKey, buvid) 仍复用同一份（`x-bili-fawkes-req-bin` 的 session 不逐请求漂移）。
+mixin _CachedGrpcHeaders on Account {
+  String? _grpcHeadersKey;
+  Map<String, String>? _grpcHeaders;
+
+  @override
+  Map<String, String> get grpcHeaders {
+    final key = '$accessKey\u0000$buvid';
+    if (_grpcHeaders == null || key != _grpcHeadersKey) {
+      _grpcHeadersKey = key;
+      _grpcHeaders = GrpcHeaders.newHeaders(this);
+    }
+    return _grpcHeaders!;
+  }
+}
+
 @HiveType(typeId: 9)
-class LoginAccount extends Account {
+class LoginAccount extends Account with _CachedGrpcHeaders {
   @override
   final bool isLogin = true;
   @override
@@ -72,7 +92,7 @@ class LoginAccount extends Account {
   set buvid(String value) {
     if (_buvid == value) return;
     _buvid = value;
-    grpcHeaders.addAll(GrpcHeaders.newHeaders(this));
+    // grpcHeaders 按 buvid 派生，无需在这里打补丁
     onChange();
   }
 
@@ -92,9 +112,6 @@ class LoginAccount extends Account {
       'x-bili-aurora-eid': IdUtils.genAuroraEid(mid),
     },
   };
-
-  @override
-  late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(this);
 
   /// cookie 刷新后 bili_jct 会轮换，必须每次从 cookie jar 派生；缺失时返回空串
   @override
@@ -176,7 +193,7 @@ class LoginAccount extends Account {
       identical(this, other) || (other is LoginAccount && mid == other.mid);
 }
 
-class AnonymousAccount extends Account {
+class AnonymousAccount extends Account with _CachedGrpcHeaders {
   @override
   final bool isLogin = false;
   @override
@@ -186,16 +203,11 @@ class AnonymousAccount extends Account {
   @override
   final String? refresh = null;
   @override
-  final Set<AccountType> type = {};
-  @override
   final int mid = 0;
   @override
   final String csrf = '';
   @override
   final Map<String, String> headers = Constants.baseHeaders;
-
-  @override
-  late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(this);
 
   @override
   bool activated = true;
@@ -207,7 +219,7 @@ class AnonymousAccount extends Account {
   set buvid(String value) {
     if (_buvid == value) return;
     _buvid = value;
-    grpcHeaders.addAll(GrpcHeaders.newHeaders(this));
+    // grpcHeaders 按 buvid 派生，无需在这里打补丁
     GStorage.setting.put(SettingBoxKey.buvid, value);
   }
 
