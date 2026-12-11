@@ -82,6 +82,13 @@ import 'package:window_manager/window_manager.dart';
 typedef PlayCallback = Future<void>? Function();
 typedef PlayOwner = ({String tag, Type? type});
 
+/// 退避重试醒来时是否仍应执行：调度时的媒体代际必须仍是当前代际。
+///
+/// 换片/换清晰度/重开当前 media 都会推进代际，旧的 `_retryTimer` 即使漏取消
+/// 也不许把 refetch/open 打到新会话上（否则双开或重开错源）。
+bool shouldRetryNow(int scheduledGeneration, int currentGeneration) =>
+    scheduledGeneration == currentGeneration;
+
 class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Player? _videoPlayerController;
   VideoController? _videoController;
@@ -932,7 +939,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (!_refetching) {
         _recovery.resetForNewMedia();
         _errorGate.resetForNewMedia();
+        // 换片/换清晰度：上一个媒体排的退避重试必须作废，否则醒来会对
+        // 新数据源再打一发 refetch/open（双开/重开错源）。
+        _retryTimer?.cancel();
+        _retryTimer = null;
       }
+      // 每次真正 open 新数据源都换代：退避定时器按代际丢弃（见
+      // [shouldRetryNow]），无论它是非 refetch 还是恢复动作排的。
+      _mediaGeneration += 1;
       lastPlayerError.value = null;
       // 初始化全屏方向
       _isVertical = isVertical ?? false;
@@ -1172,12 +1186,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
       var media = ctr.current.last;
       if (!isLive) media = media.copyWith(start: ctr.state.position);
+      // 重开也是新的一次 open：推进代际，旧的退避重试不得再对这次会话补一发。
+      _mediaGeneration += 1;
       return ctr.open(media, play: true);
     }
     return null;
   }
 
   bool _refetching = false;
+
+  /// 媒体代际号：每次 `open`（新数据源或重开当前 media）都 +1。
+  /// 退避定时器记下调度时的代际，醒来时按 [shouldRetryNow] 丢弃过期动作。
+  int _mediaGeneration = 0;
 
   /// 当前媒体的备用地址列表（playurl `backup_url`）与已轮换次数。
   List<String> _candidates = const <String>[];
@@ -1215,29 +1235,35 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // `refetchDataSource` 是进程单例上的字段，视频页注入后直播也看得见，
     // 所以直播页会在进入时用自己的回调覆盖、离开时按 identical 复原，
     // 避免拿起别的页面的 playurl（REVIEW-PN P1-1）。
-    if (recoveryPathFor(isLive: isLive, hasRefetchDataSource: refetch != null) ==
-        RecoveryPath.reopenCurrent) {
-      // 没有播放器/没有当前 media 时重开是空操作，不算恢复成功。
-      final reopen = refreshPlayer();
-      if (reopen == null) {
-        // 排障入口（保留）：进函数了但重开落空，不能算「没点重试」。
-        if (kDebugMode) {
-          debugPrint(
-            '[watchdog] refetch abort: reopenCurrent 无可重开 media '
-            'position=${position.value}',
-          );
-        }
-        return;
-      }
-      await reopen;
-      await _resumeAfterRecovery();
-      // 两条恢复路径成功后都要撤掉错误占位：真机上「重试」走的是这条
-      // 分支（直播），不清的话播放恢复了但错误浮层还在。
-      _clearRecoveryError();
-      return;
-    }
+    // 并发闸门必须在**两条恢复分支之前**：`reopenCurrent`（直播/无重取回调）
+    // 之前直接 `refreshPlayer() → await → _resumeAfterRecovery()`，不置
+    // `_refetching`，占位页连点「重试」能并发打两次 `open`。
     _refetching = true;
     try {
+      if (recoveryPathFor(
+            isLive: isLive,
+            hasRefetchDataSource: refetch != null,
+          ) ==
+          RecoveryPath.reopenCurrent) {
+        // 没有播放器/没有当前 media 时重开是空操作，不算恢复成功。
+        final reopen = refreshPlayer();
+        if (reopen == null) {
+          // 排障入口（保留）：进函数了但重开落空，不能算「没点重试」。
+          if (kDebugMode) {
+            debugPrint(
+              '[watchdog] refetch abort: reopenCurrent 无可重开 media '
+              'position=${position.value}',
+            );
+          }
+          return;
+        }
+        await reopen;
+        await _resumeAfterRecovery();
+        // 两条恢复路径成功后都要撤掉错误占位：真机上「重试」走的是这条
+        // 分支（直播），不清的话播放恢复了但错误浮层还在。
+        _clearRecoveryError();
+        return;
+      }
       final seekTo = isLive ? null : _videoPlayerController?.state.position;
       final source = await refetch!();
       if (_instance == null) return;
@@ -1628,9 +1654,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void _scheduleRetry(Duration delay, VoidCallback action) {
     _retryTimer?.cancel();
+    final scheduledGeneration = _mediaGeneration;
     _retryTimer = Timer(delay, () {
       _retryTimer = null;
       if (_instance == null || _videoPlayerController == null) return;
+      // 排了重试之后媒体可能已经换掉（换片/换清晰度/重开）：代际不符就
+      // 丢弃这次动作，不许把 refetch/open 打到新会话上。
+      if (!shouldRetryNow(scheduledGeneration, _mediaGeneration)) return;
       action();
     });
   }
@@ -1831,9 +1861,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _heartDuration = position.inSeconds;
 
     danmakuController?.clear();
+    final ctr = _videoPlayerController;
+    // 没有播放器时旧行为是空操作；补状态更新不能把 null 变成崩溃。
+    if (ctr == null) return;
     try {
-      await _videoPlayerController?.seek(position);
-      _updateIOSPip(position);
+      await ctr.seek(position);
+      // seek 成功必须把**新位置**推进通知栏/状态流（`_updatePlaybackState`
+      // 内部同时刷新 PiP）：否则 `updatePosition` 停在 seek 前的值 ——
+      // 锁屏进度回跳、`fastForward` 以旧位置为基准。
+      _updatePlaybackState(position: position);
     } catch (e) {
       if (kDebugMode) debugPrint('seek failed: $e');
     }
