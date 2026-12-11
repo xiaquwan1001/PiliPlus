@@ -228,7 +228,7 @@ class MainController extends GetxController
     List<int>? navBarSort =
         (GStorage.setting.get(SettingBoxKey.navBarSort) as List?)?.fromCast();
     // 越界 index（旧版本/手改/跨 fork 导入）不能直接 elementAt 抛 RangeError；
-    // 启动期 storage_pref 清洗只是第一道，这里再兵底一次。
+    // 启动期 storage_pref 清洗只是第一道，这里再兜底一次。
     var navigationBars = <NavigationBarType>[
       if (navBarSort != null)
         for (final i in navBarSort)
