@@ -31,6 +31,23 @@ void main() {
       );
     });
 
+    test('falls back to the code when the server sent no message', () {
+      // 可达形态：`lib/http/video.dart` 的 `Error(null, code: dataCode)` /
+      // `lib/http/sponsor_block.dart`。基线 `Error.toString()` = `errMsg ?? code?.toString() ?? ''`，
+      // 这里必须等价——`message` 不能塌成 ''，否则 code 兜底是死代码。
+      const state = Error(null, code: 7);
+      expect(
+        () => state.data,
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.message, 'message', isNull)
+              .having((e) => e.toString(), 'toString', '7'),
+        ),
+      );
+      // 无 message 也无 code 时仍与基线一致（空串），不能被 toasting 逻辑当异常文本。
+      expect(const Error(null).toString(), '');
+    });
+
     test('loading state reports itself as an ApiException too', () {
       final state = LoadingState<int>.loading();
       expect(

@@ -15,8 +15,11 @@ class ApiException implements Exception {
   final String? message;
   final int? code;
 
+  /// Same fallback chain as the old `Error.toString()`, so callers that only
+  /// had [toString] (e.g. `SmartDialog.showToast(res.toString())`) see the code
+  /// when the server sent no message.
   @override
-  String toString() => message ?? (code == null ? '' : 'ApiException($code)');
+  String toString() => message ?? code?.toString() ?? '';
 }
 
 sealed class LoadingState<T> {
@@ -41,8 +44,9 @@ sealed class LoadingState<T> {
   T get data => switch (this) {
     Success(:final response) => response,
     Loading() => _failure(const ApiException('ApiException: loading')),
+    // message 必须保持可空：`Error(null, code: 7)` 是可达形态，兜底到 code 不能是死代码。
     Error(:final errMsg, :final code) => _failure(
-      ApiException(errMsg ?? '', code: code),
+      ApiException(errMsg, code: code),
     ),
   };
 
