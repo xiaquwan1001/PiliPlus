@@ -37,9 +37,9 @@ Widget htmlRender({
           }
 
           String? clazz = attributes['class'];
-          String? height = RegExp(r'max-height:(\d+)px')
-              .firstMatch('${attributes['style']}')
-              ?.group(1);
+          String? height = RegExp(
+            r'max-height:(\d+)px',
+          ).firstMatch('${attributes['style']}')?.group(1);
           if (clazz?.contains('cut-off') == true || height != null) {
             return CachedNetworkImage(
               width: maxWidth,
@@ -89,11 +89,20 @@ Widget htmlRender({
       color: Theme.of(context).colorScheme.primary,
       textDecoration: TextDecoration.none,
     ),
-    'br': Style(lineHeight: LineHeight.percent(-1)),
-    'p': Style(margin: Margins.only(bottom: 4)),
-    'span': Style(fontSize: FontSize.large, height: Height(1.8)),
+    'br': Style(
+      lineHeight: LineHeight.percent(-1),
+    ),
+    'p': Style(
+      margin: Margins.only(bottom: 4),
+    ),
+    'span': Style(
+      fontSize: FontSize.large,
+      height: Height(1.8),
+    ),
     'div': Style(height: Height.auto()),
-    'li > p': Style(display: Display.inline),
+    'li > p': Style(
+      display: Display.inline,
+    ),
     'li': Style(
       padding: HtmlPaddings.only(bottom: 4),
       textAlign: TextAlign.justify,
@@ -109,9 +118,14 @@ Widget htmlRender({
       fontWeight: FontWeight.bold,
       margin: Margins.only(bottom: 4),
     ),
-    'figcaption': Style(fontSize: FontSize.large, textAlign: TextAlign.center),
+    'figcaption': Style(
+      fontSize: FontSize.large,
+      textAlign: TextAlign.center,
+    ),
     'strong': Style(fontWeight: FontWeight.bold),
-    'figure': Style(margin: Margins.zero),
+    'figure': Style(
+      margin: Margins.zero,
+    ),
   };
   return element != null
       ? Html.fromElement(
@@ -119,5 +133,9 @@ Widget htmlRender({
           extensions: extensions,
           style: style,
         )
-      : Html(data: html, extensions: extensions, style: style);
+      : Html(
+          data: html,
+          extensions: extensions,
+          style: style,
+        );
 }

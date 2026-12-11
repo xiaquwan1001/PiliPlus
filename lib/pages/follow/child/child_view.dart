@@ -191,7 +191,9 @@ class _FollowChildPageState extends State<FollowChildPage>
                       ),
                       child: Text(
                         '全部关注',
-                        style: TextStyle(color: colorScheme.onSurfaceVariant),
+                        style: TextStyle(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),

@@ -106,7 +106,10 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
           padding: .only(left: padding.left, right: padding.right),
           child: _buildPage(),
         ),
-        fab: SlideTransition(position: fabAnimation, child: _buildBottom()),
+        fab: SlideTransition(
+          position: fabAnimation,
+          child: _buildBottom(),
+        ),
       ),
     );
   }
@@ -206,95 +209,101 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
 
   Widget _buildContent(double maxWidth) => SliverPadding(
     padding: const .symmetric(horizontal: 12, vertical: 8),
-    sliver: Obx(() {
-      if (controller.isLoaded.value) {
-        final Widget content;
-        late final modules = controller.opusData?.modules;
-        if (controller.opus != null) {
-          // if (kDebugMode) debugPrint('json page');
-          content = OpusContent(
-            opus: controller.opus!,
-            images: controller.images,
-            maxWidth: maxWidth,
-            opusId: controller.id,
-            reverse: reverse,
-          );
-        } else if (modules?.moduleBlocked case final moduleBlocked?) {
-          // if (kDebugMode) debugPrint('moduleBlocked');
-          content = SliverToBoxAdapter(
-            child: moduleBlockedItem(context, theme.colorScheme, moduleBlocked),
-          );
-        } else if (controller.articleData?.content != null) {
-          if (controller.articleData?.type == 3) {
-            // json
-            return ArticleOpus(
-              reverse: reverse,
-              ops: controller.articleData?.ops,
+    sliver: Obx(
+      () {
+        if (controller.isLoaded.value) {
+          final Widget content;
+          late final modules = controller.opusData?.modules;
+          if (controller.opus != null) {
+            // if (kDebugMode) debugPrint('json page');
+            content = OpusContent(
+              opus: controller.opus!,
+              images: controller.images,
               maxWidth: maxWidth,
-            );
-          }
-          // if (kDebugMode) debugPrint('html page');
-          final res = parser.parse(controller.articleData!.content!);
-          if (res.body!.children.isEmpty) {
-            content = SliverToBoxAdapter(
-              child: htmlRender(
-                context: context,
-                html: controller.articleData!.content!,
-                maxWidth: maxWidth,
-              ),
-            );
-          } else {
-            content = SliverListReverse.separated(
+              opusId: controller.id,
               reverse: reverse,
-              itemCount: res.body!.children.length,
-              itemBuilder: (context, index) {
-                return htmlRender(
-                  context: context,
-                  element: res.body!.children[index],
-                  maxWidth: maxWidth,
-                );
-              },
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
             );
-          }
-        } else {
-          content = const SliverToBoxAdapter(child: Text('NULL'));
-        }
-
-        final isOpus = controller.type == .opus;
-
-        return SliverMainAxisGroup(
-          slivers: [
-            if (isOpus)
-              if (modules?.moduleTop?.display?.album?.pics case final pics?
-                  when pics.isNotEmpty)
-                SliverToBoxAdapter(child: _buildImageGallery(pics)),
-            if (controller.summary.title != null)
-              SliverToBoxWithVisibilityAdapter(
-                onVisibilityChanged: controller.showTitle.call,
-                child: Text(
-                  controller.summary.title!,
-                  style: const TextStyle(fontSize: 17, fontWeight: .bold),
-                ),
+          } else if (modules?.moduleBlocked case final moduleBlocked?) {
+            // if (kDebugMode) debugPrint('moduleBlocked');
+            content = SliverToBoxAdapter(
+              child: moduleBlockedItem(
+                context,
+                theme.colorScheme,
+                moduleBlocked,
               ),
-            SliverToBoxAdapter(child: _buildAuthor()),
-            if (isOpus) ...?modules?.moduleTribee?.items?.map(_buildTribee),
-            if (isOpus && modules?.moduleCollection != null)
-              SliverToBoxAdapter(
-                child: SelectionContainer.disabled(
-                  child: opusCollection(
-                    theme.colorScheme,
-                    modules!.moduleCollection!,
+            );
+          } else if (controller.articleData?.content != null) {
+            if (controller.articleData?.type == 3) {
+              // json
+              return ArticleOpus(
+                reverse: reverse,
+                ops: controller.articleData?.ops,
+                maxWidth: maxWidth,
+              );
+            }
+            // if (kDebugMode) debugPrint('html page');
+            final res = parser.parse(controller.articleData!.content!);
+            if (res.body!.children.isEmpty) {
+              content = SliverToBoxAdapter(
+                child: htmlRender(
+                  context: context,
+                  html: controller.articleData!.content!,
+                  maxWidth: maxWidth,
+                ),
+              );
+            } else {
+              content = SliverListReverse.separated(
+                reverse: reverse,
+                itemCount: res.body!.children.length,
+                itemBuilder: (context, index) {
+                  return htmlRender(
+                    context: context,
+                    element: res.body!.children[index],
+                    maxWidth: maxWidth,
+                  );
+                },
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+              );
+            }
+          } else {
+            content = const SliverToBoxAdapter(child: Text('NULL'));
+          }
+
+          final isOpus = controller.type == .opus;
+
+          return SliverMainAxisGroup(
+            slivers: [
+              if (isOpus)
+                if (modules?.moduleTop?.display?.album?.pics case final pics?
+                    when pics.isNotEmpty)
+                  SliverToBoxAdapter(child: _buildImageGallery(pics)),
+              if (controller.summary.title != null)
+                SliverToBoxWithVisibilityAdapter(
+                  onVisibilityChanged: controller.showTitle.call,
+                  child: Text(
+                    controller.summary.title!,
+                    style: const TextStyle(fontSize: 17, fontWeight: .bold),
                   ),
                 ),
-              ),
-            content,
-          ],
-        );
-      }
+              SliverToBoxAdapter(child: _buildAuthor()),
+              if (isOpus) ...?modules?.moduleTribee?.items?.map(_buildTribee),
+              if (isOpus && modules?.moduleCollection != null)
+                SliverToBoxAdapter(
+                  child: SelectionContainer.disabled(
+                    child: opusCollection(
+                      theme.colorScheme,
+                      modules!.moduleCollection!,
+                    ),
+                  ),
+                ),
+              content,
+            ],
+          );
+        }
 
-      return const SliverToBoxAdapter();
-    }),
+        return const SliverToBoxAdapter();
+      },
+    ),
   );
 
   Widget _buildTribee(Tribee tribee) {
@@ -367,7 +376,10 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
             child: const Row(
               spacing: 10,
               mainAxisSize: .min,
-              children: [Icon(Icons.share_outlined, size: 19), Text('分享')],
+              children: [
+                Icon(Icons.share_outlined, size: 19),
+                Text('分享'),
+              ],
             ),
           ),
           PopupMenuItem(
@@ -375,7 +387,10 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
             child: const Row(
               spacing: 10,
               mainAxisSize: .min,
-              children: [Icon(Icons.copy_rounded, size: 19), Text('复制链接')],
+              children: [
+                Icon(Icons.copy_rounded, size: 19),
+                Text('复制链接'),
+              ],
             ),
           ),
           if (controller.commentType == 12 &&
@@ -508,7 +523,9 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                           onPressed: () {
                             if (controller.opusData == null &&
                                 controller.articleData?.dynIdStr == null) {
-                              SmartDialog.showToast('err: ${controller.id}');
+                              SmartDialog.showToast(
+                                'err: ${controller.id}',
+                              );
                               return;
                             }
                             final summary = controller.summary;
@@ -617,9 +634,13 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                 memCacheWidth = maxWidth.cacheSize(context);
               } else if (pic.width != null && pic.height != null) {
                 if (pic.width! > pic.height!) {
-                  memCacheWidth = maxWidth.cacheSize(context);
+                  memCacheWidth = maxWidth.cacheSize(
+                    context,
+                  );
                 } else {
-                  memCacheHeight = height.cacheSize(context);
+                  memCacheHeight = height.cacheSize(
+                    context,
+                  );
                 }
               }
               return GestureDetector(
@@ -680,8 +701,9 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
     return Padding(
       padding: const .symmetric(vertical: 10),
       child: GestureDetector(
-        onTap: () =>
-            Get.toNamed('/member?mid=${controller.summary.author?.mid}'),
+        onTap: () => Get.toNamed(
+          '/member?mid=${controller.summary.author?.mid}',
+        ),
         child: SelectionContainer.disabled(
           child: Row(
             spacing: 10,
