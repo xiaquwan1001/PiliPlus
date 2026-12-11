@@ -205,4 +205,37 @@ void main() {
     expect(darkDerived.colorScheme.brightness, Brightness.dark);
     expect(darkDerived.colorScheme.surface, Colors.black);
   });
+
+  // E3 回归（REVIEW-TH Finding 1）：亮色下切纯黑也必须重建主题，
+  // 否则暗色主题停在旧值（之后入夜仍是旧主题 / 关掉纯黑后仍纯黑）。
+  test('纯黑开关在任何外观下都无条件重建主题（E3 回归）', () {
+    final src = File(
+      'lib/pages/setting/models/style_settings.dart',
+    ).readAsStringSync();
+    final start = src.indexOf("title: '纯黑主题'");
+    expect(start, isNonNegative, reason: '找不到纯黑主题设置项');
+    // 截到本 SwitchModel 的收尾（同文件内唯一包含 toast 文案的块）。
+    final end = src.indexOf('lib', start);
+    final block = src.substring(start, end == -1 ? start + 1200 : end);
+
+    final onChangedAt = block.indexOf('onChanged: (value) {');
+    final rebuildAt = block.indexOf('Get.updateMyAppTheme()');
+    expect(onChangedAt, isNonNegative, reason: '纯黑开关缺少 onChanged');
+    expect(rebuildAt, isNonNegative, reason: '纯黑开关必须重建主题');
+
+    final beforeRebuild = block.substring(
+      onChangedAt + 'onChanged: (value) {'.length,
+      rebuildAt,
+    );
+    expect(
+      beforeRebuild.contains('if ('),
+      isFalse,
+      reason: '重建不得被条件包住（亮色下也要重建，否则暗色主题停在旧值）',
+    );
+    expect(
+      block.contains("SmartDialog.showToast('纯黑主题仅在深色外观下生效')"),
+      isTrue,
+      reason: '亮色下需要提示「仅在深色外观下生效」',
+    );
+  });
 }
