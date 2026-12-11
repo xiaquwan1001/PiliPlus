@@ -46,6 +46,7 @@ void main() {
     WbiSign.store = store;
     WbiSign.fetchKeys = () async => 'DEFAULT_KEY';
     WbiSign.unavailableSignCount = 0;
+    WbiSign.resetBackoffForTest();
     await WbiSign.invalidate();
     store.clears = 0; // `invalidate()` 自己会清一次，本文件的 clears 只数被测路径
   });

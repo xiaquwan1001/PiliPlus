@@ -612,7 +612,10 @@ abstract final class LiveHttp {
         'web_location': 444.8,
         'csrf': Accounts.heartbeat.csrf,
       }),
-      options: Options(contentType: Headers.formUrlEncodedContentType),
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
+        extra: {Request.wbiNoReplayExtra: true},
+      ),
     );
     if (res.data['code'] == 0) {
       return const Success(null);

@@ -109,6 +109,23 @@ abstract final class WbiSign {
   @visibleForTesting
   static int unavailableSignCount = 0;
 
+  /// 取 key 失败后的退避窗口。窗口内 [getWbiKeys] 不再发起取 key 请求：
+  /// 断网时每个请求都打一次 `Api.userInfo` 只会放大故障，而窗口内的签名
+  /// 本来就注定被 -352 拒绝（fail-soft 语义不变）。测试会临时缩短它。
+  @visibleForTesting
+  static Duration refetchBackoff = const Duration(seconds: 30);
+
+  /// 上一次「作废并重取」仍失败（或退避期内本次仍无可用 key）的时刻。
+  static DateTime? _lastKeyFailureAt;
+
+  @visibleForTesting
+  static void resetBackoffForTest() => _lastKeyFailureAt = null;
+
+  static bool _inBackoff(DateTime now) {
+    final at = _lastKeyFailureAt;
+    return at != null && now.difference(at) < refetchBackoff;
+  }
+
   /// 完整日期（yyyy-MM-dd）相同才视为新鲜：跨月同号不复用。
   @visibleForTesting
   static bool isFresh(int cachedMillis, DateTime now) {
@@ -166,6 +183,9 @@ abstract final class WbiSign {
         isFresh(cachedTimestamp, now)) {
       return cachedMixinKey;
     }
+    if (_inBackoff(now)) {
+      return '';
+    }
     final pending = _future;
     if (pending != null) {
       return pending;
@@ -184,6 +204,7 @@ abstract final class WbiSign {
         return '';
       }
       await store.write(mixinKey, now.millisecondsSinceEpoch);
+      _lastKeyFailureAt = null;
       return mixinKey;
     } catch (_) {
       // 失败不写时间戳、不缓存；下次调用重新拉取
@@ -208,13 +229,18 @@ abstract final class WbiSign {
     var mixinKey = await getWbiKeys();
     if (mixinKey.isEmpty) {
       // 空 key 先自愈一次：作废缓存与单飞 Future 后重取，避免「本次注定 -352」。
+      // 退避窗口内 `getWbiKeys` 自己就不会发请求，`invalidate()` 也无事可做。
       await invalidate();
       mixinKey = await getWbiKeys();
       if (mixinKey.isEmpty) {
         // 仍拿不到：保持 fail-soft（历史语义：照签、照发），由 `Request` 出口的
         // -352 重放闭环兜底；这里只留观测点，绝不抛异常给 UI。
+        _lastKeyFailureAt = DateTime.now();
         unavailableSignCount++;
-        debugPrint('WbiSign: wbi 密钥不可用，本次签名注定被 -352 拒绝');
+        debugPrint(
+          'WbiSign: wbi 密钥不可用（${refetchBackoff.inSeconds}s 内不再重取），'
+          '本次签名注定被 -352 拒绝',
+        );
       }
     }
     encWbi(params, mixinKey);
