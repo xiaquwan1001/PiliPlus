@@ -77,10 +77,9 @@ Future<void> _initDownPath() async {
       downloadPath = defDownloadPath;
     }
   } else if (Platform.isAndroid) {
-    final externalStorageDirPath = (await getExternalStorageDirectory())?.path;
-    downloadPath = externalStorageDirPath != null
-        ? path.join(externalStorageDirPath, PathUtils.downloadDir)
-        : defDownloadPath;
+    downloadPath = await resolveAndroidDownloadPath(
+      () async => (await getExternalStorageDirectory())?.path,
+    );
   } else {
     downloadPath = defDownloadPath;
   }
