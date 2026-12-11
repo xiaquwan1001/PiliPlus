@@ -268,7 +268,7 @@ void main() {
     });
   });
 
-  group('F1-07 页面侧：放弃重连后 _msgStream 必须复位（可重建）', () {
+  group('F1-07 / B1-12 页面侧：终止回流与提示出口', () {
     late Directory tempDir;
 
     setUpAll(() async {
@@ -330,6 +330,31 @@ void main() {
       dead.onTerminated!();
       await pumpEventQueue();
       expect(controller.msgStream, isNotNull);
+    });
+
+    test('流层提示走页面注入的 dmToast，不再直辖 SmartDialog（B1-12 接线）', () async {
+      Get.routing.update((routing) => routing.args = 12345);
+      final controller = LiveRoomController('dm-toast-wiring');
+      addTearDown(controller.stopLiveMsgStream);
+      controller.dmTokenFetcher = ({required Object roomId}) async => Success(
+        LiveDmInfoData(
+          token: 'token',
+          hostList: [HostList(host: '127.0.0.1', wssPort: 1)],
+        ),
+      );
+      final toasts = <String>[];
+      controller.dmToast = toasts.add;
+      controller.messages.add('existing');
+
+      controller.startLiveMsgStream();
+      await pumpEventQueue();
+      final stream = controller.msgStream!;
+      addTearDown(stream.close);
+
+      // 放弃重连/认证失败的提示都经由这条出口，页面注入的 toast 必须接上去：
+      // 旧实现里流内部直辖 `SmartDialog.showToast`，注入的 dmToast 收不到。
+      stream.toast('弹幕连接已断开，重连失败');
+      expect(toasts, ['弹幕连接已断开，重连失败']);
     });
   });
 }
