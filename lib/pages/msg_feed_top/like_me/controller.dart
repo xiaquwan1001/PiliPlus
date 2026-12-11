@@ -35,6 +35,16 @@ class LikeMeController
   @override
   bool customHandleResponse(bool isRefresh, Success<MsgLikeData> response) {
     MsgLikeData data = response.response;
+    final nextCursorId = data.total?.cursor?.id;
+    final nextCursorTime = data.total?.cursor?.time;
+    if (!isRefresh &&
+        nextCursorId != null &&
+        nextCursorId == cursor &&
+        nextCursorTime == cursorTime) {
+      // 与上一次请求同一 cursor：这一页已经插入过（重复请求的第二份响应），
+      // 再 insertAll 只会在列表里成对复制条目，直接丢弃。
+      return true;
+    }
     if (data.total?.cursor?.isEnd == true ||
         data.total?.items.isNullOrEmpty == true) {
       isEnd = true;

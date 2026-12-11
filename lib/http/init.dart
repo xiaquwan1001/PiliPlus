@@ -373,6 +373,10 @@ class Request {
   @visibleForTesting
   static const wbiRiskCode = -352;
 
+  /// `Options.extra` 键：本请求命中 [wbiRiskCode] 时**不得重放**（写接口非幂等，
+  /// 重放等于重复提交）。作废旧 key 仍然做，交给下一次请求用新 key。
+  static const wbiNoReplayExtra = 'wbiNoReplay';
+
   /// 统一请求出口的 wbi 自愈：
   /// [send] 的响应命中 [wbiRiskCode] 且本次请求带 wbi 签名（参数里有 `w_rid`）时，
   /// `invalidate()` 后重新取 key、重算 `wts`/`w_rid` 并**重放一次**；重放结果原样
@@ -380,11 +384,15 @@ class Request {
   ///
   /// 重放阶段的取 key 失败折成 `{code: -352, message: <error_msg 文案>}` 的伪
   /// Response（与 [dioErrorResponse] 同一口径），[WbiKeyUnavailable] 不许冒到 UI。
+  ///
+  /// [extra] 即调用方的 `Options.extra`：带 [wbiNoReplayExtra] 的请求只作废旧
+  /// key、不重放。
   @visibleForTesting
   static Future<Response> withWbiRecovery({
     required Map<String, dynamic>? queryParameters,
     required Object? data,
     required Future<Response> Function() send,
+    Map<String, dynamic>? extra,
   }) async {
     final res = await send();
     final signed = _wbiSignedParams(queryParameters, data);
@@ -393,6 +401,7 @@ class Request {
       return res;
     }
     await WbiSign.invalidate();
+    if (extra?[wbiNoReplayExtra] == true) return res;
     try {
       await _resign(signed);
     } on WbiKeyUnavailable {
@@ -459,6 +468,7 @@ class Request {
       queryParameters: queryParameters,
       data: null,
       send: send,
+      extra: options?.extra,
     );
   }
 
@@ -493,6 +503,7 @@ class Request {
       queryParameters: queryParameters,
       data: data,
       send: send,
+      extra: options?.extra,
     );
   }
 
@@ -523,6 +534,7 @@ class Request {
       queryParameters: queryParameters,
       data: data,
       send: send,
+      extra: options?.extra,
     );
   }
 
