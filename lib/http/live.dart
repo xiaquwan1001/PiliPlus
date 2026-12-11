@@ -74,6 +74,8 @@ abstract final class LiveHttp {
         'csrf': csrf,
         'csrf_token': csrf,
       }),
+      // 发弹幕是非幂等写：-352 后不得自动重放（REVIEW-B6 P2-①）。
+      options: Options(extra: {Request.wbiNoReplayExtra: true}),
     );
     if (res.data['code'] == 0) {
       return const Success(null);

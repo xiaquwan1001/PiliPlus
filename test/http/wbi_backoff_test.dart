@@ -122,8 +122,32 @@ void main() {
       expect(next['w_rid'], _rid(next, 'KEY_AFTER'));
     });
 
-    test('退避不遮挡已缓存的新鲜 key', () async {
-      final keys = _Keys(['', '']);
+    test('持续请求不得把退避窗口自滑动（REVIEW-B6 P1）', () async {
+      WbiSign.refetchBackoff = const Duration(milliseconds: 200);
+      // 前两次取 key 失败（首次自愈 = 2 次），第三次起恢复。
+      final keys = _Keys(['', '', 'KEY_OK']);
+      WbiSign.fetchKeys = keys.call;
+
+      await WbiSign.makSign({'a': 1});
+      expect(keys.calls, 2);
+
+      // 每 50ms 打一发 makSign，持续 ~600ms：窗口必须从**第一次**失败起算，
+      // 200ms 后重新取 key 并恢复；若每次都刷新窗口（旧写法）则永不自愈。
+      Map<String, Object>? recovered;
+      for (var i = 0; i < 12; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        final params = await WbiSign.makSign({'a': 100 + i});
+        if (params['w_rid'] == _rid(params, 'KEY_OK')) {
+          recovered = params;
+          break;
+        }
+      }
+
+      expect(keys.calls, greaterThanOrEqualTo(3), reason: '退避窗口不得自滑动');
+      expect(recovered, isNotNull, reason: '网络恢复后必须在窗口过期时重新取 key');
+    });
+
+    test('退避不遮挡已缓存的新鲜 key', () async {      final keys = _Keys(['', '']);
       WbiSign.fetchKeys = keys.call;
       await WbiSign.makSign({'a': 1});
       expect(keys.calls, 2);

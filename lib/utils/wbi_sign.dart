@@ -235,7 +235,11 @@ abstract final class WbiSign {
       if (mixinKey.isEmpty) {
         // 仍拿不到：保持 fail-soft（历史语义：照签、照发），由 `Request` 出口的
         // -352 重放闭环兜底；这里只留观测点，绝不抛异常给 UI。
-        _lastKeyFailureAt = DateTime.now();
+        // 只在**不在退避中**时重新计时：持续有 wbi 请求时不能每次都刷新窗口，
+        // 否则窗口会自滑动、网络恢复后永远取不到 key（REVIEW-B6 P1）。
+        if (!_inBackoff(DateTime.now())) {
+          _lastKeyFailureAt = DateTime.now();
+        }
         unavailableSignCount++;
         debugPrint(
           'WbiSign: wbi 密钥不可用（${refetchBackoff.inSeconds}s 内不再重取），'
