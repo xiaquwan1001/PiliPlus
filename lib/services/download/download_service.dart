@@ -187,6 +187,7 @@ class DownloadService extends GetxService {
                   )
                   ..pageDirPath = pageDir.path
                   ..entryDirPath = entryDirPath;
+            _ensureEntryIdentity(entry);
             if (entry.isCompleted) {
               result.add(entry);
             } else {
@@ -200,6 +201,23 @@ class DownloadService extends GetxService {
     }
 
     return result;
+  }
+
+  /// 宽容解析之后必须补回「身份字段拿不到 = 文件已坏」的判定。
+  ///
+  /// `fromJson` 现在缺键/类型漂移不再抛（B3-04），代价是 `page_data` 漂成非 Map
+  /// 或 `cid` 漂成 `"abc"` 时能构造出一条**没有 cid** 的 entry。而
+  /// `entry.cid` 是 `source?.cid ?? pageData!.cid`：
+  /// - `pageData == null && source == null` ⇒ 任何取 cid 的地方 NPE；
+  /// - 解析出的 cid 为 0 ⇒ 列表去重 / 队列推进按同一个 cid 撞在一起。
+  ///
+  /// 基线这种行为在 `fromJson` 就抛、走 `_quarantineEntryFile`；宽容之后要在
+  /// 这里补同一判定，否则「语义上已坏」的文件会变成活条目（P2-1）。
+  void _ensureEntryIdentity(BiliDownloadEntryInfo entry) {
+    final cid = entry.source?.cid ?? entry.pageData?.cid ?? 0;
+    if (cid <= 0) {
+      throw const FormatException('entry.json 缺 page_data/source 或 cid 无效');
+    }
   }
 
   /// 损坏的 `entry.json`：改名成 `entry.json.broken` + 计数 + 日志。
@@ -618,18 +636,26 @@ class DownloadService extends GetxService {
     }
   }
 
-  Future<void> _downloadSubtitle(
+  /// 返回是否真的落盘。`subtitleUrl` 可能为 null（旧 `entry.json` 的
+  /// `_fromLocal` 版本不存 `subtitle_url`，见 `subtitle.dart`）：那种条目没有
+  /// 可下载的地址，直接跳过，不能靠 `subtitleUrl!` 抛异常再被 catch 吞掉 ——
+  /// 那样只是把「没地址」伪装成「下载失败」，排查时看不出区别。
+  Future<bool> _downloadSubtitle(
     BiliDownloadEntryInfo entry,
     Subtitle sub,
   ) async {
+    final subtitleUrl = sub.subtitleUrl;
+    if (subtitleUrl == null) return false;
     try {
-      final bytes = await SubtitleUtils.getSubtitle(sub.subtitleUrl!);
-      if (bytes == null) return;
+      final bytes = await SubtitleUtils.getSubtitle(subtitleUrl);
+      if (bytes == null) return false;
       final file = File(sub.toPath(entry.entryDirPath));
       if (!file.existsSync()) await file.create(recursive: true);
       file.writeAsBytes(bytes);
+      return true;
     } catch (e, s) {
       if (kDebugMode) debugPrint('$e\n\n$s');
+      return false;
     }
   }
 
@@ -915,6 +941,13 @@ class DownloadService extends GetxService {
   @visibleForTesting
   Future<void> writeEntryJsonForTest(BiliDownloadEntryInfo entry) =>
       _updateBiliDownloadEntryJson(entry);
+
+  /// 单测入口：走一次字幕落盘。
+  @visibleForTesting
+  Future<bool> downloadSubtitleForTest(
+    BiliDownloadEntryInfo entry,
+    Subtitle sub,
+  ) => _downloadSubtitle(entry, sub);
 
   /// 单测接缝：取播放地址要联网（`DownloadHttp.getVideoUrl`），替换掉才能驱动到
   /// 「取地址之后」的归属守卫；不设置时走真实实现。

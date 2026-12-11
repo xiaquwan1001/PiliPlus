@@ -173,7 +173,9 @@ class LanguageItem {
   LanguageItem.fromJson(Map<String, dynamic> json) {
     lang = json['lang'];
     isAi = json['production_type'] == 2;
-    title = '${json['title']}${isAi ? '（AI）' : ''}';
+    // 缺 `title` 时留 null：`'${json['title']}'` 会把 null 拼成字面量 "null（AI）"。
+    final rawTitle = json['title'];
+    title = rawTitle == null ? null : '$rawTitle${isAi ? '（AI）' : ''}';
     subtitleLang = json['subtitle_lang'];
   }
 }

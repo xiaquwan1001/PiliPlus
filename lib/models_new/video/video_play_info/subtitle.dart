@@ -35,11 +35,13 @@ class Subtitle implements Comparable<Subtitle> {
 
   Subtitle.fromJson(Map<String, dynamic> json) {
     id = json["id"];
-    lan = json["lan"];
+    lan = json["lan"] as String? ?? '';
     type = json["type"];
     isAi = type == 1;
-    lanDoc = '${json["lan_doc"]}${isAi ? '（AI）' : ''}';
-    subtitleUrl = json["subtitle_url"];
+    // 缺 `lan_doc` 时留 null，不能拼成字符串 "null"（列表里会直接显示成文案）。
+    final lanDoc = json["lan_doc"];
+    this.lanDoc = lanDoc == null ? null : '$lanDoc${isAi ? '（AI）' : ''}';
+    subtitleUrl = json["subtitle_url"] as String?;
   }
 
   @override
@@ -51,11 +53,15 @@ class Subtitle implements Comparable<Subtitle> {
     return 0;
   }
 
+  /// 缓存形状（`entry.json` 里的 `subtitles`）。`is_ai` 单独存：`type == 1`
+  /// 是接口侧「AI 字幕」的约定，缓存里不存就会在 `_fromLocal` 里丢掉状态。
   Map<String, dynamic> toJson() => {
     'id': id,
     'lan': lan,
     'type': ?type,
     'lan_doc': ?lanDoc,
+    'subtitle_url': ?subtitleUrl,
+    'is_ai': isAi,
   };
 }
 
@@ -74,10 +80,12 @@ class LocalSubtitle extends Subtitle {
   }
 
   LocalSubtitle._fromLocal(Map<String, dynamic> json, String entryDirPath)
-    : super(id: json["id"], lan: json["lan"]) {
+    : super(id: json["id"], lan: json["lan"] as String? ?? '') {
     type = json["type"];
-    isAi = type == 1;
+    // 旧缓存没有 `is_ai`（`toJson` 以前不写），按接口约定 `type == 1` 重建。
+    isAi = json["is_ai"] as bool? ?? type == 1;
     lanDoc = json["lan_doc"];
+    subtitleUrl = json["subtitle_url"] as String?;
     path = toPath(entryDirPath);
   }
 

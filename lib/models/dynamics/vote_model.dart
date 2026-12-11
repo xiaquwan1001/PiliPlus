@@ -74,18 +74,21 @@ class VoteInfo extends SimpleVoteInfo {
 
   VoteInfo.fromJson(Map<String, dynamic> json) : super.fromJson(json) {
     title = json['title'];
-    uid = json['vote_publisher'];
-    ctime = json['ctime'];
+    // 投票接口里作者 id 叫 `vote_publisher`，动态列表里叫 `uid`：两个都可能缺。
+    // 不能直接赋值（旧写法会把 `super.fromJson` 算好的 uid 用动态值覆盖掉，
+    // 类型漂移时又是隐式 downcast）。
+    votePublisher = safeToInt(json['vote_publisher']);
+    uid = safeToInt(json['uid']) ?? votePublisher;
+    ctime = safeToInt(json['ctime']);
     myVotes = (json['my_votes'] as List?)?.fromCast(); // doVote
     options =
         (json['options'] as List?)?.map((v) => Option.fromJson(v)).toList() ??
         <Option>[];
-    optionsCnt = json['options_cnt'];
-    voterLevel = json['voter_level'];
+    optionsCnt = safeToInt(json['options_cnt']);
+    voterLevel = safeToInt(json['voter_level']);
     face = json['face'];
     name = json['name'];
-    type = json['type'];
-    votePublisher = json['vote_publisher'];
+    type = safeToInt(json['type']);
   }
 
   factory VoteInfo.fromSeparatedJson(Map<String, dynamic> json) {
@@ -93,6 +96,11 @@ class VoteInfo extends SimpleVoteInfo {
       ..myVotes = (json['my_votes'] as List?)?.fromCast(); // voteInfo
   }
 
+  /// 出站请求体（`DynamicsHttp.createVote` / `updateVote` 的 `vote_info`）。
+  ///
+  /// 只发接口要的键：响应侧的 `uid / ctime / my_votes / options_cnt /
+  /// voter_level / face / name / end_time / status` 不进请求体（本仓没有
+  /// “从响应重建再发出去”的场景，多塞字段只是换服务端行为，无收益）。
   Map<String, dynamic> toJson() => {
     'title': title,
     'desc': desc,
@@ -109,7 +117,13 @@ class VoteInfo extends SimpleVoteInfo {
 class Option {
   int? optIdx;
   String? optDesc;
-  late int cnt;
+
+  /// 票数。构造 UI 新建选项（`dynamics_create_vote/controller.dart:20`、
+  /// `view.dart:144` 的 `Option(optDesc: '', imgUrl: '')`）不传它：`late int`
+  /// 下这些选项一被读就抛 `LateInitializationError`（修前 `toJson()` 读 cnt，
+  /// 发布 / 更新投票在发请求前就崩；本批把请求体恢复成不带 cnt 之后，余下
+  /// 的读点是 `pages/dynamics/widgets/vote.dart:455` 的 `sum + opt.cnt`）。
+  int cnt = 0;
   String? imgUrl;
 
   Option({
@@ -118,12 +132,13 @@ class Option {
   });
 
   Option.fromJson(Map<String, dynamic> json) {
-    optIdx = json['opt_idx'];
+    optIdx = safeToInt(json['opt_idx']);
     optDesc = json['opt_desc'];
-    cnt = json['cnt'] ?? 0;
+    cnt = safeToInt(json['cnt']) ?? 0;
     imgUrl = json['img_url'];
   }
 
+  /// 出站请求体（选项形状）：只发 `opt_desc` / `img_url`。
   Map<String, dynamic> toJson() => {
     'opt_desc': optDesc,
     'img_url': imgUrl,
