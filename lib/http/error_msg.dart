@@ -1,4 +1,3 @@
-import 'package:PiliPlus/http/error_msg.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 
 /// 限流统一文案：429 熔断期间被立即失败的请求也用这一句，避免同一次风控
