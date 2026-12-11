@@ -91,6 +91,7 @@ void main() {
     final block = blockOf(
       'lib/pages/member/view.dart',
       'Future<void> _createShortcutAndroid(',
+      span: 900,
     );
     final finallyAt = block.indexOf('finally');
     expect(finallyAt, greaterThanOrEqualTo(0));
@@ -98,13 +99,19 @@ void main() {
       block.indexOf('SmartDialog.dismiss()', finallyAt),
       greaterThanOrEqualTo(0),
     );
-    expect(block, isNot(contains('e.toString()')), reason: '失败不该把原始异常串丢给用户');
+    expect(
+      block.contains(RegExp(r'showToast\(e\.toString\(\)\)')),
+      isFalse,
+      reason: '失败不该把原始异常串丢给用户（注释里提到这个词不算）',
+    );
+    expect(block, contains("showToast('快捷方式创建失败')"));
   });
 
   test('F2-06 member：刷新沿用当前 Tab，不弹回默认', () {
     final block = blockOf(
       'lib/pages/member/controller.dart',
       'customHandleResponse(',
+      span: 4000,
     );
     expectBefore(
       block,

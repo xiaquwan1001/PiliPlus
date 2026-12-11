@@ -73,13 +73,21 @@ void main() {
       }
     });
 
-    test('不再有 removeAt(index) 这种按下标删除', () {
+    test('removeAt(index) 只能用身份定位算出的 index', () {
+      // 允许两处：removeByIdentity 自身（它就是身份定位的实现）与弹幕规则删除
+      // （index 来自 indexWhere）。判据是**位置**：调用点前方 400 字符内必须有
+      // indexWhere(，否则就是把点击时捕获的下标直接拿去删。
       final hits = <String>[];
       for (final p in paths) {
-        final lines = File(p).readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          if (RegExp(r'removeAt\(index\)').hasMatch(lines[i])) {
-            hits.add('$p:${i + 1}');
+        if (p.endsWith('common_whisper_controller.dart')) continue;
+        final text = File(p).readAsStringSync();
+        for (final m in RegExp(r'removeAt\(index\)').allMatches(text)) {
+          final from = m.start - 400 < 0 ? 0 : m.start - 400;
+          final before = text.substring(from, m.start);
+          if (!before.contains('indexWhere(')) {
+            hits.add(
+              '$p:${'\n'.allMatches(text.substring(0, m.start)).length + 1}',
+            );
           }
         }
       }
