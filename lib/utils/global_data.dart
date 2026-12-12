@@ -13,18 +13,23 @@ class GlobalData {
 
   Set<int> blackMids = Pref.blackMids;
 
-  bool dynamicsWaterfallFlow = Pref.dynamicsWaterfallFlow;
+  /// 动态页是否走瀑布流：**惰性读 `Pref`**，改设置后下一次 build 即生效。
+  ///
+  /// 以前是构造期快照（`= Pref.dynamicsWaterfallFlow`），在设置页改完必须重启
+  /// 才能看到布局变化。`dynamicsWaterfallFlow` 是纯读取、无人写这个字段，
+  /// 所以不需要快照，也不需要 `reloadFromPref()` 回填。
+  bool get dynamicsWaterfallFlow => Pref.dynamicsWaterfallFlow;
 
   bool showMedal = Pref.showMedal;
 
   /// 导入设置归档后刷新构造期快照的 `Pref` 字段（B3-08）。
   ///
-  /// `imgQuality`/`dynamicsWaterfallFlow`/`showMedal` 在单例构造时读取一次，
-  /// 导入归档后箱内值已变，但快照不会自动跟上 ⇒ 导入完成后调用本方法回填。
+  /// `imgQuality`/`showMedal` 在单例构造时读取一次，导入归档后箱内值已变，
+  /// 但快照不会自动跟上 ⇒ 导入完成后调用本方法回填。
   /// `blackMids` 不在此列：它由 `_importBlacklist` 就地覆盖，已有引用自动可见。
+  /// `dynamicsWaterfallFlow` 也不在此列：它已是惰性 getter，永远读到箱内最新值。
   void reloadFromPref() {
     imgQuality = Pref.picQuality;
-    dynamicsWaterfallFlow = Pref.dynamicsWaterfallFlow;
     showMedal = Pref.showMedal;
   }
 

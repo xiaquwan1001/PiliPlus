@@ -143,6 +143,22 @@
   页面应用该判据在 UI-4 及下一批 lane 落地。
 - 本条目实现 commit：`befaf019e`…`e591e6c04`（分支 `audit/b10-scale`，正向 CI 绿 run `48924675494`，959 tests passed）。
 
+#### Batch12 审计残余（B1-10 / B3-14 / F3-12 / 动态瀑布流）
+
+四条都是「坏输入不进主链」的加固，用户可见行为只在越界值上变化：
+
+- **楼中楼整页被过滤时不再无限递归**：关键词过滤把一整页全滤掉且无 UP 置顶时，旧实现尾递归
+  拉下一页（页数无上限）。改为迭代拉页，最多追加 `ReplyGrpc.maxFilteredMainListPages = 5` 页，
+  达上限返回当前页（`paginationReply.nextOffset` 保留，加载更多可续）。
+- **推荐流单项坏 JSON 不再打断整片流**：`RcmdVideoItemModel.fromJson` 的 `owner`/`stat` 缺失、
+  为 null 或类型错时回落空对象（字段为 null），不再抛 `TypeError`。
+- **字号缩放读出口 clamp**：`Pref.defaultTextScale` 经 `MyApp.clampTextScale` 收口到 `[0.8, 2.0]`；
+  负数/NaN/Infinity 回落 1.0。只读路径 clamp，**不写回 Hive**（设置页滑块本来就是 0.85–1.6，
+  只有导入归档/手改箱内值才会越界）。
+- **「动态页瀑布流」改设置即时生效**：`GlobalData().dynamicsWaterfallFlow` 从构造期快照改为
+  惰性 getter（直接读 `Pref`），不再需要重启；`reloadFromPref()` 保留（仍回填 `imgQuality`/`showMedal`）。
+- 本条目实现 commit：本 lane commit（分支 `audit/b12-audit-left`）。
+
 ## 4. 验证与门禁
 
 | 门 | 入口 | 当前结果 |
