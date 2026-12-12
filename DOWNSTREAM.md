@@ -5,18 +5,18 @@
 
 > 基线：上游 `bggRGjQaUbCoE/PiliPlus` `main` @ `217fb54f5`（Release 2.2.1，2026-11-14）。
 > 本文件描述**相对该基线**的全部下游改动；数字可用 `git diff --shortstat 217fb54f5..HEAD` 复算。
-> 最后核实：2026-12-11（`main` = `267891e11`）。
+> 最后核实：2026-12-12（`main` = `1632051cd`，应用层改名）。
 
 ## 0. 一页数字
 
 | 项 | 值 |
 |---|---|
-| 下游提交 | **148**（`git rev-list --count 217fb54f5..HEAD`） |
-| 改动规模 | **208 文件，+20163 / −1507** |
-| 其中 lib | 107 文件改 + 14 文件新增；`lib/pages` 42 / `lib/plugin` 16 / `lib/http` 9 / `lib/services` 7 / `lib/utils` 25 / `lib/tcp` 1 / `lib/grpc` 1 |
-| 测试 | **新增 94 个测试文件，+12498 行** |
-| 静态门 | `flutter analyze` = 41 info / **0 warning / 0 error**（与基线同数） |
-| 回归门 | 集成 `gate.sh int` = **PASS +616** 断言（基线 +147） |
+| 下游提交 | **258**（`git rev-list --count 217fb54f5..HEAD`） |
+| 改动规模 | **1148 文件，+40180 / −10117**（其中应用层改名 `1632051cd` = 1103 文件、净 +36 行，几乎全是导入重命名） |
+| 其中 lib | 972 文件改 + 17 文件新增；+18081 / −10028 |
+| 测试 | `test/` 现有 **150** 个 `*_test.dart`（相对基线新增 145），+21387 行；CI 跑 **1014 用例全绿** |
+| 静态门 | `flutter analyze` = 40 info / **0 warning / 0 error**（CI run `48940500607`） |
+| 回归门 | 集成 `gate.sh int` = **PASS +616** 断言（2026-12-11 读数，本轮未复跑） |
 | 构建门 | arm64 Linux CI（`linux_arm64.yml`）在每次合 main 后跑；Android APK 走 `build.yml` |
 | 上游同步 | 上游 `main` 是本仓 HEAD 的祖先（`git merge-base --is-ancestor 217fb54f5 HEAD` = 0），无分叉 |
 
@@ -147,7 +147,8 @@
 
 | 门 | 入口 | 当前结果 |
 |---|---|---|
-| 静态 | `~/flutter/sdks/3.50.2/bin/flutter analyze --no-pub --no-fatal-infos lib` | 41 info / 0 warning / 0 error |
+| 静态 | `~/flutter/sdks/3.50.2/bin/flutter analyze --no-pub --no-fatal-infos lib` | 40 info / 0 warning / 0 error |
+| 单测 | CI `flutter test --no-pub <150 个文件>` | 1014 用例全绿（run `48940500607`，6m47s） |
 | 集成回归 | `.pi/plans/2026-12-11-theme-fix/gate.sh int`（最终版） | PASS +616 |
 | Linux arm64 构建 | Actions `Build for Linux arm64` | 每次合 main 后 success |
 | Android APK | Actions `Build`（`workflow_dispatch`，`build_android=true`） | 见 Releases |
@@ -171,3 +172,20 @@ git diff --stat origin/main...HEAD         # 本仓相对上游的净改动
 
 上游 `bggRGjQaUbCoE/PiliPlus` 把 issue/PR 评论限制为协作者，外部账号无法在其仓库开 issue/PR；
 本仓 issue 是唯一可公开讨论的通道（见 `docs/UPSTREAM-BUGS.md`）。
+
+## 7. 应用层改名：Pili++（2026-12-12，`1632051cd`）
+
+仓库名 2026-12-12 改为 `xiaquwan1001/PiliPlusPlus`（GitHub 不允许 `+`）后，应用内名字也统一到 **Pili++**：
+
+- `Constants.appName = 'Pili++'`：窗口标题、托盘菜单、相册目录（`Pictures/Pili++`）、缓存目录、投递 UA/`origin`；
+- Android `app_name`（main/debug/dev 三份）、两个 `intent-filter` 的 `android:label`；
+- iOS `CFBundleDisplayName`/`CFBundleName`、macOS 新增 `CFBundleDisplayName`、Linux `my_application.cc` 窗口标题 + `assets/linux/*.desktop` 的 `Name`、Windows 窗口标题 + `make_config.yaml`；
+- Dart 包名 `pubspec name: PiliPlus` → `piliplusplus`（`+` 不是合法标识符），全仓 `package:PiliPlus/` → `package:piliplusplus/`（7 098 处 / 1 090 文件，含 `lib/scripts/*.patch` 里的 import 上下文行）。
+
+**故意保留旧名的安装身份**：Android `applicationId`/`namespace`（`com.example.piliplus`）、Linux `APPLICATION_ID`/`BINARY_NAME`（`piliplus`）、
+`assets/linux/DEBIAN/control` 的 `Package: PiliPlus` 与 `opt/PiliPlus/`、发布资产名 `PiliPlus_android_*` / `PiliPlus_linux_*`。
+理由：改了会让已装机的包变成「另一个应用」（无法覆盖升级），而发布资产名被 `lib/utils/update.dart` 的自更新匹配与 `test/utils/p3_utils_safety_test.dart` 锁定。
+
+**兼容**：`Constants.legacyAppName = 'PiliPlus'` —— 配置归档导入时接受旧包（否则旧备份会提示「来自别的应用」，有回归测试）；
+WebDAV 远端备份目录沿用旧名（否则同一账号下的历史备份会「看不见」）。
+应用内缓存（tmp）与 `Pictures/PiliPlus` 相册不自动迁移：前者可再生，后者可手搬。

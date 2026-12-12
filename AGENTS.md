@@ -28,7 +28,7 @@
 
 - **动态验证只有一条路：CI**。`.github/workflows/ci.yml`（Batch9 建立，`on.push.branches: ['**']`）会
   `pwsh lib/scripts/patch.ps1 android` 打 SDK 补丁 + `flutter analyze` + `flutter test`；
-  基线读数 **41 info / 0 warn / 0 error + 851 tests / 131 测试文件**（main `3f0d6011e`，run `48795913096`）。
+  基线读数 **40 info / 0 warn / 0 error + 1014 tests / 150 测试文件**（`main` `1632051cd`，run `48940500607`）；历史基线（Batch9） = 41 info / 851 tests / 131 文件。
   上一版本文里「本项目刻意不配 CI」已作废。
 - **本机 SDK 是补丁版，不是 CI 的干净 3.50.2**（`~/flutter/sdks/3.50.2`，34 个文件改动）⇒ 补丁不齐时 `flutter analyze|test` 会报
   缺补丁假错（`selectable`/`rawText`/`horizontalDragGestureRecognizer`…）；先核 `~/flutter/patches/`，别当本地基线。
