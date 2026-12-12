@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/models_new/history/data.dart';
+import 'package:PiliPlus/pages/history/controller.dart'
+    show historyCursorShouldStop;
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:dio/dio.dart';
@@ -119,16 +121,14 @@ void main() {
   });
 
   group('翻页判据：cursor 未前进即停', () {
-    // 与 HistoryController.customHandleResponse 同判据：非刷新页 cursor
-    // 与上一页相同（max/viewAt 均不变）⇒ isEnd。
-    bool shouldStop({required bool isRefresh, required List<HistoryCursor> seen}) {
-      final cursor = seen.last;
-      if (cursor.isEmpty) return false;
-      if (!isRefresh && cursor.notAdvancedFrom(seen.length >= 2 ? seen[seen.length - 2] : null)) {
-        return true;
-      }
-      return false;
-    }
+    bool shouldStop({
+      required bool isRefresh,
+      required List<HistoryCursor> seen,
+    }) => historyCursorShouldStop(
+      isRefresh: isRefresh,
+      cursor: seen.last,
+      prev: seen.length >= 2 ? seen[seen.length - 2] : null,
+    );
 
     test('cursor 前进时继续翻页', () {
       final seen = [

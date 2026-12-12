@@ -14,6 +14,17 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// B4-09 翻页判据：非刷新页且 cursor 未前进（max/viewAt 均不变）⇒ 视为到底，
+/// 不再发请求（防无限翻页）。cursor 缺失/空时不算（回退旧 max/viewAt 路径）。
+bool historyCursorShouldStop({
+  required bool isRefresh,
+  required HistoryCursor cursor,
+  HistoryCursor? prev,
+}) {
+  if (isRefresh || cursor.isEmpty) return false;
+  return cursor.notAdvancedFrom(prev);
+}
+
 class HistoryController
     extends MultiSelectController<HistoryData, HistoryItemModel>
     with GetSingleTickerProviderStateMixin {
@@ -76,7 +87,11 @@ class HistoryController
     // cursor 未前进（max/viewAt 均不变）视为到底，不再发请求。
     final cursor = data.cursor;
     if (cursor != null && !cursor.isEmpty) {
-      if (!isRefresh && cursor.notAdvancedFrom(lastCursor)) {
+      if (historyCursorShouldStop(
+        isRefresh: isRefresh,
+        cursor: cursor,
+        prev: lastCursor,
+      )) {
         isEnd = true;
       }
       lastCursor = cursor;
