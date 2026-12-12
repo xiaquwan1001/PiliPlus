@@ -23,28 +23,25 @@ class ToolbarIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: AppMetrics.targetMin,
-        minHeight: AppMetrics.targetMin,
-      ),
-      child: SizedBox(
-        width: AppMetrics.iconButton(context),
-        height: AppMetrics.iconButton(context),
-        child: IconButton(
-          tooltip: tooltip,
-          onPressed: onPressed,
-          icon: icon,
-          iconSize: AppMetrics.iconM(context),
-          highlightColor: colorScheme.secondaryContainer,
-          color: selected
-              ? colorScheme.onSecondaryContainer
-              : colorScheme.outline,
-          style: ButtonStyle(
-            padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-            backgroundColor: WidgetStatePropertyAll(
-              selected ? colorScheme.secondaryContainer : null,
-            ),
+    // 宽度只在竖向取 48 触控靶：横向若也撑到 48，一行 6 图标 + 发表按钮
+    // 在 300 dp 屏上必然溢出（实测 +60 px / 5 个按钮）。横向可点性由
+    // `AppMetrics.minCenterDistance` 与间距 token 保证。
+    return SizedBox(
+      width: AppMetrics.iconButton(context),
+      height: AppMetrics.targetMin,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: icon,
+        iconSize: AppMetrics.iconM(context),
+        highlightColor: colorScheme.secondaryContainer,
+        color: selected
+            ? colorScheme.onSecondaryContainer
+            : colorScheme.outline,
+        style: ButtonStyle(
+          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+          backgroundColor: WidgetStatePropertyAll(
+            selected ? colorScheme.secondaryContainer : null,
           ),
         ),
       ),

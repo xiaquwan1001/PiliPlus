@@ -14,7 +14,7 @@ import 'package:hive_ce/hive.dart';
 /// 变换（`main.dart` 的 `MyApp.scaledMediaQuery`），若交互控件仍写死 36 dp，
 /// 300 dp 机（缩放 1.0）溢出 48 dp、261 dp（1.15）溢出 87 dp。方案 B：
 /// 间距/图标/图标按钮改成按紧凑档取值的 token（`AppMetrics`），触控靶
-/// `targetMin = 48` 靠外层 `ConstrainedBox` 保底。
+/// `targetMin = 48` 只作用在**竖向**（宽度取 token，见 AppMetrics 注释）。
 ///
 /// 阴性对照（本 lane 另跑）：
 /// - nc/b11-m1-1：`iconButton` 恒返 36 不分档 → 紧凑档断言（== 32）变红；
@@ -62,10 +62,12 @@ void main() {
         ),
       );
       final size = tester.getSize(find.byType(ToolbarIconButton));
-      expect(size.width, greaterThanOrEqualTo(AppMetrics.targetMin),
-          reason: '($entry) 可点区域宽度 ${size.width} < targetMin');
+      // 竖向触控靶恒为 48；横向取 token（36/32）——一行 6 图标在 300 dp 屏上
+      // 不可能每个都占 48 宽（实测会让工具条 +60 px 溢出）。
       expect(size.height, greaterThanOrEqualTo(AppMetrics.targetMin),
           reason: '($entry) 可点区域高度 ${size.height} < targetMin');
+      expect(size.width, AppMetrics.iconButton(tester.element(find.byType(ToolbarIconButton))),
+          reason: '($entry) 横向占位应等于 token 宽（不撑到 48）');
     }
   });
 
