@@ -12,8 +12,9 @@
 import 'dart:io';
 
 import 'package:PiliPlus/pages/dlna/view.dart' show DlnaCaster;
-import 'package:dlna_dart/dlna.dart' show DLNADevice, PlayType, VideoMime;
-import 'package:dlna_dart/xmlParser.dart' show DeviceInfo;
+import 'package:dlna_dart/dlna.dart' show DLNADevice;
+import 'package:dlna_dart/xmlParser.dart'
+    show DeviceInfo, PlayType, VideoMime;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeDevice extends DLNADevice {

@@ -18,6 +18,8 @@ import 'dart:io';
 
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/live/live_area_list/area_item.dart';
+import 'package:PiliPlus/models_new/live/live_emote/datum.dart'
+    show LiveEmoteDatum;
 import 'package:PiliPlus/models_new/live/live_info_by_user/shield_user_list.dart';
 import 'package:PiliPlus/pages/live_area/controller.dart' show ensureTabController;
 import 'package:PiliPlus/pages/live_area_detail/controller.dart';
