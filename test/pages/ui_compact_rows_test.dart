@@ -7,6 +7,7 @@ import 'package:piliplusplus/pages/mine/view.dart';
 import 'package:piliplusplus/pages/whisper/view.dart';
 import 'package:piliplusplus/utils/date_utils.dart';
 import 'package:piliplusplus/utils/storage.dart';
+import 'package:piliplusplus/utils/storage_key.dart';
 import 'package:hive_ce/hive.dart';
 
 /// Batch12 L-ui4：四条排版缺陷（A3 / B10 / B11 / B12）的收敛回归。
@@ -292,6 +293,38 @@ void main() {
               '${centers[i] - centers[i - 1]} dp < 44 dp',
         );
       }
+    });
+
+    // Batch13 复核 P1-1：M2 引入的强制档轴必须进排版回归矩阵，否则
+    // 「强制紧凑/常规 × 窄宽」的交互无人覆盖（合批时 16 例就是这样红的）。
+    testWidgets('强制紧凑 @ (360, 1.0)：紧凑 token 路径下 6 入口全直出、不溢出', (tester) async {
+      settingBox.data[SettingBoxKey.compactMode] = true;
+      await expectNoOverflow(tester, hardwareWidth: 360, uiScale: 1.0);
+      // 紧凑档 iconButton=32 / gap=12（两者之和恒为 44）、tail=4：360 dp 下 6 入口全直出。
+      for (final tooltip in ['搜索', '评论记录', '进入无痕模式', '切换账号', '切换主题', '设置']) {
+        expect(find.byTooltip(tooltip), findsOneWidget, reason: '$tooltip 应直出');
+      }
+      expect(find.byTooltip('更多'), findsNothing);
+    });
+
+    testWidgets('强制常规 @ (300, 1.15)：直出个数按强制档放宽、不溢出', (tester) async {
+      settingBox.data[SettingBoxKey.compactMode] = false;
+      await expectNoOverflow(
+        tester,
+        hardwareWidth: 300,
+        uiScale: 1.15,
+      );
+      // 直出 2 项：只有前两个 tooltip 在树里。
+      expect(find.byTooltip('搜索'), findsOneWidget);
+      expect(find.byTooltip('评论记录'), findsOneWidget);
+      for (final tooltip in ['进入无痕模式', '切换账号', '切换主题', '设置']) {
+        expect(
+          find.byTooltip(tooltip),
+          findsNothing,
+          reason: '强制常规档 261 dp 下「$tooltip」应收进「更多」',
+        );
+      }
+      expect(find.byTooltip('更多'), findsOneWidget);
     });
 
     testWidgets('入口数坐得下时不出「更多」菜单（不做无谓压缩）', (tester) async {
