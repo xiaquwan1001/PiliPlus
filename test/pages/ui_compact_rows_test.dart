@@ -6,6 +6,8 @@ import 'package:piliplusplus/pages/episode_panel/view.dart';
 import 'package:piliplusplus/pages/mine/view.dart';
 import 'package:piliplusplus/pages/whisper/view.dart';
 import 'package:piliplusplus/utils/date_utils.dart';
+import 'package:piliplusplus/utils/storage.dart';
+import 'package:hive_ce/hive.dart';
 
 /// Batch12 L-ui4：四条排版缺陷（A3 / B10 / B11 / B12）的收敛回归。
 ///
@@ -24,6 +26,19 @@ import 'package:piliplusplus/utils/date_utils.dart';
 /// `MineHeaderActions` 回到不压缩的固定 7 入口 → (300,1.0)/(300,1.15) 档
 /// 本文件以 RenderFlex overflow 变红。
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  // Batch11 M2 后 `isCompactLayout` 会读 `Pref.compactMode` ⇒ 必须先注入
+  // Hive 静态箱，否则各 pump 档位在 `AppMetrics` 里抛 LateInitializationError。
+  late FakeBox<dynamic> settingBox;
+  setUpAll(() {
+    settingBox = FakeBox<dynamic>('setting');
+    GStorage.setting = settingBox;
+  });
+  setUp(() {
+    settingBox.data.clear();
+  });
+
   /// 在「硬件宽 × 界面缩放」档下泵 [child]。
   ///
   /// 布局有效宽 = 硬件宽 ÷ uiScale（`ScaledWidgetsFlutterBinding.scaleFactor`
@@ -478,4 +493,35 @@ void main() {
       );
     });
   });
+}
+
+/// 只实现紧凑模式路径用到的 `Box` API；其余成员直接炸。
+class FakeBox<T> implements Box<T> {
+  FakeBox(this.name);
+
+  @override
+  final String name;
+
+  final Map<dynamic, T> data = {};
+
+  @override
+  bool containsKey(dynamic key) => data.containsKey(key);
+
+  @override
+  T? get(dynamic key, {T? defaultValue}) =>
+      data.containsKey(key) ? data[key] : defaultValue;
+
+  @override
+  Future<void> put(dynamic key, T value) async {
+    data[key] = value;
+  }
+
+  @override
+  Future<void> delete(dynamic key) async {
+    data.remove(key);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }
