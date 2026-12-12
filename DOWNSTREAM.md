@@ -206,8 +206,10 @@
 - **推荐流单项坏 JSON 不再打断整片流**：`RcmdVideoItemModel.fromJson` 的 `owner`/`stat` 缺失、
   为 null 或类型错时回落空对象（字段为 null），不再抛 `TypeError`。
 - **字号缩放读出口 clamp**：`Pref.defaultTextScale` 经 `MyApp.clampTextScale` 收口到 `[0.8, 2.0]`；
-  负数/NaN/Infinity 回落 1.0。只读路径 clamp，**不写回 Hive**（设置页滑块本来就是 0.85–1.6，
-  只有导入归档/手改箱内值才会越界）。
+  负数/NaN/Infinity 回落 1.0。只读路径 clamp，**不写回 Hive**。
+  **Batch14 起单一来源**：设置页字号滑块也引用 `MyApp.minTextScale/maxTextScale`（0.8–2.0），
+  初值/保存统一过 `clampTextScale`（此前滑块是 0.85–1.6，与读出口双源；存量 >1.6 的字号
+  现在滑块可达、不再触发 `Slider.value ∈ [min,max]` 断言崩溃）。
 - **「动态页瀑布流」改设置即时生效**：`GlobalData().dynamicsWaterfallFlow` 从构造期快照改为
   惰性 getter（直接读 `Pref`），不再需要重启；`reloadFromPref()` 保留（仍回填 `imgQuality`/`showMedal`）。
 - 本条目实现 commit：本 lane commit（分支 `audit/b12-audit-left`）。
