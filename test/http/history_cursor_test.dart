@@ -65,7 +65,10 @@ void main() {
     final recorded = <Map<String, dynamic>>[];
     ScriptedAdapter install() {
       final adapter = ScriptedAdapter((options, call) {
-        recorded.add(Map<String, dynamic>.from(options.queryParameters));
+        // dio 拦截器会先发 finger/spi 等旁路请求，只记录 history 本体。
+        if (options.uri.path.contains('/history')) {
+          recorded.add(Map<String, dynamic>.from(options.queryParameters));
+        }
         return jsonBody({
           'code': 0,
           'data': {'list': []},

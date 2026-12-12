@@ -44,6 +44,8 @@ class HistoryData {
     list: (json['list'] as List<dynamic>?)
         ?.map((e) => HistoryItemModel.fromJson(e as Map<String, dynamic>))
         .toList(),
-    cursor: HistoryCursor.fromJson(json['cursor']),
+    cursor: json['cursor'] == null
+        ? null
+        : HistoryCursor.fromJson(json['cursor']),
   );
 }
