@@ -96,6 +96,7 @@
 | 缺陷 | 修复 | 提交 |
 |---|---|---|
 | 楼中楼操作行：服务端 cardLabels（「UP主觉得很赞」等）不收缩，把右端点赞/点踩顶出屏幕（上游缺陷 #17，见 `docs/UPSTREAM-BUGS.md`） | 操作行抽公开 `ReplyActionBar`，cardLabels/翻译包 `Flexible` + 单行 ellipsis，右端按钮恒在可视区内 | `7e1673f3c` |
+| 界面缩放上限收口 + 紧凑布局判据（L-scale lane） | `Pref.uiScale` 读取时经 `DeviceUtils.clampUiScale(值, 硬件宽)` clamp 到 `[0.5, min(硬件宽/260, 1.5)]`（唯一判据「保证有效宽 ≥260 dp」，算法单一来源，设置页同步）；新增 `lib/utils/compact_layout.dart`（`isCompactLayout`，阈值 320 dp 有效宽） | 本 lane commit（`audit/b10-scale`） |
 
 ## 2. Linux / arm64 桌面适配
 
@@ -121,6 +122,23 @@
 | 删除 `darkVideoPage` 开关 | 上游这个开关是页面级临时补丁：视频页/评论区/弹窗改为跟随 `Theme.of(context)`，直播间等媒体页保留自有固定深色；`lib/` 下零引用（含静态契约测试） | `4ee3e585e` `267891e11` |
 | 播放器 UI | 加载浮层显示实时加载速率，卡死 30s 给出等待估计 | `bfd2f204d` |
 | 窄屏溢出 | 直播底栏 36dp / app bar 6.4dp 溢出 | `b86f18d14` |
+
+#### 界面缩放上限与紧凑布局判据（Batch10 L-scale）
+
+全局「界面缩放」`Pref.uiScale` 使有效宽 = 硬件逻辑宽 ÷ uiScale（`MyApp.scaledMediaQuery` 把
+`MediaQuery.size` 除过 uiScale）。真机 300 dp × 1.15 ≈ 261 dp 时全站按 360 dp 设计的硬编码布局溢出，
+原可调上限 2.0 会把 300 dp 屏压到 150 dp，任何布局都装不下。因此：
+
+- **上限按硬件宽相对收口**：`DeviceUtils.maxUiScaleFor(硬件宽) = min(硬件宽/260, 1.5)`，
+  唯一判据 = **保证有效宽 ≥ 260 dp**（有效宽 = 硬件逻辑宽 ÷ uiScale）；固定上限 1.5 =
+  Batch10 布局回归矩阵覆盖到的最高档（`uiScale ∈ {1.0,1.15,1.3,1.5}` × 硬件宽 {300,360}）。
+  下限 `minSupportedUiScale = 0.5`；`Pref.uiScale` 读取时经 `DeviceUtils.clampUiScale(值, 硬件宽)`
+  clamp（存量 2.0 读出即该屏上限，不改写 Hive），设置页滑块/hintText/校验引用同一算法，
+  副标题展示「本机硬件宽与对应上限」。**抬高固定上限必须先扩布局回归矩阵。**
+- **紧凑布局判据**：`lib/utils/compact_layout.dart`，`isCompactLayout(context) =
+  MediaQuery.sizeOf(context).width < 320.0`（有效宽阈值 320 dp：261 dp 必须紧凑，360 dp 正常，320 本身算正常档）。
+  页面应用该判据在 UI-4 及下一批 lane 落地。
+- 本条目实现 commit：`befaf019e`…`e591e6c04`（分支 `audit/b10-scale`，正向 CI 绿 run `48924675494`，959 tests passed）。
 
 ## 4. 验证与门禁
 

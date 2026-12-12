@@ -32,6 +32,29 @@ abstract final class DeviceUtils {
   /// 桌面（DPR=1）保持 1.0。
   static double get defaultUiScale => isLinuxTablet ? 1.2 : 1.0;
 
+  /// 全局界面缩放的可调上下限（单一来源：设置页滑块/输入校验/Pref clamp 都引用这里）。
+  /// 判据唯一：**保证有效宽 ≥ [minEffectiveWidth] dp**（有效宽 = 硬件逻辑宽 ÷ uiScale）。
+  /// 上限取两者较小者：固定上限 [fixedMaxUiScale] = Batch10 布局回归矩阵覆盖到的
+  /// 最高档（`uiScale ∈ {1.0,1.15,1.3,1.5}` × 硬件宽 {300,360}；要抬高必须先扩矩阵）；
+  /// 相对上限 = 硬件宽 ÷ 260，例：300 dp ⇒ ≈1.15、360 dp ⇒ ≈1.38、411 dp 起回到 1.5。
+  static const double fixedMaxUiScale = 1.5;
+  static const double minEffectiveWidth = 260.0;
+  static const double minSupportedUiScale = 0.5;
+
+  /// 硬件逻辑宽（未除 uiScale）下的缩放上限。
+  static double maxUiScaleFor(double hardwareWidth) {
+    final relative = hardwareWidth / minEffectiveWidth;
+    return relative < fixedMaxUiScale ? relative : fixedMaxUiScale;
+  }
+
+  /// 兼容旧引用：按当前硬件逻辑宽取上限（需要已初始化的 WidgetsBinding）。
+  static double get maxSupportedUiScale => maxUiScaleFor(size.width);
+
+  /// 把存量/输入值 clamp 到 [minSupportedUiScale, 该硬件宽下的上限]。
+  /// width 由调用方注入（`Pref.uiScale` 传真实值），不与 [size] 硬耦合，便于测试。
+  static double clampUiScale(double value, double hardwareWidth) =>
+      value.clamp(minSupportedUiScale, maxUiScaleFor(hardwareWidth)).toDouble();
+
   static Size get size {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
     return view.physicalSize / view.devicePixelRatio;
