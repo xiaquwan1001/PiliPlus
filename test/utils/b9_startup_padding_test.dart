@@ -2,19 +2,20 @@ import 'package:piliplusplus/main.dart' show MyApp, systemBarPaddingHold;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 全屏安全区 override 与缩放分支的量纲（Batch9 F3-08）。
+/// 全屏安全区 override 与内容层 MediaQuery 的量纲（Batch9 F3-08 / Batch15 收口）。
 ///
 /// 口径：
 /// - 隐藏系统栏期间沿用旧安全区的全局值是**引用计数令牌**：谁 hold 谁 release，
 ///   交叉打开时先 release 的不会清掉还在用的值；
-/// - 缩放/非缩放两个分支都从同一个「真实逻辑像素」来源取 padding，只在缩放分支
-///   换算一次。
+/// - 方案 A 之后 `uiScale` 不再进布局约束（`MyApp.scaledMediaQuery` 已删除），
+///   内容层只覆盖 `textScaler` 与 `padding`，`size`/`viewInsets`/`devicePixelRatio`
+///   一律原样透传。
 ///
 /// 阴性对照（改回旧实现 → 本文件变红）：
 /// - `systemBarPaddingHold` 换回 `EdgeInsets? tmpPadding` 单值 + 无条件置 null：
 ///   第 1 组「先 release 的那个不清空」红；
-/// - `scaledMediaQuery` 把 barPadding 直接塞进缩放分支（旧 `tmpPadding` 写法）：
-///   第 2 组「1.5 倍缩放下 padding 同样除以 1.5」红。
+/// - `contentMediaQuery` 再除 `size`（旧 `scaledMediaQuery` 语义）：
+///   第 2 组「size/dpr 原样」与「barPadding 不换算」红。
 void main() {
   group('安全区 override 是引用计数令牌（F3-08）', () {
     test('交叉 hold：先 release 的不清空后者的值', () {
@@ -46,7 +47,7 @@ void main() {
     });
   });
 
-  group('缩放/非缩放分支的 padding 同源（F3-08）', () {
+  group('内容层 MediaQuery 只改 textScaler/padding（方案 A）', () {
     const base = MediaQueryData(
       size: Size(400, 800),
       padding: EdgeInsets.only(top: 24, bottom: 12),
@@ -55,45 +56,31 @@ void main() {
       devicePixelRatio: 3,
     );
 
-    test('uiScale == 1 时 override 原样使用', () {
+    test('size/viewInsets/devicePixelRatio 原样透传', () {
       const barPadding = EdgeInsets.only(top: 30);
-      final scaled = MyApp.scaledMediaQuery(base, 1.0, barPadding: barPadding);
-      expect(scaled.padding, barPadding);
-      expect(scaled.viewPadding, barPadding);
-      expect(scaled.size, base.size);
-      expect(scaled.viewInsets, base.viewInsets);
-      expect(scaled.devicePixelRatio, base.devicePixelRatio);
+      final content = MyApp.contentMediaQuery(base, barPadding: barPadding);
+      expect(content.size, base.size);
+      expect(content.viewInsets, base.viewInsets);
+      expect(content.devicePixelRatio, base.devicePixelRatio);
     });
 
-    test('uiScale != 1 时 override 与 base.padding 走同一个换算', () {
+    test('barPadding 同时覆盖 padding 与 viewPadding，不做任何换算', () {
       const barPadding = EdgeInsets.only(top: 30, bottom: 18);
-      const uiScale = 1.5;
-      final withOverride = MyApp.scaledMediaQuery(
-        base,
-        uiScale,
-        barPadding: barPadding,
-      );
-      expect(withOverride.padding, barPadding / uiScale);
-      expect(withOverride.viewPadding, barPadding / uiScale);
-      // 旧写法把 barPadding 直接塞进缩放分支：这条会红。
-      expect(withOverride.padding, isNot(barPadding));
-
-      final withoutOverride = MyApp.scaledMediaQuery(base, uiScale);
-      expect(withoutOverride.padding, base.padding / uiScale);
-      expect(withoutOverride.viewPadding, base.viewPadding / uiScale);
-      expect(withoutOverride.size, base.size / uiScale);
-      expect(withoutOverride.viewInsets, base.viewInsets / uiScale);
-      expect(withoutOverride.devicePixelRatio, base.devicePixelRatio * uiScale);
+      final content = MyApp.contentMediaQuery(base, barPadding: barPadding);
+      expect(content.padding, barPadding);
+      expect(content.viewPadding, barPadding);
     });
 
-    test('textScaler 两个分支都替换', () {
+    test('不传 barPadding 时保留 base 的安全区', () {
+      final content = MyApp.contentMediaQuery(base);
+      expect(content.padding, base.padding);
+      expect(content.viewPadding, base.viewPadding);
+    });
+
+    test('textScaler 被覆盖（与 uiScale 无关）', () {
       const textScaler = TextScaler.linear(1.2);
       expect(
-        MyApp.scaledMediaQuery(base, 1.0, textScaler: textScaler).textScaler,
-        textScaler,
-      );
-      expect(
-        MyApp.scaledMediaQuery(base, 2.0, textScaler: textScaler).textScaler,
+        MyApp.contentMediaQuery(base, textScaler: textScaler).textScaler,
         textScaler,
       );
     });

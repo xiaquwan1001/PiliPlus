@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:piliplusplus/common/style/app_metrics.dart';
+import 'package:piliplusplus/common/widgets/content_scaler.dart';
 import 'package:piliplusplus/common/widgets/svg/play_icon.dart';
 import 'package:piliplusplus/main.dart' show MyApp;
 import 'package:piliplusplus/models/dynamics/result.dart';
@@ -22,14 +23,14 @@ import 'package:material_ui/material_ui.dart';
 /// 下载详情项 `DetailItem`）迁到 [AppMetrics] token 的门禁。
 ///
 /// 口径沿用 `test/pages/ui_fit_ui2_test.dart` 与 `ui_fit_ui3_test.dart`：
-/// 行宽 = 硬件逻辑宽 ÷ `uiScale`（`ScaledWidgetsFlutterBinding` 的 dpr × scale
-/// 与 `MyApp.scaledMediaQuery` 共同保证），越界矩阵取本 lane 的三档
-/// (300,1.0)/(300,1.15)/(360,1.5)。
+/// 行宽 = 硬件逻辑宽（方案 A 起 `uiScale` 不再进布局约束，只经
+/// `ContentScaleScope` 下发给内容面），越界矩阵取硬件宽 300 / 360 两档，
+/// 另外用 `contentScale` 1.0 / 1.15 两档证明交互层尺寸不随它变。
 ///
 /// 三条断言组：
 /// (a) 三件组件在矩阵三档下 build 无异常（无 `RenderFlex overflowed`）；
-/// (b) 交互层尺寸不随 `uiScale` 变化：同一布局宽下 uiScale 1.0 / 1.15 的按钮
-///     占位宽逐位相等，且 (300,1.0)/(300,1.15) 的图标足迹与按钮高度逐位相等；
+/// (b) 交互层尺寸不随内容缩放变化：同一布局宽下 `contentScale` 1.0 / 1.15 的按钮
+///     占位宽逐位相等，图标足迹与按钮高度也逐位相等；
 /// (c) 源码层：三个文件内不再出现被迁移的字面量（不允许迁移回退成硬编码）。
 ///
 /// 阴性对照（本 lane 在 `nc/b12-token2` 上实跑，见 REPORT-L-token2.md）：
@@ -137,7 +138,7 @@ void main() {
   group('(a) 三件组件在越界矩阵下无溢出', () {
     const matrix = <(double, double)>[(300, 1.0), (300, 1.15), (360, 1.5)];
     String label((double, double) c) =>
-        '硬件 ${c.$1}dp × uiScale ${c.$2}（有效 ${(c.$1 / c.$2).toStringAsFixed(1)}dp）';
+        '硬件 ${c.$1}dp × contentScale ${c.$2}';
 
     for (final c in matrix) {
       testWidgets('${label(c)}：ActionPanel 三按钮不溢出且触控靶 ≥48', (tester) async {
@@ -225,9 +226,9 @@ void main() {
 
   group('(b) 交互层尺寸不随 uiScale 变化', () {
     /// `ActionPanel` 的三个按钮被 `Expanded` 拉成等分卡宽，占位宽只能在同一
-    /// 条布局宽下比较：这里把卡片钉成 240 dp 槽（两档屏宽 300/261 dp 都装得
-    /// 下），两档只差 `uiScale` 这一个变量。
-    testWidgets('同一 240 dp 卡槽内 uiScale 1.0 与 1.15 的按钮宽逐位相等', (
+    /// 条布局宽下比较：这里把卡片钉成 240 dp 槽（300 dp 屏装得下），
+    /// 两档只差 `contentScale` 这一个变量。
+    testWidgets('同一 240 dp 卡槽内 contentScale 1.0 与 1.15 的按钮宽逐位相等', (
       tester,
     ) async {
       Future<List<double>> widths(double uiScale) async {
@@ -245,10 +246,10 @@ void main() {
 
       final w10 = await widths(1.0);
       final w115 = await widths(1.15);
-      expect(w115, w10, reason: '按钮占位宽随 uiScale 变了：$w10 vs $w115');
+      expect(w115, w10, reason: '按钮占位宽随内容缩放变了：$w10 vs $w115');
     });
 
-    testWidgets('(300,1.0) 与 (300,1.15)：图标足迹与按钮高度逐位相等', (tester) async {
+    testWidgets('contentScale 1.0 与 1.15：图标足迹与按钮高度逐位相等', (tester) async {
       Future<(double, List<double>)> measure(double uiScale) async {
         await pumpAtScale(
           tester,
@@ -269,9 +270,9 @@ void main() {
 
       final (icon10, h10) = await measure(1.0);
       final (icon115, h115) = await measure(1.15);
-      expect(icon115, icon10, reason: '图标足迹随 uiScale 变了：$icon10 vs $icon115');
-      expect(h115, h10, reason: '按钮高度随 uiScale 变了：$h10 vs $h115');
-      // 图标读的是紧凑档 token（(300,1.0)/(300,1.15) 的有效宽 300/261 都 < 320）。
+      expect(icon115, icon10, reason: '图标足迹随内容缩放变了：$icon10 vs $icon115');
+      expect(h115, h10, reason: '按钮高度随内容缩放变了：$h10 vs $h115');
+      // 图标读的是紧凑档 token（300 dp < 320 紧凑阈值）。
       expect(
         icon10,
         AppMetrics.iconXs(tester.element(find.byType(TextButton).first)),
@@ -355,35 +356,37 @@ void main() {
   });
 }
 
-/// 把测试表面钉成「硬件宽 × 界面缩放」：dpr=1、物理宽=有效宽，
-/// MediaQuery 走生产同一个 `MyApp.scaledMediaQuery`（与
-/// `test/metrics/interaction_scale_test.dart` 同源）。
+/// 把测试表面钉成硬件逻辑宽：dpr=1、物理宽=布局宽，
+/// MediaQuery 走生产同一个 `MyApp.contentMediaQuery`（与
+/// `test/metrics/interaction_scale_test.dart` 同源）；内容缩放只经
+/// `ContentScaleScope` 下发，不进布局约束。
 Future<double> pumpAtScale(
   WidgetTester tester, {
   required double hardwareWidth,
   required double uiScale,
   required Widget child,
 }) async {
-  final effectiveWidth = hardwareWidth / uiScale;
-  tester.view.physicalSize = Size(effectiveWidth, 600);
+  tester.view.physicalSize = Size(hardwareWidth, 600);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  final scaled = MyApp.scaledMediaQuery(
+  final content = MyApp.contentMediaQuery(
     MediaQueryData(size: Size(hardwareWidth, 600), devicePixelRatio: 1.0),
-    uiScale,
   );
   await tester.pumpWidget(
     MaterialApp(
       home: MediaQuery(
-        data: scaled,
-        child: Scaffold(
-          body: Align(alignment: Alignment.topLeft, child: child),
+        data: content,
+        child: ContentScaleScope(
+          scale: uiScale,
+          child: Scaffold(
+            body: Align(alignment: Alignment.topLeft, child: child),
+          ),
         ),
       ),
     ),
   );
   await tester.pump();
-  return effectiveWidth;
+  return hardwareWidth;
 }
 
 /// `DetailItem` 只读 `enableMultiSelect` 与 `onSelect` 回调；这里给空实现。

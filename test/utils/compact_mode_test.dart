@@ -9,12 +9,12 @@ import 'fake_box.dart';
 
 /// Batch11 M2 —— 「紧凑模式」三态开关（`Pref.compactMode`，`bool?`）。
 ///
-/// null=自动（按有效宽 <320dp 判定，阈值不变）/ true=强制紧凑 /
+/// null=自动（按布局宽 <320dp 判定，阈值不变）/ true=强制紧凑 /
 /// false=强制常规。`isCompactLayout` 必须先读强制档，再走自动档。
 ///
 /// 阴性对照（本 lane 另跑）：
 /// - nc/b11-m2-2：`isCompactLayout` 忽略强制档（删掉 `forced != null` 分支）
-///   → 「true + 360 ⇒ true」「false + 261 ⇒ false」两条变红。
+///   → 「true + 360 ⇒ true」「false + 300 ⇒ false」两条变红。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -46,21 +46,20 @@ void main() {
     return result;
   }
 
-  MediaQueryData scaledAt(double hardwareWidth, double uiScale) =>
-      MyApp.scaledMediaQuery(
-        MediaQueryData(size: Size(hardwareWidth, 700), devicePixelRatio: 1.0),
-        uiScale,
-      );
+  /// 生产坐标系（方案 A）：布局宽 = 硬件逻辑宽，`uiScale` 不再进约束。
+  MediaQueryData layoutAt(double hardwareWidth) => MyApp.contentMediaQuery(
+    MediaQueryData(size: Size(hardwareWidth, 700), devicePixelRatio: 1.0),
+  );
 
   group('自动档（compactMode 无值 = null）', () {
-    testWidgets('null + 261 dp ⇒ 紧凑（自动档现状不变）', (tester) async {
+    testWidgets('null + 300 dp ⇒ 紧凑（自动档现状不变）', (tester) async {
       expect(Pref.compactMode, isNull);
-      expect(await readIsCompact(tester, scaledAt(300, 1.15)), isTrue);
+      expect(await readIsCompact(tester, layoutAt(300)), isTrue);
     });
 
     testWidgets('null + 360 dp ⇒ 正常（自动档现状不变）', (tester) async {
       expect(Pref.compactMode, isNull);
-      expect(await readIsCompact(tester, scaledAt(360, 1.0)), isFalse);
+      expect(await readIsCompact(tester, layoutAt(360)), isFalse);
     });
   });
 
@@ -68,13 +67,13 @@ void main() {
     testWidgets('true + 360 dp ⇒ 紧凑（强制紧凑压过自动判定）', (tester) async {
       setting.data[SettingBoxKey.compactMode] = true;
       expect(Pref.compactMode, isTrue);
-      expect(await readIsCompact(tester, scaledAt(360, 1.0)), isTrue);
+      expect(await readIsCompact(tester, layoutAt(360)), isTrue);
     });
 
-    testWidgets('false + 261 dp ⇒ 正常（强制常规，用户自担溢出风险）', (tester) async {
+    testWidgets('false + 300 dp ⇒ 正常（强制常规，用户自担溢出风险）', (tester) async {
       setting.data[SettingBoxKey.compactMode] = false;
       expect(Pref.compactMode, isFalse);
-      expect(await readIsCompact(tester, scaledAt(300, 1.15)), isFalse);
+      expect(await readIsCompact(tester, layoutAt(300)), isFalse);
     });
   });
 
