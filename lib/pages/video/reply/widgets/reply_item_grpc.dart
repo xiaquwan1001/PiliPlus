@@ -276,14 +276,28 @@ Widget _replyTextButton({
     child: TextButton(
       style: _replyTextButtonStyle,
       onPressed: onPressed,
+      // 单行 + ellipsis：dialogBtn 包 Flexible 后（上游缺陷 #17 残余，
+      // 「展开 N 条评论」在 262dp 机溢出 ~42dp），超宽文案截断而不是换行/溢出。
       child: icon == null
-          ? Text(label, style: textStyle)
+          ? Text(
+              label,
+              style: textStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            )
           : Row(
               spacing: 3,
               mainAxisSize: .min,
               children: [
                 icon,
-                Text(label, style: textStyle),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: textStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
     ),
@@ -335,12 +349,17 @@ class ReplyActionBar extends StatelessWidget {
     required this.leftButtons,
     required this.cardLabels,
     required this.cardLabelsStyle,
+    this.flexButtons = const [],
     this.rightButton,
     this.noPad = false,
   });
 
   /// 回复 / 翻译按钮 / 查看对话 等不参与截断的左侧按钮。
   final List<Widget> leftButtons;
+
+  /// 可收缩按钮（如「展开 N 条评论」长文案），逐个包 `Flexible`；空间不足时
+  /// 收缩（配合按钮内部单行 ellipsis），zan/Spacer 右对齐不变（UIAUDIT-A A2）。
+  final List<Widget> flexButtons;
 
   /// 服务端 `replyControl.cardLabels` 的 textContent；dialogBtn 非空时调用方
   /// 只传 first（保持 cdd9289e6 的语义）。
@@ -356,6 +375,7 @@ class ReplyActionBar extends StatelessWidget {
       children: [
         if (!noPad) const SizedBox(width: 36),
         ...leftButtons,
+        for (final button in flexButtons) Flexible(child: button),
         if (cardLabels.isNotEmpty)
           Flexible(
             child: Text(
@@ -880,8 +900,12 @@ class ReplyItemGrpc extends StatelessWidget {
               textStyle,
             ),
           ),
-        ?dialogBtn,
+        // dialogBtn 可能是「展开 N 条评论」长文案（toggleCollapse 分支），
+        // 不收缩时在 262dp 机把右端 ZanButtonGrpc 顶出屏幕（UIAUDIT-A §1 A2
+        // 残余）：走 flexButtons 让 ReplyActionBar 包 Flexible、文案单行
+        // ellipsis，zan/Spacer 右对齐不变。
       ],
+      flexButtons: [?dialogBtn],
       cardLabels: replyControl.translationSwitch ==
                   .TRANSLATION_SWITCH_SHOW_TRANSLATION ||
               replyControl.cardLabels.isEmpty

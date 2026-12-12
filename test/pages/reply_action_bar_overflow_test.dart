@@ -1,3 +1,4 @@
+import 'package:PiliPlus/main.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_item_grpc.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,5 +124,94 @@ void main() {
 
   testWidgets('正对照：411dp 无 cardLabels 时布局与旧行为一致', (tester) async {
     await pumpAndAssert(tester, 411, withCardLabels: false);
+  });
+
+  // ---- UIAUDIT-A §1 A2 残余：toggleCollapse 分支「展开 N 条评论」 ----
+  //
+  // 生产 `_buttonAction`：replyLevel==2 且无对话时 dialogBtn =
+  // 「展开 $collapsed 条评论」，与 回复(≈45) + zan(≈73) 同行。用户真机硬件
+  // 逻辑宽 300 dp + App 界面缩放 uiScale=1.15 ⇒ 有效宽 ≈261 dp，该行可用
+  // ≈ 261 − 59(缩进/起点) − 12 ≈ 190 dp，三段不收缩时合计 ≈ 213 dp
+  // ⇒ RenderFlex overflow，右端 zan 被顶出屏幕。修复：dialogBtn 包
+  // Flexible + 单行 ellipsis（ZanButton 右对齐与 Spacer 不动）。
+  //
+  // 阴性对照（nc/b10-ui1-2）：去掉 dialogBtn 的 Flexible（回到裸按钮）
+  // → (300, 1.15) 组 RenderFlex overflow，本文件变红。
+  group('toggleCollapse 分支（展开 N 条评论）', () {
+    Future<void> pumpCollapseAndAssert(
+      WidgetTester tester, {
+      required double hardwareWidth,
+      required double uiScale,
+    }) async {
+      tester.view.physicalSize = Size(hardwareWidth, 600);
+      tester.view.devicePixelRatio = uiScale;
+      addTearDown(tester.view.reset);
+      final effective = hardwareWidth / uiScale;
+      final available = effective - 59 - 12;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            // 与生产 main.dart `_builder` 同一变换：size / uiScale。
+            data: MyApp.scaledMediaQuery(
+              MediaQueryData(size: Size(hardwareWidth, 600)),
+              uiScale,
+            ),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: available,
+                  height: 32,
+                  child: ReplyActionBar(
+                    noPad: true,
+                    leftButtons: [
+                      actionButton('回复',
+                          icon: const Icon(Icons.reply, size: 18)),
+                    ],
+                    // 生产 _buttonAction 把 dialogBtn 走 flexButtons（由
+                    // ReplyActionBar 包 Flexible）；去掉 ReplyActionBar 里的
+                    // Flexible 即 NC nc/b10-ui1-2，(300,1.15) 组变红。
+                    flexButtons: [actionButton('展开 128 条评论')],
+                    cardLabels: const [],
+                    cardLabelsStyle: const TextStyle(
+                      height: 1,
+                      fontSize: 12,
+                      color: Color(0xFF6D6D6D),
+                    ),
+                    rightButton: zanStandIn(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final scene = '硬件 ${hardwareWidth}dp / uiScale $uiScale（可用宽 '
+          '${available.toStringAsFixed(1)}dp）';
+      expect(tester.takeException(), isNull,
+          reason: '$scene：「展开 N 条评论」行不应有 RenderFlex overflow');
+      // zan 必须可见且在屏内（不能被长文案顶出）。
+      expect(find.byKey(zanKey), findsOneWidget);
+      final rect = tester.getRect(find.byKey(zanKey));
+      expect(rect.right, lessThanOrEqualTo(available + 0.5),
+          reason: '$scene：zan right=${rect.right} 超出可用宽');
+    }
+
+    testWidgets('(300, 1.15) 用户真机档：无溢出且 zan 在屏内', (tester) async {
+      await pumpCollapseAndAssert(tester, hardwareWidth: 300, uiScale: 1.15);
+    });
+
+    testWidgets('(300, 1.0)：无溢出且 zan 在屏内', (tester) async {
+      await pumpCollapseAndAssert(tester, hardwareWidth: 300, uiScale: 1.0);
+    });
+
+    testWidgets('(360, 1.0)：无溢出且 zan 在屏内', (tester) async {
+      await pumpCollapseAndAssert(tester, hardwareWidth: 360, uiScale: 1.0);
+    });
+
+    testWidgets('(360, 1.3)：无溢出且 zan 在屏内', (tester) async {
+      await pumpCollapseAndAssert(tester, hardwareWidth: 360, uiScale: 1.3);
+    });
   });
 }
