@@ -277,6 +277,10 @@ extension _PumpAtHardware on WidgetTester {
     view.physicalSize = Size(hardwareWidth * uiScale, 600 * uiScale);
     view.devicePixelRatio = uiScale;
     addTearDown(view.reset);
+    // 缩放值本身也置成该档：这样「contentMediaQuery 误把 size 除掉缩放」
+    // 这类回归能被下面的断言抓住（否则档位只是摆设）。
+    contentScale.value = uiScale;
+    addTearDown(() => contentScale.value = 1.0);
     final content = MyApp.contentMediaQuery(
       MediaQueryData(
         size: Size(hardwareWidth, 600),
