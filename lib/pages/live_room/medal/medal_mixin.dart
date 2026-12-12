@@ -103,17 +103,8 @@ mixin LiveMedalMixin<T extends StatefulWidget>
             }
 
             final item = response[index];
-            return ListTile(
-              dense: true,
-              leading: Radio(
-                value: item.medal.wearingStatus,
-                // ignore: deprecated_member_use
-                groupValue: 1,
-                // ignore: deprecated_member_use
-                onChanged: (value) {},
-                visualDensity: .compact,
-                materialTapTargetSize: .shrinkWrap,
-              ),
+            return MedalListTile(
+              item: item,
               onTap: () async {
                 final isWearing = item.medal.wearingStatus == 1;
                 final updated = isWearing
@@ -133,25 +124,6 @@ mixin LiveMedalMixin<T extends StatefulWidget>
                   }
                 }
               },
-              title: Row(
-                spacing: 10,
-                children: [
-                  ConstrainedBox(
-                    constraints: const .new(minWidth: 60),
-                    child: Align(
-                      alignment: .centerLeft,
-                      child: MedalWidget.fromMedalInfo(
-                        medal: item.uinfoMedal,
-                        padding: MedalWidget.mediumPadding,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    item.anchorInfo.nickName,
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                ],
-              ),
             );
           },
         ),
@@ -206,6 +178,61 @@ mixin LiveMedalMixin<T extends StatefulWidget>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 粉丝勋章列表的一行（`showMedalList` 的 item）。
+///
+/// `ListTile.title` 里的「勋章牌 + 主播昵称」两段文案都来自服务端，长度不可控；
+/// 有效宽最窄约 93 dp（硬件 300 dp ÷ 界面缩放 1.15 ⇒ 260.9 dp 对话框，扣掉
+/// ListTile 的 leading/内边距后是 title 宽）。`Row + Flexible` 时昵称只剩 ~23 dp，
+/// 只够画一个省略号（等于整体消失）；`Wrap` 在放不下时把昵称换到下一行，拿到
+/// 整行可用宽（≥ 4 字），两段都能读，且任何宽度都不溢出。
+class MedalListTile extends StatelessWidget {
+  const MedalListTile({super.key, required this.item, required this.onTap});
+
+  final FansMedalItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      dense: true,
+      leading: Radio(
+        value: item.medal.wearingStatus,
+        // ignore: deprecated_member_use
+        groupValue: 1,
+        // ignore: deprecated_member_use
+        onChanged: (value) {},
+        visualDensity: .compact,
+        materialTapTargetSize: .shrinkWrap,
+      ),
+      onTap: onTap,
+      title: Wrap(
+        spacing: 10,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          ConstrainedBox(
+            constraints: const .new(minWidth: 60),
+            child: Align(
+              widthFactor: 1,
+              alignment: .centerLeft,
+              child: MedalWidget.fromMedalInfo(
+                medal: item.uinfoMedal,
+                padding: MedalWidget.mediumPadding,
+              ),
+            ),
+          ),
+          Text(
+            item.anchorInfo.nickName,
+            maxLines: 1,
+            overflow: .ellipsis,
+            style: const TextStyle(fontSize: 14),
+          ),
+        ],
+      ),
     );
   }
 }
