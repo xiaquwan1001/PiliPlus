@@ -259,11 +259,39 @@ void main() {
       }
     });
 
-    testWidgets('(360, 1.0) 正对照：不溢出，超宽入口仍可进入', (tester) async {
+    testWidgets('(360, 1.0) 正对照：7 个入口全直出、不出「更多」', (tester) async {
       await expectNoOverflow(tester, hardwareWidth: 360, uiScale: 1.0);
-      await tester.tap(find.byTooltip('更多'));
-      await tester.pumpAndSettle();
-      expect(find.text('设置'), findsOneWidget);
+      expect(
+        find.byTooltip('更多'),
+        findsNothing,
+        reason:
+            '360 dp 常规档下 6×(36+8) + 36 + 4 留白 + 56 BackButton 预算 = 360，'
+            '应 7 个入口全直出（B10 残余已收口）',
+      );
+      expect(
+        find.byIcon(Icons.notifications_none),
+        findsOneWidget,
+        reason: '常驻消息入口应直出',
+      );
+      for (final tooltip in actions().map((e) => e.tooltip)) {
+        expect(find.byTooltip(tooltip), findsOneWidget, reason: '$tooltip 应直出');
+      }
+
+      // 直出顺序（常驻 + 6 入口）内，相邻可点中心距必须 ≥44 dp。
+      final centers = <double>[
+        tester.getRect(find.byIcon(Icons.notifications_none)).center.dx,
+        for (final tooltip in actions().map((e) => e.tooltip))
+          tester.getRect(find.byTooltip(tooltip)).center.dx,
+      ];
+      for (var i = 1; i < centers.length; i++) {
+        expect(
+          centers[i] - centers[i - 1],
+          greaterThanOrEqualTo(44.0),
+          reason:
+              '第 $i 与第 ${i + 1} 个入口中心距 '
+              '${centers[i] - centers[i - 1]} dp < 44 dp',
+        );
+      }
     });
 
     testWidgets('入口数坐得下时不出「更多」菜单（不做无谓压缩）', (tester) async {
@@ -357,6 +385,14 @@ void main() {
       expect(rect.right, lessThanOrEqualTo(216 + 0.5));
       expect(find.byTooltip('倒序'), findsOneWidget, reason: '常驻排序入口必须在');
       expect(find.byTooltip('更多'), findsOneWidget, reason: '216 dp 下必须出现「更多」');
+      // 余量：216 dp 档不能是精确贴合（Batch12 旧读数 4×32+3×12+12+32+8=216）。
+      // 空标题时 Row 用 Spacer 吃掉剩余宽，所以 Spacer 宽就是余量。
+      final slack = tester.getSize(find.byType(Spacer)).width;
+      expect(
+        slack,
+        greaterThanOrEqualTo(2.0),
+        reason: '侧栏 216 dp 档应留 ≥2 dp 余量，实测 $slack dp',
+      );
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
       expect(find.text('跳至当前'), findsOneWidget, reason: '「更多」里应能进入跳至当前');

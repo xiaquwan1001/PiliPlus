@@ -630,9 +630,11 @@ class MineHeaderAction {
 /// = 368 dp > 360 dp；`PlayerBar` 把 right 槽位整体缩放（0.978×）而不是
 /// 裁切，触点随之缩小。300 dp 机缩放 1.15 后有效宽 ≈261，溢出更多。
 ///
-/// 收敛做法：入口统一读 [AppMetrics]，间距取 [AppMetrics.minCenterDistance]
-/// 减占位宽（相邻中心距 ≥ 44 dp），并按有效宽算出能直出的个数，放不下的
-/// 收进「更多」菜单（不横向滚动）。
+/// 收敛做法：入口统一读 [AppMetrics]，相邻中心距由
+/// [AppMetrics.gapForCenterDistance] 保证 ≥44 dp，并按有效宽算出能直出的
+/// 个数，放不下的收进「更多」菜单（不横向滚动）。360 dp 常规档下 6×(36+8)
+/// + 36 = 300 dp，加左侧 56 dp 预算仍装得下 7 个入口，因此只有更窄的档才会
+/// 收编（详见 `build` 内的预算注释）。
 class MineHeaderActions extends StatelessWidget {
   const MineHeaderActions({
     super.key,
@@ -654,22 +656,24 @@ class MineHeaderActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final buttonWidth = AppMetrics.iconButton(context);
-    final gap = AppMetrics.minCenterDistance - buttonWidth;
-    final tail = AppMetrics.spaceS(context);
-    const pinnedWidth = AppMetrics.minCenterDistance;
+    final gap = AppMetrics.gapForCenterDistance(context);
+    // 远端留白取最小间距 4 dp：360 dp 常规档下 7 个入口要
+    // 6×(36+8) + 36 = 300 dp，左侧 BackButton 预算 56 dp，合计 356 dp，只剩
+    // 4 dp。留白再大 1 dp，360 dp 就必然把一项收进「更多」（B10 残余）。
+    final tail = AppMetrics.spaceXs(context);
     // PlayerBar 的 right 槽位按无界宽度布局（超宽时整体缩放），拿不到真实
     // 约束，所以用 MediaQuery 的有效宽（已除过 uiScale）当预算。
     final avail =
         MediaQuery.sizeOf(context).width -
         (showBackBtn ? AppMetrics.targetMin + AppMetrics.spaceS(context) : 0);
 
-    // 直出个数：direct + （装不下时占一个槽位的「更多」）。
+    // 直出个数：direct + （装不下时占一个槽位的「更多」）。常驻入口与直出
+    // 入口同宽同距，算作同一个槽位序列的一项。
     double widthOf(int direct) {
       final slots = direct + (direct < actions.length ? 1 : 0);
-      var width = tail;
-      if (pinned != null) width += pinnedWidth + gap;
-      if (slots > 0) width += slots * buttonWidth + (slots - 1) * gap;
-      return width;
+      final items = slots + (pinned != null ? 1 : 0);
+      if (items == 0) return tail;
+      return tail + items * buttonWidth + (items - 1) * gap;
     }
 
     var direct = actions.length;
@@ -682,9 +686,20 @@ class MineHeaderActions extends StatelessWidget {
       children: [
         if (pinned != null) ...[
           SizedBox(
-            width: pinnedWidth,
+            width: buttonWidth,
             height: AppMetrics.targetMin,
-            child: pinned,
+            // 槽位收到 token 宽后，IconButton 自带的 8 dp padding 会把图标
+            // 从 24 dp 锤到 20 dp；主题级去 padding 让常驻入口与兄弟入口
+            // 同几何，图标尺寸保持现状。
+            child: IconButtonTheme(
+              data: const IconButtonThemeData(
+                style: ButtonStyle(
+                  padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+              child: pinned!,
+            ),
           ),
           SizedBox(width: gap),
         ],
