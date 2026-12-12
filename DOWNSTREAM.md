@@ -141,7 +141,7 @@
   副标题展示「本机硬件宽与对应上限」。**抬高固定上限必须先扩布局回归矩阵。**
 - **紧凑布局判据**：`lib/utils/compact_layout.dart`，`isCompactLayout(context) =
   MediaQuery.sizeOf(context).width < 320.0`（有效宽阈值 320 dp：261 dp 必须紧凑，360 dp 正常，320 本身算正常档）。
-  页面应用该判据在 UI-4 及下一批 lane 落地。
+  页面应用该判据在 Batch12 UI-4 已落地（见下）；新页面照 `AppMetrics` token + `isCompactLayout` 写。
 
 #### 「界面缩放」改义「内容缩放」+ 紧凑模式三态开关（Batch11 M2）
 
@@ -173,6 +173,23 @@
 - **「动态页瀑布流」改设置即时生效**：`GlobalData().dynamicsWaterfallFlow` 从构造期快照改为
   惰性 getter（直接读 `Pref`），不再需要重启；`reloadFromPref()` 保留（仍回填 `imgQuality`/`showMedal`）。
 - 本条目实现 commit：本 lane commit（分支 `audit/b12-audit-left`）。
+
+#### 窄屏排版收尾（Batch12 UI-4）
+
+硬件逻辑宽 300 dp（缩放 1.15 ⇒ 有效宽 ≈261 dp）下的四处溢出，全部改「收敛型」
+（压缩间距/图标 + 多余入口进「更多」菜单或折行，**不横向滚动藏入口**）：
+
+| ID | 页面 | 修法 |
+|---|---|---|
+| A3 | 动态发布页「定时发布」行 | 左按钮包 `Flexible`（日期单行 + ellipsis），右侧两个开关保留最小宽；padding/间距读 `AppMetrics` |
+| B10 | 我的页 AppBar | 入口读 `AppMetrics.iconButton`、相邻中心距 ≥44 dp；按有效宽算直出个数，放不下的收进「更多」菜单（未读角标入口常驻） |
+| B11 | 选集面板工具栏 | 图标/间距读 token、标题 `Expanded` + ellipsis；侧栏等极窄档把跳转/数据倒序入口收进「更多」菜单（工具栏高 45→48，竖向触控靶达标） |
+| B12 | 私信首页顶部 4 入口 | `Row(spaceEvenly)` → `Wrap`：textScale 2.0 时折两行，不缩字号 |
+
+已收敛行（评论输入器工具条）同步改用 `AppMetrics` token：窄档图标占位 32、间距取
+`spaceS`、竖向触控靶保持 48；窄档阈值表述为 `compactWidthThreshold + 20`。
+回归：`test/pages/ui_compact_rows_test.dart`（`uiScale ∈ {1.0,1.15}` × 硬件宽 {300,360}，
+另加 textScale 2.0）；实现分支 `audit/b12-ui4`（本批 `fix(ui):` 提交）。
 
 ## 4. 验证与门禁
 

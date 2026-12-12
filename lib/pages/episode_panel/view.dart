@@ -2,8 +2,8 @@ import 'dart:async' show StreamSubscription;
 
 import 'package:piliplusplus/common/assets.dart';
 import 'package:piliplusplus/common/style.dart';
+import 'package:piliplusplus/common/style/app_metrics.dart';
 import 'package:piliplusplus/common/widgets/badge.dart';
-import 'package:piliplusplus/common/widgets/button/icon_button.dart';
 import 'package:piliplusplus/common/widgets/image/image_save.dart';
 import 'package:piliplusplus/common/widgets/image/network_img_layer.dart';
 import 'package:piliplusplus/common/widgets/keep_alive_wrapper.dart';
@@ -718,96 +718,239 @@ class _EpisodePanelState extends State<EpisodePanel>
     }
   }
 
-  Widget _buildFavBtn(bool? isFav) {
-    if (isFav == null) return const SizedBox.shrink();
-    return iconButton(
-      iconSize: 22,
-      tooltip: isFav ? '取消订阅' : '订阅',
-      icon: isFav
-          ? const Icon(Icons.notifications_off_outlined)
-          : const Icon(Icons.notifications_active_outlined),
-      onPressed: () => _onFavSeason(isFav),
-    );
-  }
-
-  Widget get _buildDataReverseBtn => Obx(() {
+  Widget _buildToolbar() => Obx(() {
     final tabIndex = _rxTabIndex.value;
-    if (tabIndex != _tabIndex()) return const SizedBox.shrink();
-    final isReversed = switch (_type) {
-      .part => _videoDetail.isPageReversed,
-      .season => _sections[tabIndex].isReversed,
-      .pgc => throw UnimplementedError(),
-    };
-    return iconButton(
-      iconSize: 22,
-      tooltip: isReversed ? '正序播放' : '倒序播放',
-      icon: isReversed
-          ? const Icon(MdiIcons.sortDescending)
-          : const Icon(MdiIcons.sortAscending),
-      onPressed: () => {_popIfNeeded(), widget.onReverse!()},
-    );
-  });
-
-  Widget get _buildUiReverseBtn => Obx(
-    () {
-      final tabIndex = _rxTabIndex.value;
-      final reversed = _isReversed(tabIndex);
-      return iconButton(
-        iconSize: 22,
-        tooltip: reversed ? '顺序' : '倒序',
-        icon: reversed
-            ? const Icon(MdiIcons.sortNumericDescending)
-            : const Icon(MdiIcons.sortNumericAscending),
-        onPressed: () => setState(() => _setReverse(tabIndex, !reversed)),
-      );
-    },
-  );
-
-  Widget _buildToolbar() => Container(
-    height: 45,
-    padding: .symmetric(horizontal: !_isSidePanel ? 14 : 6),
-    decoration: BoxDecoration(
-      border: Border(
-        bottom: BorderSide(color: colorScheme.outline.withValues(alpha: 0.1)),
-      ),
-    ),
-    child: Row(
-      children: [
-        if (!_isSidePanel)
-          Text(
-            _type.title,
-            style: const TextStyle(fontSize: 16),
+    final reversed = _isReversed(tabIndex);
+    final favState = _favState?.value;
+    final dataReversed = _isUgc && tabIndex == _tabIndex()
+        ? switch (_type) {
+            .part => _videoDetail.isPageReversed,
+            .season => _sections[tabIndex].isReversed,
+            .pgc => throw UnimplementedError(),
+          }
+        : null;
+    return EpisodeToolbar(
+      isSidePanel: _isSidePanel,
+      title: _isSidePanel ? null : _type.title,
+      borderColor: colorScheme.outline.withValues(alpha: 0.1),
+      leading: [
+        if (favState != null)
+          EpisodeToolbarAction(
+            icon: favState
+                ? Icons.notifications_off_outlined
+                : Icons.notifications_active_outlined,
+            tooltip: favState ? '取消订阅' : '订阅',
+            onPressed: () => _onFavSeason(favState),
           ),
-        if (_favState != null) Obx(() => _buildFavBtn(_favState!.value)),
-        iconButton(
-          iconSize: 22,
+        EpisodeToolbarAction(
+          icon: Icons.vertical_align_top,
           tooltip: '跳至顶部',
-          icon: const Icon(Icons.vertical_align_top),
           onPressed: _jumpToTop,
         ),
-        iconButton(
-          iconSize: 22,
+        EpisodeToolbarAction(
+          icon: Icons.vertical_align_bottom,
           tooltip: '跳至底部',
-          icon: const Icon(Icons.vertical_align_bottom),
           onPressed: _jumpToBottom,
         ),
-        iconButton(
-          iconSize: 22,
+        EpisodeToolbarAction(
+          icon: Icons.my_location,
           tooltip: '跳至当前',
-          icon: const Icon(Icons.my_location),
           onPressed: _jumpToCurrent,
         ),
-        if (_isUgc) _buildDataReverseBtn,
-        const Spacer(),
-        _buildUiReverseBtn,
+        if (dataReversed != null)
+          EpisodeToolbarAction(
+            icon: dataReversed
+                ? MdiIcons.sortDescending
+                : MdiIcons.sortAscending,
+            tooltip: dataReversed ? '正序播放' : '倒序播放',
+            onPressed: () => {_popIfNeeded(), widget.onReverse!()},
+          ),
+      ],
+      trailing: [
+        EpisodeToolbarAction(
+          icon: reversed
+              ? MdiIcons.sortNumericDescending
+              : MdiIcons.sortNumericAscending,
+          tooltip: reversed ? '顺序' : '倒序',
+          onPressed: () => setState(() => _setReverse(tabIndex, !reversed)),
+        ),
         if (!_isSidePanel)
-          iconButton(
-            iconSize: 22,
+          EpisodeToolbarAction(
+            icon: Icons.close,
             tooltip: '关闭',
-            icon: const Icon(Icons.close),
             onPressed: Get.back,
           ),
       ],
-    ),
-  );
+    );
+  });
+}
+
+/// 选集工具栏的单个入口。
+class EpisodeToolbarAction {
+  const EpisodeToolbarAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+}
+
+/// 选集面板工具栏（UIAUDIT-B B11）。
+///
+/// 上游固定 36 dp 图标且无间距：侧栏（`_isSidePanel`）padding 6×2 + 6×36
+/// = 228 dp，侧栏宽 ≤228 dp 时余量 0，实测三分栏档（横向 660 dp ÷ 3 ≈ 216）
+/// 直接溢出。收敛做法：
+/// - 图标占位读 [AppMetrics]（紧凑档 32），间距取 [AppMetrics.minCenterDistance]
+///   减占位宽，保证相邻中心距 ≥ 44 dp；
+/// - 标题 [Expanded] + ellipsis，剩余宽度优先让给按钮；
+/// - 直出个数按可用宽算，放不下的入口收进「更多」菜单（不横向滚动）。
+class EpisodeToolbar extends StatelessWidget {
+  const EpisodeToolbar({
+    super.key,
+    required this.isSidePanel,
+    required this.title,
+    required this.leading,
+    required this.trailing,
+    required this.borderColor,
+  });
+
+  final bool isSidePanel;
+  final String? title;
+
+  /// 左侧可压缩入口（订阅 / 跳转 / 数据倒序），按顺序优先直出。
+  final List<EpisodeToolbarAction> leading;
+
+  /// 右侧常驻入口（显式倒序 / 关闭）。
+  final List<EpisodeToolbarAction> trailing;
+  final Color borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final buttonWidth = AppMetrics.iconButton(context);
+    final gap = AppMetrics.minCenterDistance - buttonWidth;
+    final padding = isSidePanel
+        ? AppMetrics.spaceS(context)
+        : AppMetrics.spaceM(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final avail = constraints.maxWidth - padding * 2;
+        final trailingWidth = trailing.isEmpty
+            ? 0.0
+            : trailing.length * buttonWidth + (trailing.length - 1) * gap;
+        // 标题至少留一个图标宽，否则「选集」只剩省略号。
+        final titleReserve = title == null
+            ? 0.0
+            : AppMetrics.iconM(context) + gap;
+
+        // 直出个数：从全直出往下试，直到「标题预留 + 左侧 + 边界间距 + 右侧」
+        // 能装进可用宽。装不下的（含「更多」按钮本身）占一个槽位。
+        bool fits(int direct) {
+          final leftCount = direct + (direct < leading.length ? 1 : 0);
+          final leftWidth = leftCount == 0
+              ? 0.0
+              : leftCount * buttonWidth + (leftCount - 1) * gap;
+          final boundary = (leftCount == 0 || trailing.isEmpty) ? 0.0 : gap;
+          return titleReserve + leftWidth + boundary + trailingWidth <= avail;
+        }
+
+        var direct = leading.length;
+        while (direct > 0 && !fits(direct)) {
+          direct--;
+        }
+
+        final leftArea = <Widget>[
+          for (var i = 0; i < direct; i++) ...[
+            if (i > 0) SizedBox(width: gap),
+            _buildButton(context, leading[i]),
+          ],
+        ];
+        if (direct < leading.length) {
+          if (leftArea.isNotEmpty) leftArea.add(SizedBox(width: gap));
+          leftArea.add(_buildMoreButton(context, leading.sublist(direct)));
+        }
+
+        return Container(
+          height: AppMetrics.targetMin,
+          padding: EdgeInsets.symmetric(horizontal: padding),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: borderColor)),
+          ),
+          child: Row(
+            children: [
+              if (title != null)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: gap),
+                    child: Text(
+                      title!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  ),
+                ),
+              ...leftArea,
+              if (title == null) const Spacer(),
+              if (leftArea.isNotEmpty && trailing.isNotEmpty)
+                SizedBox(width: gap),
+              for (var i = 0; i < trailing.length; i++) ...[
+                if (i > 0) SizedBox(width: gap),
+                _buildButton(context, trailing[i]),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildButton(BuildContext context, EpisodeToolbarAction action) {
+    return SizedBox(
+      width: AppMetrics.iconButton(context),
+      height: AppMetrics.targetMin,
+      child: IconButton(
+        tooltip: action.tooltip,
+        onPressed: action.onPressed,
+        iconSize: AppMetrics.iconM(context),
+        style: IconButton.styleFrom(
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: Icon(action.icon),
+      ),
+    );
+  }
+
+  Widget _buildMoreButton(
+    BuildContext context,
+    List<EpisodeToolbarAction> hidden,
+  ) {
+    return SizedBox(
+      width: AppMetrics.iconButton(context),
+      height: AppMetrics.targetMin,
+      child: PopupMenuButton<int>(
+        tooltip: '更多',
+        padding: EdgeInsets.zero,
+        icon: Icon(Icons.more_horiz, size: AppMetrics.iconM(context)),
+        onSelected: (index) => hidden[index].onPressed(),
+        itemBuilder: (context) => [
+          for (var i = 0; i < hidden.length; i++)
+            PopupMenuItem<int>(
+              value: i,
+              height: AppMetrics.targetMin,
+              child: Row(
+                spacing: AppMetrics.spaceS(context),
+                children: [
+                  Icon(hidden[i].icon, size: AppMetrics.iconM(context)),
+                  Text(hidden[i].tooltip),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

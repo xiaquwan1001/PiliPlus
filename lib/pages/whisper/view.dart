@@ -1,5 +1,6 @@
 import 'package:piliplusplus/common/skeleton/whisper_item.dart';
 import 'package:piliplusplus/common/sliver_single_child_delegate.dart';
+import 'package:piliplusplus/common/style/app_metrics.dart';
 import 'package:piliplusplus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:piliplusplus/common/widgets/loading_widget/http_error.dart';
 import 'package:piliplusplus/common/widgets/scaffold/simple_scaffold.dart';
@@ -98,7 +99,7 @@ class _WhisperPageState extends State<WhisperPage> {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            _buildTopItems(theme, padding),
+            _buildTopItems(padding),
             SliverPadding(
               padding: EdgeInsets.only(bottom: padding.bottom + 100),
               sliver: Obx(() => _buildBody(_controller.loadingState.value)),
@@ -155,64 +156,103 @@ class _WhisperPageState extends State<WhisperPage> {
     }
   }
 
-  Widget _buildTopItems(ThemeData theme, EdgeInsets padding) {
+  Widget _buildTopItems(EdgeInsets padding) {
     return SliverPadding(
       padding: EdgeInsets.only(left: padding.left, right: padding.right),
       sliver: SliverToBoxAdapter(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        child: WhisperTopItemsWrap(
           children: List.generate(_controller.msgFeedTopItems.length, (index) {
             final item = _controller.msgFeedTopItems[index];
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Obx(
-                      () {
-                        final count = _controller.unreadCounts[index];
-                        return Badge(
-                          isLabelVisible: count > 0,
-                          label: Text(" $count "),
-                          alignment: Alignment.topRight,
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              shape: .circle,
-                              color: theme.colorScheme.onInverseSurface,
-                            ),
-                            child: Icon(
-                              item.icon,
-                              size: 20,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      item.name,
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ],
-                ),
+            return Obx(
+              () => WhisperTopItem(
+                icon: item.icon,
+                name: item.name,
+                count: _controller.unreadCounts[index],
+                onTap: () {
+                  if (!item.enabled) {
+                    SmartDialog.showToast('已禁用');
+                    return;
+                  }
+                  _controller.unreadCounts[index] = 0;
+                  Get.toNamed(item.route);
+                },
               ),
-              onTap: () {
-                if (!item.enabled) {
-                  SmartDialog.showToast('已禁用');
-                  return;
-                }
-                _controller.unreadCounts[index] = 0;
-                Get.toNamed(item.route);
-              },
             );
           }),
+        ),
+      ),
+    );
+  }
+}
+
+/// 私信首页顶部入口条（UIAUDIT-B B12）。
+///
+/// 上游是 `Row(spaceEvenly)`：4 个入口各 10 padding × 2 + max(44, 文本宽)。
+/// textScale 2.0 时 13sp 文本翻倍 ⇒ 总宽 ≈460 dp > 360 dp，最后一个入口被
+/// 推出屏幕（Row 不裁切）。改为 [Wrap]：够宽时一行均分（与原布局一致），
+/// 字号放大/窄屏时折成两行，**不缩字号**。
+class WhisperTopItemsWrap extends StatelessWidget {
+  const WhisperTopItemsWrap({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.spaceEvenly,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: AppMetrics.spaceXs(context),
+      children: children,
+    );
+  }
+}
+
+/// 私信顶部入口单元（UIAUDIT-B B12）。宽高由内容决定，入口条的换行由
+/// [WhisperTopItemsWrap] 负责。
+class WhisperTopItem extends StatelessWidget {
+  const WhisperTopItem({
+    super.key,
+    required this.icon,
+    required this.name,
+    required this.count,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String name;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Badge(
+              isLabelVisible: count > 0,
+              label: Text(" $count "),
+              alignment: Alignment.topRight,
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: theme.colorScheme.onInverseSurface,
+                ),
+                child: Icon(icon, size: 20, color: theme.colorScheme.primary),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(name, style: const TextStyle(fontSize: 13)),
+          ],
         ),
       ),
     );

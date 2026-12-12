@@ -1,6 +1,7 @@
 import 'dart:math' show max;
 
 import 'package:piliplusplus/common/style.dart';
+import 'package:piliplusplus/common/style/app_metrics.dart';
 import 'package:piliplusplus/common/widgets/button/icon_button.dart';
 import 'package:piliplusplus/common/widgets/button/toolbar_icon_button.dart';
 import 'package:piliplusplus/common/widgets/custom_icon.dart';
@@ -248,23 +249,17 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
               ),
               const SizedBox(height: 16),
               _buildReserveItem(),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Obx(() => _buildPubTimeWidget),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Obx(_buildReplyOptionWidget),
-                        const SizedBox(height: 5),
-                        Obx(_buildPrivateWidget),
-                      ],
-                    ),
-                  ],
+              PublishTimeRow(
+                pubTime: Obx(
+                  () => PublishTimeButton(
+                    publishTime: _publishTime.value,
+                    enabled: !(_isEdit || _isPrivate.value),
+                    onPick: _pickPublishTime,
+                    onClear: () => _publishTime.value = null,
+                  ),
                 ),
+                replyOption: Obx(_buildReplyOptionWidget),
+                privateOption: Obx(_buildPrivateWidget),
               ),
               const SizedBox(height: 10),
               _buildImageList(),
@@ -485,79 +480,54 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
     );
   }
 
-  Widget get _buildPubTimeWidget => _publishTime.value == null
-      ? FilledButton.tonal(
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 10,
-            ),
-            visualDensity: VisualDensity.compact,
-          ),
-          onPressed: _isEdit || _isPrivate.value
-              ? null
-              : () async {
-                  DateTime nowDate = DateTime.now();
-                  final selectedDate = await showDatePicker(
-                    context: context,
-                    initialDate: nowDate,
-                    firstDate: nowDate,
-                    lastDate: DateTime(
-                      nowDate.year,
-                      nowDate.month,
-                      nowDate.day + 7,
-                    ),
-                  );
-                  if (selectedDate != null && mounted) {
-                    TimeOfDay nowTime = TimeOfDay.now();
-                    final selectedTime = await showTimePicker(
-                      context: context,
-                      initialTime: nowTime.replacing(
-                        hour: nowTime.minute + 6 >= 60
-                            ? (nowTime.hour + 1) % 24
-                            : nowTime.hour,
-                        minute: (nowTime.minute + 6) % 60,
-                      ),
-                    );
-                    if (selectedTime != null) {
-                      if (selectedDate.day == nowDate.day) {
-                        if (selectedTime.hour < nowTime.hour) {
-                          SmartDialog.showToast('时间设置错误，至少选择6分钟之后');
-                          return;
-                        } else if (selectedTime.hour == nowTime.hour) {
-                          if (selectedTime.minute < nowTime.minute + 6) {
-                            if (selectedDate.day == nowDate.day) {
-                              SmartDialog.showToast('时间设置错误，至少选择6分钟之后');
-                            }
-                            return;
-                          }
-                        }
-                      }
-                      _publishTime.value = DateTime(
-                        selectedDate.year,
-                        selectedDate.month,
-                        selectedDate.day,
-                        selectedTime.hour,
-                        selectedTime.minute,
-                      );
-                    }
-                  }
-                },
-          child: const Text('定时发布'),
-        )
-      : OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 10,
-            ),
-            visualDensity: VisualDensity.compact,
-          ),
-          onPressed: () => _publishTime.value = null,
-          label: Text(DateFormatUtils.longFormatD.format(_publishTime.value!)),
-          icon: const Icon(Icons.clear, size: 20),
-          iconAlignment: IconAlignment.end,
+  /// 定时发布时间的选取流程（6 分钟后的未来时刻，最多 7 天）。
+  Future<void> _pickPublishTime() async {
+    DateTime nowDate = DateTime.now();
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: nowDate,
+      firstDate: nowDate,
+      lastDate: DateTime(
+        nowDate.year,
+        nowDate.month,
+        nowDate.day + 7,
+      ),
+    );
+    if (selectedDate != null && mounted) {
+      TimeOfDay nowTime = TimeOfDay.now();
+      final selectedTime = await showTimePicker(
+        context: context,
+        initialTime: nowTime.replacing(
+          hour: nowTime.minute + 6 >= 60
+              ? (nowTime.hour + 1) % 24
+              : nowTime.hour,
+          minute: (nowTime.minute + 6) % 60,
+        ),
+      );
+      if (selectedTime != null) {
+        if (selectedDate.day == nowDate.day) {
+          if (selectedTime.hour < nowTime.hour) {
+            SmartDialog.showToast('时间设置错误，至少选择6分钟之后');
+            return;
+          } else if (selectedTime.hour == nowTime.hour) {
+            if (selectedTime.minute < nowTime.minute + 6) {
+              if (selectedDate.day == nowDate.day) {
+                SmartDialog.showToast('时间设置错误，至少选择6分钟之后');
+              }
+              return;
+            }
+          }
+        }
+        _publishTime.value = DateTime(
+          selectedDate.year,
+          selectedDate.month,
+          selectedDate.day,
+          selectedTime.hour,
+          selectedTime.minute,
         );
+      }
+    }
+  }
 
   Widget get _buildToolbar => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -868,5 +838,95 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
     if (reserveInfo != null) {
       _reserveCard.value = reserveInfo;
     }
+  }
+}
+
+/// 发布页「定时发布 / 回复选项 / 私密」行（UIAUDIT-A A3）。
+///
+/// 上游是 `Row(spaceBetween)`：左按钮固定宽（已设定时 ≈180 dp）+ 右列
+/// ≈108 dp + 左右 16 padding ≈ 320 dp，300 dp 机（缩放 1.15 后有效宽 ≈261）
+/// 溢出 ≈58 dp。收敛做法：左按钮包 [Flexible]（日期文本 ellipsis 兜住），
+/// 右侧两个开关是功能入口不可压；padding/间距读 [AppMetrics] 紧凑档。
+class PublishTimeRow extends StatelessWidget {
+  const PublishTimeRow({
+    super.key,
+    required this.pubTime,
+    required this.replyOption,
+    required this.privateOption,
+  });
+
+  /// 定时发布按钮（[PublishTimeButton]）。
+  final Widget pubTime;
+  final Widget replyOption;
+  final Widget privateOption;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: AppMetrics.spaceL(context)),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: AppMetrics.spaceS(context),
+        children: [
+          Flexible(child: pubTime),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [replyOption, const SizedBox(height: 5), privateOption],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 定时发布按钮（UIAUDIT-A A3）：未设时是「定时发布」，已设时显示日期并可
+/// 点击清除。宽度由 [PublishTimeRow] 的 [Flexible] 约束——窄屏只压按钮、
+/// 不压右侧开关；日期文本 `maxLines: 1` + ellipsis。
+class PublishTimeButton extends StatelessWidget {
+  const PublishTimeButton({
+    super.key,
+    required this.publishTime,
+    required this.enabled,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final DateTime? publishTime;
+  final bool enabled;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final padding = EdgeInsets.symmetric(
+      horizontal: AppMetrics.spaceL(context),
+      vertical: 10,
+    );
+    final publishTime = this.publishTime;
+    if (publishTime == null) {
+      return FilledButton.tonal(
+        style: FilledButton.styleFrom(
+          padding: padding,
+          visualDensity: VisualDensity.compact,
+        ),
+        onPressed: enabled ? onPick : null,
+        child: const Text('定时发布'),
+      );
+    }
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        padding: padding,
+        visualDensity: VisualDensity.compact,
+      ),
+      onPressed: onClear,
+      label: Text(
+        DateFormatUtils.longFormatD.format(publishTime),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      icon: const Icon(Icons.clear, size: 20),
+      iconAlignment: IconAlignment.end,
+    );
   }
 }

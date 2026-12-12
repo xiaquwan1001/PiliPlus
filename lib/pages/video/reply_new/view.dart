@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' show max;
 
+import 'package:piliplusplus/common/style/app_metrics.dart';
 import 'package:piliplusplus/common/widgets/button/toolbar_icon_button.dart';
 import 'package:piliplusplus/common/widgets/custom_icon.dart';
 import 'package:piliplusplus/common/widgets/flutter/text_field/controller.dart'
@@ -22,6 +23,8 @@ import 'package:piliplusplus/pages/emote/controller.dart';
 import 'package:piliplusplus/pages/emote/view.dart';
 import 'package:piliplusplus/pages/video/controller.dart';
 import 'package:piliplusplus/pages/video/reply_search_item/view.dart';
+import 'package:piliplusplus/utils/compact_layout.dart'
+    show compactWidthThreshold;
 import 'package:piliplusplus/utils/duration_utils.dart';
 import 'package:piliplusplus/utils/grid.dart';
 import 'package:piliplusplus/utils/latex_to_unicode.dart';
@@ -332,27 +335,27 @@ class _ReplyPageState extends CommonRichTextPubPageState<ReplyPage> {
                 ),
                 title: '视频截图',
               ),
-          // 窄档：公式 / 转到动态 从工具条移入更多面板（A1 分档收敛，
-          // 与 ComposerToolbarRow.narrowBreakpoint 同阈值）。
-          if (MediaQuery.widthOf(context) <
-            ComposerToolbarRow.narrowBreakpoint) ...[
-            item(
-              onTap: () => _latexOn.value ? _unlatexify() : _latexify(),
-              icon: Icon(Icons.functions, size: 28, color: color),
-              title: '公式',
-            ),
-            item(
-              onTap: _syncToDynamic.toggle,
-              icon: Icon(
-                CustomIcons.repeat_rounded_rotate_90,
-                size: 28,
-                color: _syncToDynamic.value
-                    ? theme.colorScheme.primary
-                    : color,
+            // 窄档：公式 / 转到动态 从工具条移入更多面板（A1 分档收敛，
+            // 与 ComposerToolbarRow.narrowBreakpoint 同阈值）。
+            if (MediaQuery.widthOf(context) <
+                ComposerToolbarRow.narrowBreakpoint) ...[
+              item(
+                onTap: () => _latexOn.value ? _unlatexify() : _latexify(),
+                icon: Icon(Icons.functions, size: 28, color: color),
+                title: '公式',
               ),
-              title: '转到动态',
-            ),
-          ],
+              item(
+                onTap: _syncToDynamic.toggle,
+                icon: Icon(
+                  CustomIcons.repeat_rounded_rotate_90,
+                  size: 28,
+                  color: _syncToDynamic.value
+                      ? theme.colorScheme.primary
+                      : color,
+                ),
+                title: '转到动态',
+              ),
+            ],
           ],
         ],
       ),
@@ -530,7 +533,10 @@ class ComposerToolbarRow extends StatelessWidget {
   });
 
   /// 窄档阈值（有效宽，dp）：< 340 时图标收窄 + extraIcons 移入更多面板。
-  static const narrowBreakpoint = 340.0;
+  ///
+  /// 取自 [compactWidthThreshold] + 20 dp 余量：宽档 6 个图标 + 间隙 + 「发送」
+  /// 需要 ≈348 dp，紧凑阈值 320 dp 之上到 340 dp 之间已装不下宽档。
+  static const narrowBreakpoint = compactWidthThreshold + 20;
 
   /// 任何档位都常驻工具条的入口（表情/图片/@/更多）。
   final List<Widget> mainIcons;
@@ -544,7 +550,8 @@ class ComposerToolbarRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final narrow = MediaQuery.widthOf(context) < narrowBreakpoint;
     final icons = narrow ? mainIcons : [...mainIcons, ...extraIcons];
-    final gap = narrow ? 4.0 : 8.0;
+    final iconWidth = AppMetrics.iconButton(context);
+    final gap = AppMetrics.spaceS(context);
     return Container(
       height: 52,
       padding: const EdgeInsets.only(left: 12, right: 12),
@@ -552,10 +559,15 @@ class ComposerToolbarRow extends StatelessWidget {
         children: [
           for (var i = 0; i < icons.length; i++) ...[
             if (i > 0) SizedBox(width: gap),
-            // 窄档：外层 tight 约束把 ToolbarIconButton 内部的 SizedBox(36)
-            // 压回 32，图标 glyph 22 不变。
+            // 窄档：外层 tight 约束把 ToolbarIconButton 的占位宽压到紧凑档
+            // token（32），图标 glyph 不变；竖向仍给满 48 触控靶（窄档原先
+            // 连高度一起压成 32，触点随之缩小）。
             narrow
-                ? SizedBox(width: 32, height: 32, child: icons[i])
+                ? SizedBox(
+                    width: iconWidth,
+                    height: AppMetrics.targetMin,
+                    child: icons[i],
+                  )
                 : icons[i],
           ],
           const Spacer(),
