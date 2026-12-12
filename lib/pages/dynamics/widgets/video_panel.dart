@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
+import 'package:PiliPlus/common/style/app_metrics.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,14 +36,15 @@ Widget videoSeasonWidget(
 
   EdgeInsets padding;
   if (floor == 1) {
-    padding = const EdgeInsets.symmetric(horizontal: 12);
+    // Batch11 M1：间距读 token（紧凑档 8 / 普通档 12）。
+    padding = EdgeInsets.symmetric(horizontal: AppMetrics.spaceM(context));
   } else {
     padding = EdgeInsets.zero;
   }
   return Padding(
     padding: padding,
     child: Column(
-      spacing: 6,
+      spacing: AppMetrics.spaceS(context),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (video.cover case final cover?)
@@ -104,7 +106,7 @@ Widget videoSeasonWidget(
                             ),
                             child: Text(' $durationText '),
                           ),
-                          const SizedBox(width: 6),
+                          SizedBox(width: AppMetrics.spaceS(context)),
                         ],
                         if (video.stat case final stat?)
                           // 瀑布流 2 列时 tile≈240 → 数字区只剩一半宽：给它整个
@@ -118,7 +120,7 @@ Widget videoSeasonWidget(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text('${NumUtils.numFormat(stat.play)}播放'),
-                                  const SizedBox(width: 6),
+                                  SizedBox(width: AppMetrics.spaceS(context)),
                                   Text('${NumUtils.numFormat(stat.danmu)}弹幕'),
                                 ],
                               ),

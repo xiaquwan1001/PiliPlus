@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style/app_metrics.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/dynamics_repost/view.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
@@ -24,7 +25,8 @@ class ActionPanel extends StatelessWidget {
     final like = moduleStat.like!;
     final btnStyle = TextButton.styleFrom(
       tapTargetSize: .padded,
-      padding: const EdgeInsets.symmetric(horizontal: 15),
+      // Batch11 M1：间距读 token（紧凑档 12 / 普通档 16），随有效宽收紧。
+      padding: EdgeInsets.symmetric(horizontal: AppMetrics.spaceL(context)),
       foregroundColor: outline,
     );
     return Row(
