@@ -145,6 +145,29 @@ void main() {
       reason: '图标按钮尺寸应读 AppMetrics.iconButton，不得保留字面量 36',
     );
   });
+
+  test('源码层断言：lib/pages/** 不再有 `* uiScale` 补偿点（方案 A C4）', () {
+    // 方案 A 之后 `MediaQuery.size` 已是硬件逻辑尺寸，任何「再乘回 uiScale」
+    // 的补偿点都会把量纲算成 s²（或把窗口模式判据撑大 s 倍）。
+    final pattern = RegExp(r'\*\s*[A-Za-z_.]*uiScale');
+    final offenders = <String>[];
+    for (final entity in Directory('lib/pages').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final lines = entity.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].trimLeft();
+        if (line.startsWith('//')) continue;
+        if (pattern.hasMatch(line)) {
+          offenders.add('${entity.path}:${i + 1}');
+        }
+      }
+    }
+    expect(
+      offenders,
+      isEmpty,
+      reason: 'lib/pages 下不得再乘 uiScale 做坐标补偿：$offenders',
+    );
+  });
 }
 
 /// 只实现读路径用到的 `Box` API；其余成员直接炸。
