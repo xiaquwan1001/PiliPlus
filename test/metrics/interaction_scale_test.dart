@@ -127,7 +127,14 @@ void main() {
   });
 
   test('源码层断言：app_metrics.dart 不读 uiScale（交互层与缩放解耦）', () {
-    final src = File('lib/common/style/app_metrics.dart').readAsStringSync();
+    // 只核代码：注释里提到 uiScale（解释方案 A 语义）不算读取点。
+    final src = File('lib/common/style/app_metrics.dart')
+        .readAsLinesSync()
+        .map((l) {
+          final i = l.indexOf('//');
+          return i < 0 ? l : l.substring(0, i);
+        })
+        .join('\n');
     expect(
       src.contains('uiScale'),
       isFalse,
