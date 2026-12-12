@@ -106,12 +106,26 @@ Widget videoSeasonWidget(
                           ),
                           const SizedBox(width: 6),
                         ],
-                        if (video.stat case final stat?) ...[
-                          Text('${NumUtils.numFormat(stat.play)}播放'),
-                          const SizedBox(width: 6),
-                          Text('${NumUtils.numFormat(stat.danmu)}弹幕'),
-                        ],
-                        const Spacer(),
+                        if (video.stat case final stat?)
+                          // 瀑布流 2 列时 tile≈240 → 数字区只剩一半宽：给它整个
+                          // 剩余空间再 scaleDown，而不是让 Spacer 吃掉溢出（B08）。
+                          Flexible(
+                            fit: FlexFit.tight,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text('${NumUtils.numFormat(stat.play)}播放'),
+                                  const SizedBox(width: 6),
+                                  Text('${NumUtils.numFormat(stat.danmu)}弹幕'),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          const Spacer(),
                         const PlayIcon(size: 50),
                       ],
                     ),

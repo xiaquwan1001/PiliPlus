@@ -62,6 +62,8 @@ class ActionPanel extends StatelessWidget {
                   forward.count != null
                       ? NumUtils.numFormat(forward.count)
                       : '转发',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               );
             },
@@ -83,6 +85,8 @@ class ActionPanel extends StatelessWidget {
             style: btnStyle,
             label: Text(
               comment.count != null ? NumUtils.numFormat(comment.count) : '评论',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ),
@@ -126,6 +130,8 @@ class ActionPanel extends StatelessWidget {
                   child: Text(
                     like.count != null ? NumUtils.numFormat(like.count) : '点赞',
                     key: ValueKey<int?>(like.count),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: like.status! ? primary : outline),
                   ),
                 ),
