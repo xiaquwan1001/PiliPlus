@@ -20,7 +20,14 @@ mixin GridMixin {
 }
 
 abstract final class Grid {
-  static final double smallCardWidth = Pref.smallCardWidth;
+  /// 小卡片瓦片基准宽度（dp）。
+  ///
+  /// 两档语义（F3-13）：主页推荐流用 `Pref.recommendCardWidth`，其余列表页
+  /// 用本值。此前是 `static final` 快照，进程内永不更新，设置页改完后必须
+  /// 重启才生效；现改为惰性读 `Pref`：delegate 在页面 build 时构造，
+  /// `GridMixin.gridDelegate` 是 `late final`（每页实例一份）⇒ 改动后
+  /// **重新进入页面**即生效，无需重启；已停留的页面保持旧布局。
+  static double get smallCardWidth => Pref.smallCardWidth;
 
   /// 水平卡片左侧封面宽度由瓦片高度决定（`VideoCardH` 里是固定 16:10 的
   /// `AspectRatio`），瓦片一窄，右侧文字区就被挤到放不下播放/弹幕数而横向
