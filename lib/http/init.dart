@@ -21,7 +21,8 @@ import 'package:brotli/brotli.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, visibleForTesting;
 
 class Request {
   static final gzip = ZLibDecoder(gzip: true);
@@ -37,11 +38,9 @@ class Request {
   factory Request() => _instance;
 
   /// 设置cookie
-  static void setCookie() {
+  static Future<void> setCookie() {
     accountManager = AccountManager();
     dio.interceptors.add(accountManager);
-    Accounts.refresh();
-    LoginUtils.setWebCookie();
 
     if (Accounts.main.isLogin) {
       final coin = Pref.userInfoCache?.money;
@@ -50,6 +49,32 @@ class Request {
       } else {
         GlobalData().coins = coin;
       }
+    }
+
+    return activateCookies(
+      refresh: Accounts.refresh,
+      setWebCookie: () async {
+        await LoginUtils.setWebCookie();
+      },
+    );
+  }
+
+  /// 按真实依赖顺序激活 cookie：`refresh` 完成后才调 `setWebCookie`。
+  /// 单点失败降级继续（不抛到启动链），但用 debugPrint 留痕可观测。
+  @visibleForTesting
+  static Future<void> activateCookies({
+    required Future<void> Function() refresh,
+    required Future<void> Function() setWebCookie,
+  }) async {
+    try {
+      await refresh();
+    } catch (e, s) {
+      debugPrint('setCookie: Accounts.refresh 失败（降级继续）: $e\n$s');
+    }
+    try {
+      await setWebCookie();
+    } catch (e, s) {
+      debugPrint('setCookie: setWebCookie 失败（降级继续）: $e\n$s');
     }
   }
 

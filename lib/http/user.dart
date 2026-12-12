@@ -88,16 +88,20 @@ abstract final class UserHttp {
     required String type,
     int? max,
     int? viewAt,
+    HistoryCursor? cursor,
     Account? account,
     int ps = 20,
   }) async {
+    // 服务端下发 cursor 时优先用它翻页；cursor 缺字段才回退 max/view_at。
+    final effMax = cursor?.max ?? max ?? 0;
+    final effViewAt = cursor?.viewAt ?? viewAt ?? 0;
     final res = await Request().get(
       Api.historyList,
       queryParameters: {
         'type': type,
         'ps': ps,
-        'max': max ?? 0,
-        'view_at': viewAt ?? 0,
+        'max': effMax,
+        'view_at': effViewAt,
       },
       options: Options(extra: {'account': account ?? Accounts.history}),
     );
