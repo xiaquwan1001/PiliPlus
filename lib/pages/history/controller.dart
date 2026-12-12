@@ -29,6 +29,8 @@ class HistoryController
 
   int? max;
   int? viewAt;
+  HistoryCursor? cursor;
+  HistoryCursor? lastCursor;
 
   @override
   RxInt get rxCount => baseCtr.checkedCount;
@@ -47,6 +49,8 @@ class HistoryController
   Future<void> onRefresh() {
     max = null;
     viewAt = null;
+    cursor = null;
+    lastCursor = null;
     return super.onRefresh();
   }
 
@@ -66,6 +70,19 @@ class HistoryController
       isEnd = false;
       max = last.history.oid;
       viewAt = last.viewAt;
+    }
+
+    // cursor 优先：服务端返回了 cursor 就以它为翻页依据；
+    // cursor 未前进（max/viewAt 均不变）视为到底，不再发请求。
+    final cursor = data.cursor;
+    if (cursor != null && !cursor.isEmpty) {
+      if (!isRefresh && cursor.notAdvancedFrom(lastCursor)) {
+        isEnd = true;
+      }
+      lastCursor = cursor;
+      this.cursor = cursor;
+      max = cursor.max ?? max;
+      viewAt = cursor.viewAt ?? viewAt;
     }
 
     if (isRefresh && type == null) {
@@ -150,6 +167,7 @@ class HistoryController
     type: type ?? 'all',
     max: max,
     viewAt: viewAt,
+    cursor: cursor,
     account: account,
   );
 

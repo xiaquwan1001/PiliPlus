@@ -14,7 +14,7 @@ import 'package:PiliPlus/models_new/search/search_trending/data.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -134,6 +134,19 @@ abstract final class SearchHttp {
     }
   }
 
+  /// 把 1-based 的 part 号映射到列表下标；越界 / part<=0 返回 null（不回落第一 P）。
+  /// part == null 表示未指定分P，默认取第一个（语义不变）。
+  @visibleForTesting
+  static int? indexForPart(int? part, int length) {
+    if (part == null) {
+      return length > 0 ? 0 : null;
+    }
+    if (part <= 0 || part > length) {
+      return null;
+    }
+    return part - 1;
+  }
+
   static Future<int?> ab2c({dynamic aid, dynamic bvid, int? part}) async {
     return (await ab2cWithDimension(aid: aid, bvid: bvid, part: part))?.cid;
   }
@@ -149,12 +162,12 @@ abstract final class SearchHttp {
     );
     if (res.data['code'] == 0) {
       if (res.data['data'] case List list) {
-        final target = part != null
-            ? (list.getOrNull(part - 1) ?? list.firstOrNull)
-            : list.firstOrNull;
-        if (target != null) {
-          return PageItem.fromJson(target);
+        final index = indexForPart(part, list.length);
+        if (index == null) {
+          SmartDialog.showToast('该分P不存在');
+          return null;
         }
+        return PageItem.fromJson(list[index]);
       }
       return null;
     } else {
