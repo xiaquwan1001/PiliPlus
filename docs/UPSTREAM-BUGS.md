@@ -26,6 +26,7 @@
 | 14 | P1 | gRPC 请求不参与账号路由（`apiTypeSet` 无 gRPC 项 + `GrpcReq` 不传 account）⇒ 弹幕/评论/动态一律主账号凭据 | `lib/utils/accounts/api_type.dart:5-6`、`lib/grpc/grpc_req.dart:60-64` |
 | 15 | P2 | 直播帧头长度守卫是 10 字节但读取到第 16 字节 ⇒ 10–15 字节帧抛 `RangeError`，且在 `try` 之外 | `lib/tcp/live.dart:60-71,387` |
 | 16 | 设计 | 「视频播放页使用深色主题」是页面级临时补丁：亮色 App 里点进视频页变深/纯黑，纯黑也不跟主题 | `storage_key.dart:129`、`style_settings.dart:186-192`、`video/**` 12 处 gating |
+| 17 | P2 | 楼中楼操作行：cardLabels 存在时把点赞/点踩顶出屏幕 | `lib/pages/video/reply/widgets/reply_item_grpc.dart:316-333,778-842` |
 
 ## 详情
 
@@ -128,6 +129,27 @@ token 失效时 `_onAuthFailure` 只 toast，不通知 `dmInfo` 失效 ⇒ 暂�
 上游 FR #254（"深色模式开启同时纯黑也开启，适配 OLED"）与 #2494（"页面保持一致纯黑配色"）都未修。
 下游裁定：纯黑是**深色外观的全局子选项**，视频页跟随 `Theme.of(context)`，直播间等媒体页保留自有深色；
 `lib/` 下 `darkVideoPage` 零引用（`90091fe9a`、`4ee3e585e`、`267891e11`）。
+
+### 17. 楼中楼操作行 cardLabels 把点赞/点踩顶出屏幕 `[静态]`
+
+「评论详情」弹窗内楼中楼回复的操作行是裸 `Row(spacing:2, [SizedBox(36), ...leftButtons,
+Spacer(), rightButton, SizedBox(5)])`：左侧 回复/cardLabels 文本/查看对话 均无 `Flexible`、
+无 maxLines/ellipsis，`Spacer` 在剩余空间为负时不再收缩 ⇒ 右端 `ZanButtonGrpc`（点赞/点踩）
+被顶出屏幕裁切。有服务端 `replyControl.cardLabels`（如「UP主觉得很赞」）时必然触发，
+且不是窄屏专利——逻辑宽 411dp 的 1440px 机型同样犯（头像列/弹窗 padding 后可用宽度不足）。
+
+归属判定：纯上游。Row+Spacer 骨架由 `0005b8433`（feat: reply threaded, #3351）引入；
+cardLabels 渲染管道由 `096b057f8`（fix #1598）建立、`cdd9289e6`（Closes #1925）改为
+dialogBtn 非空时只取 first；三者在 fork 基线 `217fb54f5` 之内，且 `git log 217fb54f5..HEAD --
+reply_item_grpc.dart` 为空（fork 对该文件零触碰）；上游最新代码仍未修。
+上游仓库 issue/PR 仅协作者可写（无反馈通道），按用户裁定不提上游，只维护本 fork。
+
+修复：把 `_replyActionBarLayout` 抽成公开 `ReplyActionBar`，cardLabels 文本包 `Flexible` +
+`maxLines:1` + `TextOverflow.ellipsis`（翻译按钮分支同理），不动 Spacer 与右对齐；
+无 cardLabels 时布局不变。回归：`test/pages/reply_action_bar_overflow_test.dart`
+（360dp/411dp 含/不含 cardLabels 四用例，断言无 RenderFlex overflow 且右端控件 right≤屏宽）。
+修复 commit：`7e1673f3c`；验证：CI `flutter analyze` 基线不涨 + `flutter test` 新增 4 用例绿
+（本机无 Flutter SDK，全部走 CI）。
 
 ## 复现与验证
 

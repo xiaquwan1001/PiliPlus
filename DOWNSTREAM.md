@@ -91,6 +91,12 @@
 | 深链参数 `int.parse` 直接崩、`uriLinkStream` 无 `onError` | 全部 `int.tryParse` + 段数校验 + `onError` | `962c37425` |
 | like_me 分页在途请求无守卫、cursor 未推进时重复请求、直播取流失败无占位 | 在途守卫 + cursor 去重 + 错误占位与重试 | `51cb8992b` |
 
+### 1.7 Batch10 补充
+
+| 缺陷 | 修复 | 提交 |
+|---|---|---|
+| 楼中楼操作行：服务端 cardLabels（「UP主觉得很赞」等）不收缩，把右端点赞/点踩顶出屏幕（上游缺陷 #17，见 `docs/UPSTREAM-BUGS.md`） | 操作行抽公开 `ReplyActionBar`，cardLabels/翻译包 `Flexible` + 单行 ellipsis，右端按钮恒在可视区内 | `7e1673f3c` |
+
 ## 2. Linux / arm64 桌面适配
 
 | 改动 | 说明 | 提交 |
