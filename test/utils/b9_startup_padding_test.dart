@@ -1,4 +1,4 @@
-import 'package:PiliPlus/main.dart' show MyApp, systemBarPaddingHold;
+import 'package:piliplusplus/main.dart' show MyApp, systemBarPaddingHold;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

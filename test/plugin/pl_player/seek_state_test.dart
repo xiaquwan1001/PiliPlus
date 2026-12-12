@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:PiliPlus/models_new/video/video_detail/data.dart';
-import 'package:PiliPlus/models_new/video/video_detail/page.dart';
-import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
-import 'package:PiliPlus/services/audio_handler.dart';
-import 'package:PiliPlus/utils/storage.dart';
+import 'package:piliplusplus/models_new/video/video_detail/data.dart';
+import 'package:piliplusplus/models_new/video/video_detail/page.dart';
+import 'package:piliplusplus/plugin/pl_player/models/play_status.dart';
+import 'package:piliplusplus/services/audio_handler.dart';
+import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 

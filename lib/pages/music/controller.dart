@@ -1,7 +1,7 @@
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/http/music.dart';
-import 'package:PiliPlus/models_new/music/bgm_detail.dart';
-import 'package:PiliPlus/pages/common/dyn/common_dyn_controller.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/http/music.dart';
+import 'package:piliplusplus/models_new/music/bgm_detail.dart';
+import 'package:piliplusplus/pages/common/dyn/common_dyn_controller.dart';
 import 'package:get/get.dart';
 
 class MusicDetailController extends CommonDynController {

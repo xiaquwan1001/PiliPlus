@@ -1,7 +1,7 @@
-import 'package:PiliPlus/models/common/video/base_quality.dart';
-import 'package:PiliPlus/models/common/video/video_decode_type.dart';
-import 'package:PiliPlus/models/video/play/url.dart';
-import 'package:PiliPlus/utils/video_utils.dart';
+import 'package:piliplusplus/models/common/video/base_quality.dart';
+import 'package:piliplusplus/models/common/video/video_decode_type.dart';
+import 'package:piliplusplus/models/video/play/url.dart';
+import 'package:piliplusplus/utils/video_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 PlayUrlModel _playUrl(List<VideoQuality> videoIds) => PlayUrlModel.fromJson({

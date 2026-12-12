@@ -1,5 +1,5 @@
-import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
-import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:piliplusplus/models/common/sponsor_block/segment_type.dart';
+import 'package:piliplusplus/utils/extension/iterable_ext.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
 /// 时间单位的两种形状（B3-05，别混用）：

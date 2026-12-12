@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
+import 'package:piliplusplus/plugin/pl_player/models/data_status.dart';
 
 /// 错误占位（`lastPlayerError` 文本 + `DataStatus.error`）的落地状态。
 ///

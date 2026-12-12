@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:PiliPlus/common/style/app_metrics.dart';
-import 'package:PiliPlus/common/widgets/button/toolbar_icon_button.dart';
-import 'package:PiliPlus/main.dart';
+import 'package:piliplusplus/common/style/app_metrics.dart';
+import 'package:piliplusplus/common/widgets/button/toolbar_icon_button.dart';
+import 'package:piliplusplus/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

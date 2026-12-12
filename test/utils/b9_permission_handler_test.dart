@@ -1,4 +1,4 @@
-import 'package:PiliPlus/utils/permission_handler.dart';
+import 'package:piliplusplus/utils/permission_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:permission_handler_platform_interface/permission_handler_platform_interface.dart';
 

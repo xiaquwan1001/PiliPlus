@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/utils/load_stats.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/load_stats.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

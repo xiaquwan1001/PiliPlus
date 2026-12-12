@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart'
+import 'package:piliplusplus/grpc/bilibili/app/listener/v1.pb.dart'
     show DashItem, PlayDASH, PlayInfo, PlayURL, PlayURLResp, ResponseUrl;
-import 'package:PiliPlus/pages/audio/controller.dart'
+import 'package:piliplusplus/pages/audio/controller.dart'
     show isStaleResponse, pickAudioPlayUrls;
 import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:flutter_test/flutter_test.dart';

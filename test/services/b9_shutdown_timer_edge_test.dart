@@ -6,7 +6,7 @@
 //    选择带到下一段（否则下一个视频播完 App 自己退出）；
 // 3. 到点统一 `_stopTimer()` 收尾：`_durationInMinutes=0` 时不许留下已到点的 deadline。
 
-import 'package:PiliPlus/services/shutdown_timer_service.dart';
+import 'package:piliplusplus/services/shutdown_timer_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

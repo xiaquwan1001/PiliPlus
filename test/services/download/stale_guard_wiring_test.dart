@@ -6,10 +6,10 @@
 
 import 'dart:io';
 
-import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
-import 'package:PiliPlus/models_new/download/bili_download_media_file_info.dart';
-import 'package:PiliPlus/services/download/download_service.dart';
-import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:piliplusplus/models_new/download/bili_download_entry_info.dart';
+import 'package:piliplusplus/models_new/download/bili_download_media_file_info.dart';
+import 'package:piliplusplus/services/download/download_service.dart';
+import 'package:piliplusplus/utils/path_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 只替换「取弹幕」与「取播放地址」两步要联网的动作。

@@ -1,27 +1,27 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:PiliPlus/common/constants.dart';
-import 'package:PiliPlus/common/style.dart';
-import 'package:PiliPlus/common/widgets/badge.dart';
-import 'package:PiliPlus/common/widgets/emote_tooltip.dart';
-import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
-import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-import 'package:PiliPlus/common/widgets/image_viewer/hero.dart';
-import 'package:PiliPlus/common/widgets/selection_text.dart';
-import 'package:PiliPlus/grpc/bilibili/im/interfaces/v1.pb.dart'
+import 'package:piliplusplus/common/constants.dart';
+import 'package:piliplusplus/common/style.dart';
+import 'package:piliplusplus/common/widgets/badge.dart';
+import 'package:piliplusplus/common/widgets/emote_tooltip.dart';
+import 'package:piliplusplus/common/widgets/gesture/tap_gesture_recognizer.dart';
+import 'package:piliplusplus/common/widgets/image/network_img_layer.dart';
+import 'package:piliplusplus/common/widgets/image_viewer/hero.dart';
+import 'package:piliplusplus/common/widgets/selection_text.dart';
+import 'package:piliplusplus/grpc/bilibili/im/interfaces/v1.pb.dart'
     show EmotionInfo;
-import 'package:PiliPlus/grpc/bilibili/im/type.pb.dart' show Msg, MsgType;
-import 'package:PiliPlus/http/search.dart';
-import 'package:PiliPlus/models/common/image_preview_type.dart';
-import 'package:PiliPlus/pages/article/view.dart';
-import 'package:PiliPlus/utils/app_scheme.dart';
-import 'package:PiliPlus/utils/date_utils.dart';
-import 'package:PiliPlus/utils/duration_utils.dart';
-import 'package:PiliPlus/utils/extension/num_ext.dart';
-import 'package:PiliPlus/utils/id_utils.dart';
-import 'package:PiliPlus/utils/image_utils.dart';
-import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:piliplusplus/grpc/bilibili/im/type.pb.dart' show Msg, MsgType;
+import 'package:piliplusplus/http/search.dart';
+import 'package:piliplusplus/models/common/image_preview_type.dart';
+import 'package:piliplusplus/pages/article/view.dart';
+import 'package:piliplusplus/utils/app_scheme.dart';
+import 'package:piliplusplus/utils/date_utils.dart';
+import 'package:piliplusplus/utils/duration_utils.dart';
+import 'package:piliplusplus/utils/extension/num_ext.dart';
+import 'package:piliplusplus/utils/id_utils.dart';
+import 'package:piliplusplus/utils/image_utils.dart';
+import 'package:piliplusplus/utils/page_utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';

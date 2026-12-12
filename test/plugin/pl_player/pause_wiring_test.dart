@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:PiliPlus/plugin/pl_player/controller.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
-import 'package:PiliPlus/utils/storage.dart';
+import 'package:piliplusplus/plugin/pl_player/controller.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/pause_intent.dart';
+import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 

@@ -1,8 +1,8 @@
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/http/video.dart';
-import 'package:PiliPlus/pages/common/common_controller.dart'
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/http/video.dart';
+import 'package:piliplusplus/pages/common/common_controller.dart'
     show RefreshImplMixin;
-import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:piliplusplus/pages/common/common_list_controller.dart';
 
 class ZoneController extends CommonListController with RefreshImplMixin {
   ZoneController({this.rid, this.seasonType});

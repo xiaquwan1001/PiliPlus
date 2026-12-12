@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:PiliPlus/http/retry_interceptor.dart';
+import 'package:piliplusplus/http/retry_interceptor.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 

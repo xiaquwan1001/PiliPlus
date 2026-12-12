@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/pages/common/common_data_controller.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/pages/common/common_data_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 假详情控制器：请求由测试通过 Completer 控制，无网络、无 UI。

@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
-import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
-import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
-import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
-import 'package:PiliPlus/utils/device_utils.dart';
-import 'package:PiliPlus/utils/dlna_utils.dart';
-import 'package:PiliPlus/utils/permission_handler.dart';
+import 'package:piliplusplus/common/widgets/loading_widget/http_error.dart';
+import 'package:piliplusplus/common/widgets/loading_widget/loading_widget.dart';
+import 'package:piliplusplus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:piliplusplus/common/widgets/view_sliver_safe_area.dart';
+import 'package:piliplusplus/utils/device_utils.dart';
+import 'package:piliplusplus/utils/dlna_utils.dart';
+import 'package:piliplusplus/utils/permission_handler.dart';
 import 'package:dlna_dart/dlna.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';

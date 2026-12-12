@@ -1,7 +1,7 @@
-import 'package:PiliPlus/grpc/url.dart';
-import 'package:PiliPlus/http/api.dart';
-import 'package:PiliPlus/http/constants.dart';
-import 'package:PiliPlus/models/common/account_type.dart';
+import 'package:piliplusplus/grpc/url.dart';
+import 'package:piliplusplus/http/api.dart';
+import 'package:piliplusplus/http/constants.dart';
+import 'package:piliplusplus/models/common/account_type.dart';
 
 abstract final class ApiType {
   // gRPC 的 path 是完整 URL（GrpcReq.request 用 HttpString.appBaseUrl + GrpcUrl.*），

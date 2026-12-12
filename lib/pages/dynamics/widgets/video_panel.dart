@@ -1,12 +1,12 @@
 // 视频or合集
-import 'package:PiliPlus/common/style.dart';
-import 'package:PiliPlus/common/widgets/badge.dart';
-import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
-import 'package:PiliPlus/models/common/badge_type.dart';
-import 'package:PiliPlus/common/style/app_metrics.dart';
-import 'package:PiliPlus/models/dynamics/result.dart';
-import 'package:PiliPlus/utils/num_utils.dart';
+import 'package:piliplusplus/common/style.dart';
+import 'package:piliplusplus/common/widgets/badge.dart';
+import 'package:piliplusplus/common/widgets/image/network_img_layer.dart';
+import 'package:piliplusplus/common/widgets/svg/play_icon.dart';
+import 'package:piliplusplus/models/common/badge_type.dart';
+import 'package:piliplusplus/common/style/app_metrics.dart';
+import 'package:piliplusplus/models/dynamics/result.dart';
+import 'package:piliplusplus/utils/num_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 Widget videoSeasonWidget(

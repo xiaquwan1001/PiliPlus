@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:PiliPlus/models/user/info.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/models/user/info.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:get/get.dart';
 
 class AccountService extends GetxService {

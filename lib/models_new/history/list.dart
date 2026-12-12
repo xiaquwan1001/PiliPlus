@@ -1,9 +1,9 @@
-import 'package:PiliPlus/common/widgets/badge.dart';
-import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
-import 'package:PiliPlus/models_new/history/history.dart';
-import 'package:PiliPlus/pages/common/multi_select/base.dart';
-import 'package:PiliPlus/utils/duration_utils.dart';
-import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:piliplusplus/common/widgets/badge.dart';
+import 'package:piliplusplus/common/widgets/progress_bar/video_progress_indicator.dart';
+import 'package:piliplusplus/models_new/history/history.dart';
+import 'package:piliplusplus/pages/common/multi_select/base.dart';
+import 'package:piliplusplus/utils/duration_utils.dart';
+import 'package:piliplusplus/utils/extension/iterable_ext.dart';
 import 'package:material_ui/material_ui.dart'
     show ColorScheme, Widget, Positioned;
 

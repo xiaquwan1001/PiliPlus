@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:piliplusplus/utils/storage_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 

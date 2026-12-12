@@ -11,7 +11,7 @@
 
 import 'dart:io';
 
-import 'package:PiliPlus/pages/dlna/view.dart' show DlnaCaster;
+import 'package:piliplusplus/pages/dlna/view.dart' show DlnaCaster;
 import 'package:dlna_dart/dlna.dart' show DLNADevice;
 import 'package:dlna_dart/xmlParser.dart'
     show DeviceInfo, PlayType, VideoMime;

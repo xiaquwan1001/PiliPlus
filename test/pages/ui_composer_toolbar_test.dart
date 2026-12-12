@@ -1,8 +1,8 @@
-import 'package:PiliPlus/common/widgets/button/toolbar_icon_button.dart';
-import 'package:PiliPlus/main.dart';
+import 'package:piliplusplus/common/widgets/button/toolbar_icon_button.dart';
+import 'package:piliplusplus/main.dart';
 // 生产 view.dart 走 material_ui 的 FilledButton（非 flutter/material 同名类）。
 import 'package:material_ui/material_ui.dart' as mui;
-import 'package:PiliPlus/pages/video/reply_new/view.dart';
+import 'package:piliplusplus/pages/video/reply_new/view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';

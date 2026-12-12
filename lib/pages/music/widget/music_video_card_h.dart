@@ -1,17 +1,17 @@
-import 'package:PiliPlus/common/style.dart';
-import 'package:PiliPlus/common/widgets/badge.dart';
-import 'package:PiliPlus/common/widgets/image/image_save.dart';
-import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-import 'package:PiliPlus/common/widgets/marquee.dart';
-import 'package:PiliPlus/common/widgets/stat/stat.dart';
-import 'package:PiliPlus/http/search.dart';
-import 'package:PiliPlus/models/common/badge_type.dart';
-import 'package:PiliPlus/models/common/stat_type.dart';
-import 'package:PiliPlus/models_new/music/bgm_recommend_list.dart';
-import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
-import 'package:PiliPlus/utils/duration_utils.dart';
-import 'package:PiliPlus/utils/page_utils.dart';
-import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:piliplusplus/common/style.dart';
+import 'package:piliplusplus/common/widgets/badge.dart';
+import 'package:piliplusplus/common/widgets/image/image_save.dart';
+import 'package:piliplusplus/common/widgets/image/network_img_layer.dart';
+import 'package:piliplusplus/common/widgets/marquee.dart';
+import 'package:piliplusplus/common/widgets/stat/stat.dart';
+import 'package:piliplusplus/http/search.dart';
+import 'package:piliplusplus/models/common/badge_type.dart';
+import 'package:piliplusplus/models/common/stat_type.dart';
+import 'package:piliplusplus/models_new/music/bgm_recommend_list.dart';
+import 'package:piliplusplus/models_new/video/video_detail/dimension.dart';
+import 'package:piliplusplus/utils/duration_utils.dart';
+import 'package:piliplusplus/utils/page_utils.dart';
+import 'package:piliplusplus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 class MusicVideoCardH extends StatelessWidget {

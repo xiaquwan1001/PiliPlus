@@ -1,26 +1,26 @@
 import 'dart:io';
 
-import 'package:PiliPlus/common/widgets/svg/level_icon.dart' show UserLevel;
-import 'package:PiliPlus/grpc/bilibili/app/im/v1.pb.dart'
+import 'package:piliplusplus/common/widgets/svg/level_icon.dart' show UserLevel;
+import 'package:piliplusplus/grpc/bilibili/app/im/v1.pb.dart'
     show Setting, SettingRedirect;
-import 'package:PiliPlus/main.dart' show MyApp;
-import 'package:PiliPlus/models/model_avatar.dart' show BaseOfficialVerify;
-import 'package:PiliPlus/models/search/result.dart' show SearchUserItemModel;
-import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
-import 'package:PiliPlus/models_new/live/live_fans_medal/anchor_info.dart';
-import 'package:PiliPlus/models_new/live/live_fans_medal/item.dart';
-import 'package:PiliPlus/models_new/live/live_fans_medal/medal.dart';
-import 'package:PiliPlus/models_new/live/live_medal_wall/uinfo_medal.dart';
-import 'package:PiliPlus/pages/common/multi_select/base.dart';
-import 'package:PiliPlus/pages/download/detail/widgets/item.dart';
-import 'package:PiliPlus/pages/fans_medal/view.dart' show FansMedalDeleteSummary;
-import 'package:PiliPlus/pages/live_room/medal/medal_mixin.dart'
+import 'package:piliplusplus/main.dart' show MyApp;
+import 'package:piliplusplus/models/model_avatar.dart' show BaseOfficialVerify;
+import 'package:piliplusplus/models/search/result.dart' show SearchUserItemModel;
+import 'package:piliplusplus/models_new/download/bili_download_entry_info.dart';
+import 'package:piliplusplus/models_new/live/live_fans_medal/anchor_info.dart';
+import 'package:piliplusplus/models_new/live/live_fans_medal/item.dart';
+import 'package:piliplusplus/models_new/live/live_fans_medal/medal.dart';
+import 'package:piliplusplus/models_new/live/live_medal_wall/uinfo_medal.dart';
+import 'package:piliplusplus/pages/common/multi_select/base.dart';
+import 'package:piliplusplus/pages/download/detail/widgets/item.dart';
+import 'package:piliplusplus/pages/fans_medal/view.dart' show FansMedalDeleteSummary;
+import 'package:piliplusplus/pages/live_room/medal/medal_mixin.dart'
     show MedalListTile;
-import 'package:PiliPlus/pages/member/widget/medal_widget.dart';
-import 'package:PiliPlus/pages/search_panel/user/widgets/item.dart';
-import 'package:PiliPlus/pages/whisper_settings/widgets/item.dart';
-import 'package:PiliPlus/services/download/download_service.dart';
-import 'package:PiliPlus/utils/storage.dart';
+import 'package:piliplusplus/pages/member/widget/medal_widget.dart';
+import 'package:piliplusplus/pages/search_panel/user/widgets/item.dart';
+import 'package:piliplusplus/pages/whisper_settings/widgets/item.dart';
+import 'package:piliplusplus/services/download/download_service.dart';
+import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';

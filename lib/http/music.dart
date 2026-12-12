@@ -1,11 +1,11 @@
-import 'package:PiliPlus/http/api.dart';
-import 'package:PiliPlus/http/error_msg.dart';
-import 'package:PiliPlus/http/init.dart';
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/models_new/music/bgm_detail.dart';
-import 'package:PiliPlus/models_new/music/bgm_recommend_list.dart';
-import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/wbi_sign.dart';
+import 'package:piliplusplus/http/api.dart';
+import 'package:piliplusplus/http/error_msg.dart';
+import 'package:piliplusplus/http/init.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/models_new/music/bgm_detail.dart';
+import 'package:piliplusplus/models_new/music/bgm_recommend_list.dart';
+import 'package:piliplusplus/utils/accounts.dart';
+import 'package:piliplusplus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
 
 abstract final class MusicHttp {

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:PiliPlus/http/retry_interceptor.dart';
+import 'package:piliplusplus/http/retry_interceptor.dart';
 import 'package:dio/dio.dart';
 
 /// 可脚本化的 [HttpClientAdapter]：记录调用次数并按序返回响应/抛错。

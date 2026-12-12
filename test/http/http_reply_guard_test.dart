@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:PiliPlus/http/search.dart';
-import 'package:PiliPlus/http/video.dart';
+import 'package:piliplusplus/http/search.dart';
+import 'package:piliplusplus/http/video.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart' show Headers;
 

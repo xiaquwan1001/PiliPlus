@@ -1,10 +1,10 @@
-import 'package:PiliPlus/common/style.dart';
-import 'package:PiliPlus/common/widgets/image/image_save.dart';
-import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-import 'package:PiliPlus/models/search/result.dart';
-import 'package:PiliPlus/pages/article/view.dart';
-import 'package:PiliPlus/utils/date_utils.dart';
-import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:piliplusplus/common/style.dart';
+import 'package:piliplusplus/common/widgets/image/image_save.dart';
+import 'package:piliplusplus/common/widgets/image/network_img_layer.dart';
+import 'package:piliplusplus/models/search/result.dart';
+import 'package:piliplusplus/pages/article/view.dart';
+import 'package:piliplusplus/utils/date_utils.dart';
+import 'package:piliplusplus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SearchArticleItem extends StatelessWidget {

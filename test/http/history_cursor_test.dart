@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:PiliPlus/http/init.dart';
-import 'package:PiliPlus/http/user.dart';
-import 'package:PiliPlus/models_new/history/data.dart';
-import 'package:PiliPlus/pages/history/controller.dart'
+import 'package:piliplusplus/http/init.dart';
+import 'package:piliplusplus/http/user.dart';
+import 'package:piliplusplus/models_new/history/data.dart';
+import 'package:piliplusplus/pages/history/controller.dart'
     show historyCursorShouldStop;
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:piliplusplus/utils/storage.dart';
+import 'package:piliplusplus/utils/storage_key.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';

@@ -11,9 +11,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
-import 'package:PiliPlus/services/download/download_service.dart';
-import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:piliplusplus/models_new/download/bili_download_entry_info.dart';
+import 'package:piliplusplus/services/download/download_service.dart';
+import 'package:piliplusplus/utils/path_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 旧客户端落盘的最小形状：后加的字段（`media_type` 之外的布尔 / 时间戳）一个都没有。

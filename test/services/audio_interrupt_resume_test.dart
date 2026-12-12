@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/pause_intent.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// B2-02（一）：音频焦点中断的恢复判定。

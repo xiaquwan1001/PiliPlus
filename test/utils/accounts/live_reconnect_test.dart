@@ -1,4 +1,4 @@
-import 'package:PiliPlus/tcp/live.dart';
+import 'package:piliplusplus/tcp/live.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:piliplusplus/plugin/pl_player/controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// F1-05：`_openDataSource` 的非 refetch 路径只复位恢复预算/看门狗，

@@ -1,4 +1,4 @@
-import 'package:PiliPlus/utils/connectivity_utils.dart';
+import 'package:piliplusplus/utils/connectivity_utils.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 

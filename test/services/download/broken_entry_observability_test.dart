@@ -10,10 +10,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
-import 'package:PiliPlus/services/download/download_service.dart';
-import 'package:PiliPlus/services/logger.dart';
-import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:piliplusplus/models_new/download/bili_download_entry_info.dart';
+import 'package:piliplusplus/services/download/download_service.dart';
+import 'package:piliplusplus/services/logger.dart';
+import 'package:piliplusplus/utils/path_utils.dart';
 import 'package:catcher_2/catcher_2.dart' show Report;
 import 'package:flutter_test/flutter_test.dart';
 

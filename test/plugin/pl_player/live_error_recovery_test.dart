@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/player_error_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 直播错误分支（AUDIT §2.1 P0-3）：以前直播只认 3 个前缀、3s 后

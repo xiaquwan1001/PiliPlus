@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/player_error_policy.dart';
 
 /// 看门狗一次 2s 采样的输入。
 ///

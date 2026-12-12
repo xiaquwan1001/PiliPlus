@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:PiliPlus/models_new/video/video_detail/page.dart';
-import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
-import 'package:PiliPlus/services/audio_handler.dart';
-import 'package:PiliPlus/services/audio_session.dart';
+import 'package:piliplusplus/models_new/video/video_detail/page.dart';
+import 'package:piliplusplus/plugin/pl_player/models/play_status.dart';
+import 'package:piliplusplus/services/audio_handler.dart';
+import 'package:piliplusplus/services/audio_session.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 

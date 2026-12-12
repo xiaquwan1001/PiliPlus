@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:piliplusplus/utils/path_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// P3-1：`_initDownPath` 的 Android 分支原来直接 `getExternalStorageDirectory()`，

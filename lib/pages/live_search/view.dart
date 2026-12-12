@@ -1,9 +1,9 @@
-import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
-import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
-import 'package:PiliPlus/common/widgets/view_safe_area.dart';
-import 'package:PiliPlus/pages/live_search/child/view.dart';
-import 'package:PiliPlus/pages/live_search/controller.dart';
-import 'package:PiliPlus/utils/utils.dart';
+import 'package:piliplusplus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:piliplusplus/common/widgets/scroll_physics.dart' show tabBarView;
+import 'package:piliplusplus/common/widgets/view_safe_area.dart';
+import 'package:piliplusplus/pages/live_search/child/view.dart';
+import 'package:piliplusplus/pages/live_search/controller.dart';
+import 'package:piliplusplus/utils/utils.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 

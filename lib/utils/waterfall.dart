@@ -1,9 +1,9 @@
-import 'package:PiliPlus/common/skeleton/dynamic_card.dart';
-import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
-import 'package:PiliPlus/common/style.dart';
-import 'package:PiliPlus/common/widgets/sliver/sliver_constrained_cross_axis.dart';
-import 'package:PiliPlus/utils/global_data.dart';
-import 'package:PiliPlus/utils/grid.dart';
+import 'package:piliplusplus/common/skeleton/dynamic_card.dart';
+import 'package:piliplusplus/common/sliver_single_child_delegate.dart';
+import 'package:piliplusplus/common/style.dart';
+import 'package:piliplusplus/common/widgets/sliver/sliver_constrained_cross_axis.dart';
+import 'package:piliplusplus/utils/global_data.dart';
+import 'package:piliplusplus/utils/grid.dart';
 import 'package:flutter/rendering.dart' show SliverConstraints;
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart'
     show SliverSimpleGridDelegate;

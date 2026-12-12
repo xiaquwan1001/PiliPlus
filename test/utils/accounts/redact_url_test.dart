@@ -1,4 +1,4 @@
-import 'package:PiliPlus/utils/accounts/redact_url.dart';
+import 'package:piliplusplus/utils/accounts/redact_url.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

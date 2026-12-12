@@ -1,6 +1,6 @@
-import 'package:PiliPlus/models_new/live/live_fans_medal/anchor_info.dart';
-import 'package:PiliPlus/models_new/live/live_fans_medal/medal.dart';
-import 'package:PiliPlus/models_new/live/live_medal_wall/uinfo_medal.dart';
+import 'package:piliplusplus/models_new/live/live_fans_medal/anchor_info.dart';
+import 'package:piliplusplus/models_new/live/live_fans_medal/medal.dart';
+import 'package:piliplusplus/models_new/live/live_medal_wall/uinfo_medal.dart';
 
 class FansMedalItem {
   Medal medal;

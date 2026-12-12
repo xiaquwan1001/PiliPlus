@@ -1,6 +1,6 @@
-import 'package:PiliPlus/common/widgets/scroll_physics.dart' show ReloadMixin;
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:piliplusplus/common/widgets/scroll_physics.dart' show ReloadMixin;
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/pages/common/common_list_controller.dart';
 import 'package:get/get.dart';
 
 const int ps = 30;

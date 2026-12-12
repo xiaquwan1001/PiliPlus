@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
+import 'package:piliplusplus/grpc/bilibili/main/community/reply/v1.pb.dart'
     show FoldCard, ReplyInfo;
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/pages/video/reply_reply/controller.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/pages/video/reply_reply/controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 探针控制器：普通翻页请求挂 Completer，取折页走可注入的假 fetch，

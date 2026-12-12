@@ -1,7 +1,7 @@
 import 'dart:io' show Platform;
 import 'dart:ui' show Size;
 
-import 'package:PiliPlus/utils/device_utils.dart';
+import 'package:piliplusplus/utils/device_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // elden 实机：面板 1904x3040，wlr-randr Scale 3.000000，横屏逻辑尺寸约

@@ -2,7 +2,7 @@
 // - 「等当前视频播完」的等待态绑定具体视频：换视频后不再消费、.exit 不触发；
 // - 音频页 onClose 只清本页的等待态，不清全局 deadline。
 
-import 'package:PiliPlus/services/shutdown_timer_service.dart';
+import 'package:piliplusplus/services/shutdown_timer_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

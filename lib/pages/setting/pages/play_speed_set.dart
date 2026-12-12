@@ -1,13 +1,13 @@
 import 'dart:math';
 
-import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
-import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
-import 'package:PiliPlus/common/widgets/view_safe_area.dart';
-import 'package:PiliPlus/pages/setting/widgets/switch_item.dart';
-import 'package:PiliPlus/utils/filtering_text.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/common/widgets/flutter/list_tile.dart';
+import 'package:piliplusplus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:piliplusplus/common/widgets/view_safe_area.dart';
+import 'package:piliplusplus/pages/setting/widgets/switch_item.dart';
+import 'package:piliplusplus/utils/filtering_text.dart';
+import 'package:piliplusplus/utils/storage.dart';
+import 'package:piliplusplus/utils/storage_key.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';

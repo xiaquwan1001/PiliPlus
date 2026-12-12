@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:PiliPlus/pages/live_room/controller.dart';
+import 'package:piliplusplus/pages/live_room/controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// F1-03：`queryLiveUrl` 全链没有 `isClosed`/代际守卫。

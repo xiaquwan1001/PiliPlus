@@ -7,11 +7,11 @@
 // - F3-15：`findAssetUrl` 去掉「异架构不作回退」判断 ⇒ 第 3 组第 1 条红；
 // - F3-16：`subscribeRouteAware` 改回 `route as GetPageRoute` ⇒ 第 2 组红。
 
-import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
-import 'package:PiliPlus/utils/duration_utils.dart';
-import 'package:PiliPlus/utils/max_screen_size.dart';
-import 'package:PiliPlus/utils/update.dart';
-import 'package:PiliPlus/utils/utils.dart';
+import 'package:piliplusplus/common/widgets/route_aware_mixin.dart';
+import 'package:piliplusplus/utils/duration_utils.dart';
+import 'package:piliplusplus/utils/max_screen_size.dart';
+import 'package:piliplusplus/utils/update.dart';
+import 'package:piliplusplus/utils/utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get_navigation/src/routes/default_route.dart'

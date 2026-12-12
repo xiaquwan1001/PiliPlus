@@ -1,5 +1,5 @@
-import 'package:PiliPlus/common/skeleton/skeleton.dart';
-import 'package:PiliPlus/common/style.dart';
+import 'package:piliplusplus/common/skeleton/skeleton.dart';
+import 'package:piliplusplus/common/style.dart';
 import 'package:material_ui/material_ui.dart';
 
 class FavPgcItemSkeleton extends StatelessWidget {

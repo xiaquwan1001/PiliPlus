@@ -1,4 +1,4 @@
-import 'package:PiliPlus/utils/app_scheme.dart';
+import 'package:piliplusplus/utils/app_scheme.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 深链解析对外部输入的健壮性（Batch6 F3-05）。

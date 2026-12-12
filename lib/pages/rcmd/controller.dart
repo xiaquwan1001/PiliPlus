@@ -1,11 +1,11 @@
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/http/video.dart';
-import 'package:PiliPlus/models/common/rcmd_source.dart';
-import 'package:PiliPlus/pages/common/common_controller.dart'
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/http/video.dart';
+import 'package:piliplusplus/models/common/rcmd_source.dart';
+import 'package:piliplusplus/pages/common/common_controller.dart'
     show RefreshImplMixin;
-import 'package:PiliPlus/pages/common/common_list_controller.dart';
-import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/pages/common/common_list_controller.dart';
+import 'package:piliplusplus/utils/extension/scroll_controller_ext.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 
 /// 首页推荐刷新失败时的处理决策（纯函数，便于单测）。
 ///

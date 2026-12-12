@@ -1,4 +1,4 @@
-import 'package:PiliPlus/http/error_msg.dart';
+import 'package:piliplusplus/http/error_msg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// B4-03：`apiError(res.data)` —— 245 处 `Error(res.data['message'])` 的统一收口。

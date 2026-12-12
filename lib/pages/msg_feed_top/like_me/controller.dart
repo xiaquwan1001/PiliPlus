@@ -1,12 +1,12 @@
-import 'package:PiliPlus/common/widgets/pair.dart';
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/http/msg.dart';
-import 'package:PiliPlus/models_new/msg/msg_like/data.dart';
-import 'package:PiliPlus/models_new/msg/msg_like/item.dart';
-import 'package:PiliPlus/pages/common/common_data_controller.dart';
-import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+import 'package:piliplusplus/common/widgets/pair.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/http/msg.dart';
+import 'package:piliplusplus/models_new/msg/msg_like/data.dart';
+import 'package:piliplusplus/models_new/msg/msg_like/item.dart';
+import 'package:piliplusplus/pages/common/common_data_controller.dart';
+import 'package:piliplusplus/pages/common/common_whisper_controller.dart'
     show removeByIdentity;
-import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:piliplusplus/utils/extension/iterable_ext.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 class LikeMeController

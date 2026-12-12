@@ -1,4 +1,4 @@
-part of 'package:PiliPlus/pages/live_room/controller.dart';
+part of 'package:piliplusplus/pages/live_room/controller.dart';
 
 mixin _LiveSCMixin on GetxController, _LiveDataMixin {
   late final fsSC = Rxn<SuperChatItem>();

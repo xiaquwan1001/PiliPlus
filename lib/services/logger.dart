@@ -2,8 +2,8 @@ import 'dart:async' show Timer, unawaited;
 import 'dart:convert' show jsonEncode;
 import 'dart:io';
 
-import 'package:PiliPlus/utils/json_file_handler.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/utils/json_file_handler.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:catcher_2/catcher_2.dart' show Report;
 import 'package:catcher_2/utils/log_printer.dart';
 import 'package:flutter/foundation.dart';

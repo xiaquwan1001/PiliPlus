@@ -1,4 +1,4 @@
-import 'package:PiliPlus/utils/regex_utils.dart';
+import 'package:piliplusplus/utils/regex_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 关键词过滤正则构建的恶样本：用户在设置里填什么都不得抛 FormatException。

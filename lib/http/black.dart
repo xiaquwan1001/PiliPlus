@@ -1,8 +1,8 @@
-import 'package:PiliPlus/http/api.dart';
-import 'package:PiliPlus/http/error_msg.dart';
-import 'package:PiliPlus/http/init.dart';
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/models_new/blacklist/data.dart';
+import 'package:piliplusplus/http/api.dart';
+import 'package:piliplusplus/http/error_msg.dart';
+import 'package:piliplusplus/http/init.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/models_new/blacklist/data.dart';
 
 abstract final class BlackHttp {
   static Future<LoadingState<BlackListData>> blackList({

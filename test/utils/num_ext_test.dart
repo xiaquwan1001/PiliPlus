@@ -11,7 +11,7 @@
 
 import 'dart:io';
 
-import 'package:PiliPlus/utils/extension/num_ext.dart';
+import 'package:piliplusplus/utils/extension/num_ext.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

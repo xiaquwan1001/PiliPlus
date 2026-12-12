@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/pause_intent.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// B2-13：音频焦点 duck 的多级音量记账。

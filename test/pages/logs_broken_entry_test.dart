@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:PiliPlus/pages/setting/pages/logs.dart';
-import 'package:PiliPlus/services/download/download_service.dart';
-import 'package:PiliPlus/services/logger.dart';
-import 'package:PiliPlus/utils/storage.dart';
+import 'package:piliplusplus/pages/setting/pages/logs.dart';
+import 'package:piliplusplus/services/download/download_service.dart';
+import 'package:piliplusplus/services/logger.dart';
+import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';

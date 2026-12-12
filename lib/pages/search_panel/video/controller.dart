@@ -1,13 +1,13 @@
 import 'dart:math';
 
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/models/common/search/video_search_type.dart';
-import 'package:PiliPlus/models/search/result.dart';
-import 'package:PiliPlus/pages/search/widgets/search_text.dart';
-import 'package:PiliPlus/pages/search_panel/controller.dart';
-import 'package:PiliPlus/utils/app_scheme.dart';
-import 'package:PiliPlus/utils/date_utils.dart';
-import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/models/common/search/video_search_type.dart';
+import 'package:piliplusplus/models/search/result.dart';
+import 'package:piliplusplus/pages/search/widgets/search_text.dart';
+import 'package:piliplusplus/pages/search_panel/controller.dart';
+import 'package:piliplusplus/utils/app_scheme.dart';
+import 'package:piliplusplus/utils/date_utils.dart';
+import 'package:piliplusplus/utils/id_utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';

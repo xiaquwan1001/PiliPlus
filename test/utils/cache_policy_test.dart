@@ -1,4 +1,4 @@
-import 'package:PiliPlus/utils/cache_policy.dart';
+import 'package:piliplusplus/utils/cache_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const int mib = 1024 * 1024;

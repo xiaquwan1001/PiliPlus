@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:PiliPlus/pages/live_room/controller.dart';
-import 'package:PiliPlus/plugin/pl_player/controller.dart';
-import 'package:PiliPlus/models/common/video/base_quality.dart';
-import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
-import 'package:PiliPlus/utils/storage.dart';
+import 'package:piliplusplus/pages/live_room/controller.dart';
+import 'package:piliplusplus/plugin/pl_player/controller.dart';
+import 'package:piliplusplus/models/common/video/base_quality.dart';
+import 'package:piliplusplus/plugin/pl_player/models/data_source.dart';
+import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';

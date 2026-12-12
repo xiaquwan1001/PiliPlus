@@ -10,9 +10,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:PiliPlus/pages/fav_sort/view.dart' show favSortListReset;
-import 'package:PiliPlus/pages/mine/view.dart' show DelayedAction;
-import 'package:PiliPlus/pages/search/controller.dart' show shouldApplySuggest;
+import 'package:piliplusplus/pages/fav_sort/view.dart' show favSortListReset;
+import 'package:piliplusplus/pages/mine/view.dart' show DelayedAction;
+import 'package:piliplusplus/pages/search/controller.dart' show shouldApplySuggest;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

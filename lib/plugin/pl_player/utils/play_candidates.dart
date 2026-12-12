@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:piliplusplus/plugin/pl_player/models/data_source.dart';
 
 /// playurl 备用地址（`backup_url`）的纯轮换逻辑。
 ///

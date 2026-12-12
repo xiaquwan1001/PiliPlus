@@ -3,20 +3,20 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:PiliPlus/build_config.dart';
-import 'package:PiliPlus/common/constants.dart';
-import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
+import 'package:piliplusplus/build_config.dart';
+import 'package:piliplusplus/common/constants.dart';
+import 'package:piliplusplus/grpc/bilibili/main/community/reply/v1.pb.dart'
     show ReplyInfo;
-import 'package:PiliPlus/pages/my_reply/view.dart';
-import 'package:PiliPlus/pages/search/controller.dart';
-import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/device_utils.dart';
-import 'package:PiliPlus/utils/font_utils.dart';
-import 'package:PiliPlus/utils/global_data.dart';
-import 'package:PiliPlus/utils/parse_int.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/pages/my_reply/view.dart';
+import 'package:piliplusplus/pages/search/controller.dart';
+import 'package:piliplusplus/utils/accounts.dart';
+import 'package:piliplusplus/utils/device_utils.dart';
+import 'package:piliplusplus/utils/font_utils.dart';
+import 'package:piliplusplus/utils/global_data.dart';
+import 'package:piliplusplus/utils/parse_int.dart';
+import 'package:piliplusplus/utils/storage.dart';
+import 'package:piliplusplus/utils/storage_key.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:archive/archive.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
@@ -229,7 +229,7 @@ abstract final class ConfigArchive {
     }
 
     final sourceApp = meta['appName'];
-    if (sourceApp != Constants.appName) {
+    if (sourceApp != Constants.appName && sourceApp != Constants.legacyAppName) {
       warnings.writeln('此数据包来自「$sourceApp」，与当前应用不同，可能不完全兼容');
     }
 

@@ -16,7 +16,7 @@
 // `Option(optDesc: '', imgUrl: '')`）不传 cnt，`late` 会在 `toJson()` 时抛
 // `LateInitializationError` ⇒ 发布 / 更新投票在发请求前就崩。
 
-import 'package:PiliPlus/models/dynamics/vote_model.dart';
+import 'package:piliplusplus/models/dynamics/vote_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

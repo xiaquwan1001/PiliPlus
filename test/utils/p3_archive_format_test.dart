@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:PiliPlus/common/constants.dart';
-import 'package:PiliPlus/utils/config_archive.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:piliplusplus/common/constants.dart';
+import 'package:piliplusplus/utils/config_archive.dart';
+import 'package:piliplusplus/utils/storage.dart';
+import 'package:piliplusplus/utils/storage_key.dart';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -48,11 +48,12 @@ void main() {
   Map<String, String> buildArchiveEntries({
     Object? formatVersion = 1,
     Map<String, Object>? settingBox,
+    Object? appName,
   }) {
     final meta = <String, Object?>{
       'type': 'data_archive',
       'formatVersion': formatVersion,
-      'appName': Constants.appName,
+      'appName': appName ?? Constants.appName,
     };
     return {
       ConfigArchive.metaFileName: jsonEncode(meta),
@@ -105,6 +106,34 @@ void main() {
       // 导入路径在读出 meta 后已 closeSync；对同一句柄再关一次必须安全。
       metaFile.closeSync();
       metaFile.closeSync();
+    });
+
+    // 阴性对照（注入破坏 → 变红）：把 `_warningOf` 的判定改回只比 `Constants.appName`，
+    // 「旧包名不告警」这条会因收到「此数据包来自「PiliPlus」」而变红。
+    test('改名 Pili++ 后：旧包名 PiliPlus 视同本应用，外来 appName 仍告警', () async {
+      Future<List<String>> warnOf(Object? appName) async {
+        final seen = <String>[];
+        setting.data[SettingBoxKey.showMedal] = false;
+        final bytes = buildZip(
+          buildArchiveEntries(
+            appName: appName,
+            settingBox: {SettingBoxKey.showMedal: true},
+          ),
+        );
+        await ConfigArchive.import(
+          bytes,
+          onWarning: (w) async {
+            seen.add(w);
+            return true;
+          },
+        );
+        return seen;
+      }
+
+      expect(Constants.appName, isNot(Constants.legacyAppName));
+      expect(await warnOf(Constants.legacyAppName), isEmpty);
+      final foreign = await warnOf('SomeoneElsesApp');
+      expect(foreign.any((w) => w.contains('SomeoneElsesApp')), isTrue);
     });
   });
 

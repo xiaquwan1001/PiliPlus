@@ -7,9 +7,9 @@
 
 import 'dart:io';
 
-import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
-import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
-import 'package:PiliPlus/services/download/download_service.dart';
+import 'package:piliplusplus/models_new/download/bili_download_entry_info.dart';
+import 'package:piliplusplus/models_new/video/video_play_info/subtitle.dart';
+import 'package:piliplusplus/services/download/download_service.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 

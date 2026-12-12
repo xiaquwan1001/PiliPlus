@@ -1,4 +1,4 @@
-import 'package:PiliPlus/http/search.dart';
+import 'package:piliplusplus/http/search.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

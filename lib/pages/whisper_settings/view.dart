@@ -1,12 +1,12 @@
-import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
-import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
-import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
-import 'package:PiliPlus/grpc/bilibili/app/im/v1.pb.dart'
+import 'package:piliplusplus/common/widgets/dialog/simple_dialog_option.dart';
+import 'package:piliplusplus/common/widgets/loading_widget/loading_widget.dart';
+import 'package:piliplusplus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:piliplusplus/grpc/bilibili/app/im/v1.pb.dart'
     show IMSettingType, Setting;
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/pages/whisper_block/view.dart';
-import 'package:PiliPlus/pages/whisper_settings/controller.dart';
-import 'package:PiliPlus/pages/whisper_settings/widgets/item.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/pages/whisper_block/view.dart';
+import 'package:piliplusplus/pages/whisper_settings/controller.dart';
+import 'package:piliplusplus/pages/whisper_settings/widgets/item.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';

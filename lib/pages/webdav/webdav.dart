@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:PiliPlus/common/constants.dart';
-import 'package:PiliPlus/common/widgets/pair.dart';
-import 'package:PiliPlus/utils/device_utils.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/common/constants.dart';
+import 'package:piliplusplus/common/widgets/pair.dart';
+import 'package:piliplusplus/utils/device_utils.dart';
+import 'package:piliplusplus/utils/storage.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:webdav_client/webdav_client.dart' as webdav;
 
@@ -32,7 +32,8 @@ class WebDav {
       uri: Pref.webdavUri,
       username: Pref.webdavUsername,
       password: Pref.webdavPassword,
-      directory: '$directory${Constants.appName}',
+      // 远端目录沿用改名前的名字：换掉会让同账号下的历史备份「消失」
+      directory: '$directory${Constants.legacyAppName}',
     );
   }
 

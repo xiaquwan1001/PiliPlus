@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:PiliPlus/tcp/live.dart';
+import 'package:piliplusplus/tcp/live.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 握手黑洞：接受 TCP 连接但永不回 HTTP 升级响应。

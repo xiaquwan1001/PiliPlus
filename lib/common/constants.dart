@@ -1,5 +1,9 @@
 abstract final class Constants {
-  static const appName = 'PiliPlus';
+  static const appName = 'Pili++';
+  // Dart 包名（pubspec name）：`+` 不是合法标识符，所以用仓 slug
+  static const packageName = 'piliplusplus';
+  // 改名前的应用名：只在兼容旧数据的地方用（配置归档导入、WebDAV 远端目录）
+  static const legacyAppName = 'PiliPlus';
   static const sourceCodeUrl =
       'https://github.com/xiaquwan1001/PiliPlusPlus';
 

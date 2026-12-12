@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/pages/common/common_list_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 假分页控制器：每次请求挂起一个 Completer，由测试决定何时/如何响应，

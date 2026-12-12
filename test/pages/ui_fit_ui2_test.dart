@@ -1,13 +1,13 @@
 import 'dart:io';
 
-import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
-import 'package:PiliPlus/main.dart';
-import 'package:PiliPlus/models/common/video/base_quality.dart';
-import 'package:PiliPlus/models/dynamics/result.dart';
-import 'package:PiliPlus/pages/dynamics/widgets/action_panel.dart';
-import 'package:PiliPlus/pages/dynamics/widgets/video_panel.dart';
-import 'package:PiliPlus/pages/video/download_panel/view.dart';
-import 'package:PiliPlus/utils/storage.dart';
+import 'package:piliplusplus/common/widgets/svg/play_icon.dart';
+import 'package:piliplusplus/main.dart';
+import 'package:piliplusplus/models/common/video/base_quality.dart';
+import 'package:piliplusplus/models/dynamics/result.dart';
+import 'package:piliplusplus/pages/dynamics/widgets/action_panel.dart';
+import 'package:piliplusplus/pages/dynamics/widgets/video_panel.dart';
+import 'package:piliplusplus/pages/video/download_panel/view.dart';
+import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';

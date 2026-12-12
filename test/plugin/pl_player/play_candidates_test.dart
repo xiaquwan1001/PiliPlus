@@ -1,5 +1,5 @@
-import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/play_candidates.dart';
+import 'package:piliplusplus/plugin/pl_player/models/data_source.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/play_candidates.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,14 +1,14 @@
-import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/http/user.dart';
-import 'package:PiliPlus/models_new/history/data.dart';
-import 'package:PiliPlus/models_new/history/list.dart';
-import 'package:PiliPlus/pages/common/multi_select/base.dart';
-import 'package:PiliPlus/pages/common/search/common_search_controller.dart';
-import 'package:PiliPlus/pages/common/common_whisper_controller.dart'
+import 'package:piliplusplus/common/widgets/dialog/dialog.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/http/user.dart';
+import 'package:piliplusplus/models_new/history/data.dart';
+import 'package:piliplusplus/models_new/history/list.dart';
+import 'package:piliplusplus/pages/common/multi_select/base.dart';
+import 'package:piliplusplus/pages/common/search/common_search_controller.dart';
+import 'package:piliplusplus/pages/common/common_whisper_controller.dart'
     show removeByIdentity;
-import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/accounts/account.dart';
+import 'package:piliplusplus/utils/accounts.dart';
+import 'package:piliplusplus/utils/accounts/account.dart';
 import 'package:flutter/widgets.dart' show Text;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';

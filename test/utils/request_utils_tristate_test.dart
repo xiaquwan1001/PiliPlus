@@ -1,6 +1,6 @@
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/models/dynamics/result.dart';
-import 'package:PiliPlus/utils/request_utils.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/models/dynamics/result.dart';
+import 'package:piliplusplus/utils/request_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

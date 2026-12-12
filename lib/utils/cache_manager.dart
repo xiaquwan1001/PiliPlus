@@ -1,10 +1,10 @@
 import 'dart:async' show Timer, unawaited;
 import 'dart:io' show Directory;
 
-import 'package:PiliPlus/common/constants.dart';
-import 'package:PiliPlus/utils/cache_policy.dart';
-import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/common/constants.dart';
+import 'package:piliplusplus/utils/cache_policy.dart';
+import 'package:piliplusplus/utils/platform_utils.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as path;

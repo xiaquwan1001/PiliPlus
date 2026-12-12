@@ -1,5 +1,5 @@
-import 'package:PiliPlus/models_new/history/list.dart';
-import 'package:PiliPlus/models_new/history/tab.dart';
+import 'package:piliplusplus/models_new/history/list.dart';
+import 'package:piliplusplus/models_new/history/tab.dart';
 
 /// 服务端翻页游标（B 站 history 接口的 `cursor` 对象）。
 /// fromJson 容错：缺失 / null / 类型不符一律得到 null 字段，不得抛异常。

@@ -1,4 +1,4 @@
-import 'package:PiliPlus/services/download/resume_policy.dart';
+import 'package:piliplusplus/services/download/resume_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,5 +1,5 @@
-import 'package:PiliPlus/main.dart' show MyApp;
-import 'package:PiliPlus/utils/compact_layout.dart';
+import 'package:piliplusplus/main.dart' show MyApp;
+import 'package:piliplusplus/utils/compact_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

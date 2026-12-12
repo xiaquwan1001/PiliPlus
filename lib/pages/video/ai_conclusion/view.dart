@@ -1,8 +1,8 @@
-import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
-import 'package:PiliPlus/models_new/video/video_ai_conclusion/model_result.dart';
-import 'package:PiliPlus/pages/common/slide/common_slide_page.dart';
-import 'package:PiliPlus/pages/video/controller.dart';
-import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:piliplusplus/common/widgets/gesture/tap_gesture_recognizer.dart';
+import 'package:piliplusplus/models_new/video/video_ai_conclusion/model_result.dart';
+import 'package:piliplusplus/pages/common/slide/common_slide_page.dart';
+import 'package:piliplusplus/pages/video/controller.dart';
+import 'package:piliplusplus/utils/duration_utils.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 

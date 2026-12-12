@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/utils/pause_intent.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/pause_intent.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// `userPaused` 假阳性（vivo 日志 17:16:48）：切飞行模式时

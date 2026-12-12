@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/models_new/space/space/data.dart';
-import 'package:PiliPlus/pages/member/controller.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/models_new/space/space/data.dart';
+import 'package:piliplusplus/pages/member/controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 探针控制器：请求由 Completer 控制，全程无网络、无 UI。

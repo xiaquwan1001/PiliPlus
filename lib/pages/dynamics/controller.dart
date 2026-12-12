@@ -1,16 +1,16 @@
 import 'dart:async';
 
-import 'package:PiliPlus/http/dynamics.dart';
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
-import 'package:PiliPlus/models/dynamics/up.dart';
-import 'package:PiliPlus/pages/common/common_data_controller.dart';
-import 'package:PiliPlus/pages/dynamics_tab/controller.dart';
-import 'package:PiliPlus/services/account_service.dart';
-import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
-import 'package:PiliPlus/utils/extension/string_ext.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/http/dynamics.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/models/common/dynamic/dynamics_type.dart';
+import 'package:piliplusplus/models/dynamics/up.dart';
+import 'package:piliplusplus/pages/common/common_data_controller.dart';
+import 'package:piliplusplus/pages/dynamics_tab/controller.dart';
+import 'package:piliplusplus/services/account_service.dart';
+import 'package:piliplusplus/utils/accounts.dart';
+import 'package:piliplusplus/utils/extension/scroll_controller_ext.dart';
+import 'package:piliplusplus/utils/extension/string_ext.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart' show TabController;

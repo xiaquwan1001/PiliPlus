@@ -1,4 +1,4 @@
-import 'package:PiliPlus/http/init.dart';
+import 'package:piliplusplus/http/init.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 

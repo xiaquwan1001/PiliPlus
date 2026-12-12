@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:PiliPlus/pages/login/controller.dart';
+import 'package:piliplusplus/pages/login/controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 登录页四个入口（cookie/密码/短信/发码）共用的在途守卫回归：

@@ -1,6 +1,6 @@
-import 'package:PiliPlus/models/model_video.dart';
-import 'package:PiliPlus/utils/regex_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/models/model_video.dart';
+import 'package:piliplusplus/utils/regex_utils.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 
 abstract final class RecommendFilter {
   static int minDurationForRcmd = Pref.minDurationForRcmd;

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:PiliPlus/utils/wbi_sign.dart';
+import 'package:piliplusplus/utils/wbi_sign.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 

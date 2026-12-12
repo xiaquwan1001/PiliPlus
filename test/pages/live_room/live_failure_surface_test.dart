@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:PiliPlus/pages/live_room/view.dart';
+import 'package:piliplusplus/pages/live_room/view.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

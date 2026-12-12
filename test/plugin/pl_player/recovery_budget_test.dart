@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/player_error_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 用 2s 一次的看门狗 tick 驱动，验证 RecoveryBudget 在

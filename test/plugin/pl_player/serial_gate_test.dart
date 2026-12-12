@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:PiliPlus/plugin/pl_player/utils/serial_gate.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/serial_gate.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// setDataSource 的互斥闸：release 构建下 assert 失效，两次交错会双 open /

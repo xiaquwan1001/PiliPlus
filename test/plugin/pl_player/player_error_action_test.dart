@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/player_error_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// `PlPlayerController._handlePlayerError` 的决策已下沉成

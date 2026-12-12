@@ -1,4 +1,4 @@
-import 'package:PiliPlus/common/style/app_metrics.dart';
+import 'package:piliplusplus/common/style/app_metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 工具条图标按钮（Batch11 M1）：

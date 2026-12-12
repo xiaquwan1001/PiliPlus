@@ -1,4 +1,4 @@
-import 'package:PiliPlus/models/model_avatar.dart';
+import 'package:piliplusplus/models/model_avatar.dart';
 
 class OfficialVerify extends BaseOfficialVerify {
   String? spliceTitle;

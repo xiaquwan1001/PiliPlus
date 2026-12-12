@@ -1,5 +1,5 @@
-import 'package:PiliPlus/main.dart' show runStartupSteps;
-import 'package:PiliPlus/utils/desktop/window_controller.dart'
+import 'package:piliplusplus/main.dart' show runStartupSteps;
+import 'package:piliplusplus/utils/desktop/window_controller.dart'
     show WindowCloseAction, windowCloseAction;
 import 'package:flutter_test/flutter_test.dart';
 

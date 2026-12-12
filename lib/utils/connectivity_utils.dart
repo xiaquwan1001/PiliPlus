@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:piliplusplus/utils/platform_utils.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
 import 'package:nm/nm.dart';

@@ -3,7 +3,7 @@
 // `LanguageItem.fromJson` 旧写法 `'${json['title']}${isAi ? '（AI）' : ''}'`：
 // 接口不给 `title` 时列表里直接显示 "null" / "null（AI）"。
 
-import 'package:PiliPlus/models/video/play/url.dart';
+import 'package:piliplusplus/models/video/play/url.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

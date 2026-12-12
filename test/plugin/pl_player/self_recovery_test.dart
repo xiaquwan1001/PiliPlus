@@ -1,6 +1,6 @@
-import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/error_placeholder.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/watchdog.dart';
+import 'package:piliplusplus/plugin/pl_player/models/data_status.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/error_placeholder.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/watchdog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 自发恢复（P40 Pro 真机缺陷）：直播断网 90s `giveUp` 置错误占位后恢复网络，

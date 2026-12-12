@@ -1,9 +1,9 @@
-import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
-import 'package:PiliPlus/models/search/result.dart';
-import 'package:PiliPlus/pages/search_panel/article/controller.dart';
-import 'package:PiliPlus/pages/search_panel/article/widgets/item.dart';
-import 'package:PiliPlus/pages/search_panel/view.dart';
-import 'package:PiliPlus/utils/grid.dart';
+import 'package:piliplusplus/common/widgets/sliver/sliver_floating_header.dart';
+import 'package:piliplusplus/models/search/result.dart';
+import 'package:piliplusplus/pages/search_panel/article/controller.dart';
+import 'package:piliplusplus/pages/search_panel/article/widgets/item.dart';
+import 'package:piliplusplus/pages/search_panel/view.dart';
+import 'package:piliplusplus/utils/grid.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 

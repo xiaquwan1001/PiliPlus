@@ -1,4 +1,4 @@
-import 'package:PiliPlus/plugin/pl_player/utils/recovery_presence.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/recovery_presence.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// `RecoveryPresence.canAutoRecover` 的判定（REVIEW-FS §2 a 的结构性兜底）。

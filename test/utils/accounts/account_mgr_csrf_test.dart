@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:PiliPlus/utils/accounts/account.dart';
-import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
-import 'package:PiliPlus/utils/storage.dart';
+import 'package:piliplusplus/utils/accounts/account.dart';
+import 'package:piliplusplus/utils/accounts/account_manager/account_mgr.dart';
+import 'package:piliplusplus/utils/storage.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';

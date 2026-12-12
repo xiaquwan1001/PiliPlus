@@ -1,9 +1,9 @@
-import 'package:PiliPlus/http/api.dart';
-import 'package:PiliPlus/http/error_msg.dart';
-import 'package:PiliPlus/http/init.dart';
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/models_new/danmaku/post.dart';
-import 'package:PiliPlus/utils/accounts.dart';
+import 'package:piliplusplus/http/api.dart';
+import 'package:piliplusplus/http/error_msg.dart';
+import 'package:piliplusplus/http/init.dart';
+import 'package:piliplusplus/http/loading_state.dart';
+import 'package:piliplusplus/models_new/danmaku/post.dart';
+import 'package:piliplusplus/utils/accounts.dart';
 import 'package:dio/dio.dart';
 
 abstract final class DanmakuHttp {

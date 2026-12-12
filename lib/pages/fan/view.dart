@@ -1,12 +1,12 @@
-import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
-import 'package:PiliPlus/models_new/follow/list.dart';
-import 'package:PiliPlus/pages/fan/controller.dart';
-import 'package:PiliPlus/pages/follow_type/view.dart';
-import 'package:PiliPlus/pages/follow_type/widgets/item.dart';
-import 'package:PiliPlus/pages/share/view.dart' show UserModel;
-import 'package:PiliPlus/utils/parse_int.dart';
-import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/utils.dart';
+import 'package:piliplusplus/common/widgets/dialog/dialog.dart';
+import 'package:piliplusplus/models_new/follow/list.dart';
+import 'package:piliplusplus/pages/fan/controller.dart';
+import 'package:piliplusplus/pages/follow_type/view.dart';
+import 'package:piliplusplus/pages/follow_type/widgets/item.dart';
+import 'package:piliplusplus/pages/share/view.dart' show UserModel;
+import 'package:piliplusplus/utils/parse_int.dart';
+import 'package:piliplusplus/utils/platform_utils.dart';
+import 'package:piliplusplus/utils/utils.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 

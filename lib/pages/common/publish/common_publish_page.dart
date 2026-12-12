@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math' show max;
 
-import 'package:PiliPlus/models/common/publish_panel_type.dart';
-import 'package:PiliPlus/utils/device_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:piliplusplus/models/common/publish_panel_type.dart';
+import 'package:piliplusplus/utils/device_utils.dart';
+import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:chat_bottom_container/chat_bottom_container.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';

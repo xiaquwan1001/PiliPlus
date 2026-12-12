@@ -1,4 +1,4 @@
-import 'package:PiliPlus/http/login.dart';
+import 'package:piliplusplus/http/login.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// F12：`LoginHttp.headers` 曾把 buvid 烘进 `static final` 表，匿名 buvid 换新后

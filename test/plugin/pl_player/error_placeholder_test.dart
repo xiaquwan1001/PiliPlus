@@ -1,5 +1,5 @@
-import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/error_placeholder.dart';
+import 'package:piliplusplus/plugin/pl_player/models/data_status.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/error_placeholder.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 恢复成功后的错误占位（vivo 实测缺陷）：

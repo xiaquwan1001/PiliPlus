@@ -1,5 +1,5 @@
-import 'package:PiliPlus/plugin/pl_player/utils/player_error_policy.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/watchdog.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/player_error_policy.dart';
+import 'package:piliplusplus/plugin/pl_player/utils/watchdog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 一次 2s 采样（默认：位置在前进的健康播放）。

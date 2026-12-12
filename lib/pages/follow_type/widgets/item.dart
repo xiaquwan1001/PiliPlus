@@ -1,6 +1,6 @@
-import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-import 'package:PiliPlus/models/common/image_type.dart';
-import 'package:PiliPlus/models_new/follow/list.dart';
+import 'package:piliplusplus/common/widgets/image/network_img_layer.dart';
+import 'package:piliplusplus/models/common/image_type.dart';
+import 'package:piliplusplus/models_new/follow/list.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -9,7 +9,7 @@
 // - 谁把缓存读法改成秒口径（或把 `toJson` 改成写秒），第一条红；
 // - 谁把 `fromJson` 的秒→毫秒换算去掉（或改成直读），第二条红。
 
-import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
+import 'package:piliplusplus/models_new/sponsor_block/segment_item.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

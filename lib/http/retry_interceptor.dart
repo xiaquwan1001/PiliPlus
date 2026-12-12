@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io' show HttpDate;
 import 'dart:math';
 
-import 'package:PiliPlus/http/error_msg.dart';
+import 'package:piliplusplus/http/error_msg.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http2/http2.dart';

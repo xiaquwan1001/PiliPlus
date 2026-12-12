@@ -1,7 +1,7 @@
-import 'package:PiliPlus/models/common/video/base_quality.dart';
-import 'package:PiliPlus/pages/live_room/widgets/bottom_control.dart';
-import 'package:PiliPlus/pages/live_room/widgets/room_title.dart';
-import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
+import 'package:piliplusplus/models/common/video/base_quality.dart';
+import 'package:piliplusplus/pages/live_room/widgets/bottom_control.dart';
+import 'package:piliplusplus/pages/live_room/widgets/room_title.dart';
+import 'package:piliplusplus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -1,5 +1,5 @@
-import 'package:PiliPlus/models_new/live/live_config_plugs/data.dart';
-import 'package:PiliPlus/pages/fans_medal/controller.dart';
+import 'package:piliplusplus/models_new/live/live_config_plugs/data.dart';
+import 'package:piliplusplus/pages/fans_medal/controller.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
