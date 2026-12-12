@@ -9,7 +9,7 @@ import 'package:piliplusplus/utils/global_data.dart';
 import 'package:piliplusplus/utils/storage.dart';
 import 'package:piliplusplus/utils/storage_key.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive.dart';
+import 'fake_box.dart';
 
 /// Batch12 L-audit-left：B1-10 / B3-14 / F3-12 / 动态瀑布流快照。
 ///
@@ -342,81 +342,4 @@ void main() {
       expect(gd.dynamicsWaterfallFlow, isTrue);
     });
   });
-}
-
-/// 内存版 `Box`：只实现 `Pref` 读取路径用到的成员。
-class FakeBox<T> implements Box<T> {
-  FakeBox(this.name);
-
-  @override
-  final String name;
-
-  final Map<dynamic, T> data = {};
-
-  @override
-  bool get isOpen => true;
-
-  @override
-  bool get lazy => false;
-
-  @override
-  String? get path => null;
-
-  @override
-  Iterable<dynamic> get keys => data.keys;
-
-  @override
-  Iterable<T> get values => data.values;
-
-  @override
-  int get length => data.length;
-
-  @override
-  bool get isEmpty => data.isEmpty;
-
-  @override
-  bool get isNotEmpty => data.isNotEmpty;
-
-  @override
-  Map<dynamic, T> toMap() => Map<dynamic, T>.from(data);
-
-  @override
-  bool containsKey(dynamic key) => data.containsKey(key);
-
-  @override
-  T? get(dynamic key, {T? defaultValue}) =>
-      data.containsKey(key) ? data[key] : defaultValue;
-
-  @override
-  Future<void> put(dynamic key, T value) async {
-    data[key] = value;
-  }
-
-  @override
-  Future<void> putAll(Map<dynamic, T> entries) async {
-    data.addAll(entries);
-  }
-
-  @override
-  Future<void> delete(dynamic key) async {
-    data.remove(key);
-  }
-
-  @override
-  Future<void> deleteAll(Iterable<dynamic> keys) async {
-    for (final key in keys) {
-      data.remove(key);
-    }
-  }
-
-  @override
-  Future<int> clear() async {
-    final count = data.length;
-    data.clear();
-    return count;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }

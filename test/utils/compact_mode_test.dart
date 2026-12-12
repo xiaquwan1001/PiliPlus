@@ -5,7 +5,7 @@ import 'package:piliplusplus/utils/storage_key.dart';
 import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive.dart';
+import 'fake_box.dart';
 
 /// Batch11 M2 —— 「紧凑模式」三态开关（`Pref.compactMode`，`bool?`）。
 ///
@@ -96,35 +96,4 @@ void main() {
       expect(Pref.compactMode, isNull);
     });
   });
-}
-
-/// 只实现紧凑模式路径用到的 `Box` API；其余成员直接炸。
-class FakeBox<T> implements Box<T> {
-  FakeBox(this.name);
-
-  @override
-  final String name;
-
-  final Map<dynamic, T> data = {};
-
-  @override
-  bool containsKey(dynamic key) => data.containsKey(key);
-
-  @override
-  T? get(dynamic key, {T? defaultValue}) =>
-      data.containsKey(key) ? data[key] : defaultValue;
-
-  @override
-  Future<void> put(dynamic key, T value) async {
-    data[key] = value;
-  }
-
-  @override
-  Future<void> delete(dynamic key) async {
-    data.remove(key);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }

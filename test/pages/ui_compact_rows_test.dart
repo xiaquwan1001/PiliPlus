@@ -9,7 +9,7 @@ import 'package:piliplusplus/pages/whisper/view.dart';
 import 'package:piliplusplus/utils/date_utils.dart';
 import 'package:piliplusplus/utils/storage.dart';
 import 'package:piliplusplus/utils/storage_key.dart';
-import 'package:hive_ce/hive.dart';
+import '../utils/fake_box.dart';
 
 /// Batch12 L-ui4：四条排版缺陷（A3 / B10 / B11 / B12）的收敛回归。
 ///
@@ -596,35 +596,4 @@ void main() {
       );
     });
   });
-}
-
-/// 只实现紧凑模式路径用到的 `Box` API；其余成员直接炸。
-class FakeBox<T> implements Box<T> {
-  FakeBox(this.name);
-
-  @override
-  final String name;
-
-  final Map<dynamic, T> data = {};
-
-  @override
-  bool containsKey(dynamic key) => data.containsKey(key);
-
-  @override
-  T? get(dynamic key, {T? defaultValue}) =>
-      data.containsKey(key) ? data[key] : defaultValue;
-
-  @override
-  Future<void> put(dynamic key, T value) async {
-    data[key] = value;
-  }
-
-  @override
-  Future<void> delete(dynamic key) async {
-    data.remove(key);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }

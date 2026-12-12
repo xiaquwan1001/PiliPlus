@@ -1,6 +1,6 @@
 import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive.dart';
+import 'fake_box.dart';
 
 /// 设置整箱导入的原子性（Batch6 B3-03）。
 ///
@@ -79,92 +79,4 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(video.get('playRepeat'), 2, reason: '前一个箱失败时后一个箱保持原样');
   });
-}
-
-/// 只实现导入路径用到的 `Box` API；其余成员直接炸，避免测试悄悄依赖未实现语义。
-class FakeBox<T> implements Box<T> {
-  FakeBox(this.name);
-
-  @override
-  final String name;
-
-  final Map<dynamic, T> data = {};
-
-  /// 写到这里时抛错，用来模拟磁盘满 / 落盘失败。
-  Object? failOnKey;
-
-  @override
-  bool get isOpen => true;
-
-  @override
-  bool get lazy => false;
-
-  @override
-  String? get path => null;
-
-  @override
-  Iterable<dynamic> get keys => data.keys;
-
-  @override
-  Iterable<T> get values => data.values;
-
-  @override
-  int get length => data.length;
-
-  @override
-  bool get isEmpty => data.isEmpty;
-
-  @override
-  bool get isNotEmpty => data.isNotEmpty;
-
-  @override
-  Map<dynamic, T> toMap() => Map<dynamic, T>.from(data);
-
-  @override
-  bool containsKey(dynamic key) => data.containsKey(key);
-
-  @override
-  T? get(dynamic key, {T? defaultValue}) =>
-      data.containsKey(key) ? data[key] : defaultValue;
-
-  @override
-  Future<void> put(dynamic key, T value) async {
-    if (failOnKey != null && key == failOnKey) {
-      throw StateError('put 失败：$key');
-    }
-    data[key] = value;
-  }
-
-  @override
-  Future<void> putAll(Map<dynamic, T> entries) async {
-    for (final entry in entries.entries) {
-      if (failOnKey != null && entry.key == failOnKey) {
-        throw StateError('putAll 失败：${entry.key}');
-      }
-      data[entry.key] = entry.value;
-    }
-  }
-
-  @override
-  Future<void> delete(dynamic key) async {
-    data.remove(key);
-  }
-
-  @override
-  Future<void> deleteAll(Iterable<dynamic> keys) async {
-    for (final key in keys) {
-      data.remove(key);
-    }
-  }
-
-  @override
-  Future<int> clear() async {
-    final count = data.length;
-    data.clear();
-    return count;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }

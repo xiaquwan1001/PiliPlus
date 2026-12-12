@@ -6,7 +6,7 @@ import 'package:piliplusplus/main.dart';
 import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive.dart';
+import '../utils/fake_box.dart';
 
 /// Batch11 M1 —— 交互层与缩放解耦的门禁基线。
 ///
@@ -175,37 +175,6 @@ void main() {
       reason: 'lib/pages 下不得再乘 uiScale 做坐标补偿：$offenders',
     );
   });
-}
-
-/// 只实现读路径用到的 `Box` API；其余成员直接炸。
-class FakeBox<T> implements Box<T> {
-  FakeBox(this.name);
-
-  @override
-  final String name;
-
-  final Map<dynamic, T> data = {};
-
-  @override
-  bool containsKey(dynamic key) => data.containsKey(key);
-
-  @override
-  T? get(dynamic key, {T? defaultValue}) =>
-      data.containsKey(key) ? data[key] : defaultValue;
-
-  @override
-  Future<void> put(dynamic key, T value) async {
-    data[key] = value;
-  }
-
-  @override
-  Future<void> delete(dynamic key) async {
-    data.remove(key);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }
 
 extension _PumpAtScale on WidgetTester {
