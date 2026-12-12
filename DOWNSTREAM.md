@@ -5,19 +5,18 @@
 
 > 基线：上游 `bggRGjQaUbCoE/PiliPlus` `main` @ `217fb54f5`（Release 2.2.1，2026-11-14）。
 > 本文件描述**相对该基线**的全部下游改动；数字可用 `git diff --shortstat 217fb54f5..HEAD` 复算。
-> 最后核实：2026-12-12（`main` = `72a974025`，Batch14 收尾：字号单一来源 + 复核 P1/P2 修复）。
+> 最后核实：2026-12-12（`main` = `a45b60766`，Batch15 收尾：测试夹具去重、卡宽旧 key 迁移、固定签名）。
 
 ## 0. 一页数字
 
 | 项 | 值 |
 |---|---|
-| 下游提交 | **299**（`git rev-list --count 217fb54f5..HEAD`） |
-| 改动规模 | **1160 文件，+44635 / −10667** |
-| 其中 lib | 975 文件改，+19388 / −10578 |
-| 测试 | `test/` 现有 **158** 个 `*_test.dart`（CI 计数），**1110 用例全绿** |
+| 下游提交 | **305**（`git rev-list --count 217fb54f5..HEAD`） |
+| 改动规模 | **1161 文件，+44064 / −10669** |
+| 其中 lib | 975 文件改，+19372 / −10580 |
+| 测试 | `test/` 现有 **159** 个 `*_test.dart`，**1116 用例全绿**（本机 `flutter test` 实测） |
 | 静态门 | `flutter analyze` = 40 info / **0 warning / 0 error** |
-| 回归门 | 集成 `gate.sh int` = **PASS +616** 断言（2026-12-11 读数，本轮未复跑） |
-| 构建门 | arm64 Linux CI（`linux_arm64.yml`）在每次合 main 后跑；Android APK 走 `build.yml` |
+| 构建门 | arm64 Linux CI（`linux_arm64.yml`）在每次合 main 后跑；Android APK 走 `build.yml`（已配固定签名 secret） |
 | 上游同步 | 上游 `main` 是本仓 HEAD 的祖先（`git merge-base --is-ancestor 217fb54f5 HEAD` = 0），无分叉 |
 
 范围说明：本项目下游改动分两条线——**① 上游逻辑缺陷修复**（审计 Batch1–6，纯代码正确性，任何平台都受益）；
