@@ -37,9 +37,10 @@ void main() {
           isTrue,
           reason: '$path 的 $field 未经由 buildFilterRegExp 初始化: $buffer',
         );
-        // 且声明体内不得直接 RegExp(
+        // 且声明体内不得直接裸编译（buildFilterRegExp 自身含 'RegExp(' 子串，
+        // 用前置空格区分直接调用：直接调用写作 `= RegExp(` 或 ` RegExp(`）
         expect(
-          RegExp(r'[^.]RegExp\(').hasMatch(buffer),
+          buffer.contains(' RegExp('),
           isFalse,
           reason: '$path 的 $field 仍直接裸编译: $buffer',
         );

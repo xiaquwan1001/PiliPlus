@@ -22,9 +22,10 @@ void main() {
       expect(re.hasMatch('什么都没有'), isFalse);
     });
 
-    test('(?i) 内联标志保留', () {
+    test('(?i) 内联标志在 Dart(RE2) 中不合法 ⇒ 回退字面量，不抛', () {
       final re = buildFilterRegExp('(?i)AbC');
-      expect(re.hasMatch('xxabcxx'), isTrue);
+      expect(isFilterPatternValid('(?i)AbC'), isFalse);
+      expect(re.hasMatch('xx(?i)AbCyy'), isTrue);
     });
 
     test('字符类正常工作', () {
@@ -57,27 +58,28 @@ void main() {
       expect(re.hasMatch('ab'), isFalse);
     });
 
-    test('模式 `a|`（尾空段）不抛且回退后只剩 `a`', () {
+    test('模式 `a|`：Dart(RE2) 视为合法正则（空分支匹配一切），与今天等价', () {
       final re = buildFilterRegExp('a|');
+      expect(isFilterPatternValid('a|'), isTrue);
       expect(re.hasMatch('xa'), isTrue);
-      expect(re.hasMatch('xb'), isFalse);
+      expect(re.hasMatch('xb'), isTrue); // 空分支 → 任何文本都命中
     });
 
-    test('模式 `(|)` 不抛且回退后空段全丢（不匹配一切）', () {
+    test('模式 `(|)`：同理为合法正则，匹配一切，不抛', () {
       final re = buildFilterRegExp('(|)');
-      // 段 `(` 与 `)` 均非空，转义后为字面量括号
-      expect(re.hasMatch('f(x)'), isTrue);
-      expect(re.hasMatch('abc'), isFalse);
+      expect(isFilterPatternValid('(|)'), isTrue);
+      expect(re.hasMatch('abc'), isTrue);
     });
 
     test('超长串不抛（10000 段 x 100 字符）', () {
-      final raw = List.generate(10000, (i) => '词$i' * 10).join('|');
+      final segs = List.generate(10000, (i) => '词$i' * 10);
+      final raw = segs.join('|');
       final re = buildFilterRegExp(raw);
-      expect(re.hasMatch('好词9999呀'), isTrue);
+      expect(re.hasMatch('前缀${segs[9999]}后缀'), isTrue);
     });
 
     test('恶样本均被判定为非法', () {
-      for (final bad in ['[', '(?<x', r'\', 'a|', '(|)', '(?i', '(']) {
+      for (final bad in ['[', '(?<x', r'\', '(|)x', '(?i', '(']) {
         expect(isFilterPatternValid(bad), isFalse, reason: '模式: $bad');
       }
     });

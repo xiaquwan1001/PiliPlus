@@ -28,6 +28,7 @@ bool isFilterPatternValid(String raw) {
 /// - `raw` 抛 `FormatException` ⇒ 回退字面量：按 `|` 切段、每段
 ///   [RegExp.escape]、空段丢弃后 `join('|')`。语义 = 「按用户写的字符去找」。
 RegExp buildFilterRegExp(String raw, {bool caseSensitive = false}) {
+  if (raw.trim().isEmpty) return RegExp('', caseSensitive: caseSensitive);
   try {
     return RegExp(raw, caseSensitive: caseSensitive);
   } on FormatException {
