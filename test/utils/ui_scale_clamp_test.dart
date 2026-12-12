@@ -41,6 +41,11 @@ void main() {
     await tempDir.delete(recursive: true);
   });
 
+  setUp(() async {
+    // 每个用例前清箱，避免前序用例的存量值污染「未存」用例。
+    await setting.clear();
+  });
+
   group('maxUiScaleFor 三种屏（相对上限口径）', () {
     test('硬件宽 300 dp ⇒ 上限 ≈1.15（300/260）', () {
       expect(DeviceUtils.maxUiScaleFor(300), moreOrLessEquals(1.15, epsilon: 0.01));
