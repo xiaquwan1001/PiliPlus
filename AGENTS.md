@@ -24,6 +24,11 @@
 - `--dart-define-from-file=pili_release.json` 是上游**正式发布** workflow 专用：该文件 gitignore 且本机不存在
   → 本地构建别加它；否则直接报文件缺失。正式签名包只在 CI 出。
 
+## 发布口径
+
+- **每个 Release 同时出 Android APK + Linux/arm64 deb/tar.gz**（用户裁定，不许只发一端）；arm64 包在平板 `elden` 上做冒烟/真机验证（`ssh elden`，aarch64 + phosh；锁屏时用 headless `cage` 验窗口 map，播放类需用户解锁）。
+- 版本号一律取 CI 产物名（本仓 shallow，本地 `rev-list --count` 偏小）；tag 用 `arm64-<version>` / `android-<version>`，Release 正文写 run id + sha256。
+
 ## 禁项 / 已知坑
 
 - **动态验证只有一条路：CI**。`.github/workflows/ci.yml`（Batch9 建立，`on.push.branches: ['**']`）会
