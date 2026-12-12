@@ -112,54 +112,17 @@ class _DownloadPanelState extends State<DownloadPanel> {
   }
 
   Widget _buildHeader() {
-    final textStyle = TextStyle(color: colorScheme.onSurfaceVariant);
     return Padding(
       padding: const .symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           Expanded(
-            child: Row(
-              spacing: 12,
-              children: [
-                Text('画质', style: textStyle),
-                Builder(
-                  builder: (context) => PopupMenuButton<VideoQuality>(
-                    initialValue: _quality,
-                    onSelected: (value) {
-                      _quality = value;
-                      (context as Element).markNeedsBuild();
-                    },
-                    itemBuilder: (context) => VideoQuality.values
-                        .map(
-                          (e) => PopupMenuItem(
-                            value: e,
-                            child: Text(e.desc),
-                          ),
-                        )
-                        .toList(),
-                    child: _buildPopupMenuChild(_quality.desc),
-                  ),
-                ),
-                Text('音质', style: textStyle),
-                Builder(
-                  builder: (context) => PopupMenuButton<AudioQuality>(
-                    initialValue: _audioQuality,
-                    onSelected: (value) {
-                      _audioQuality = value;
-                      (context as Element).markNeedsBuild();
-                    },
-                    itemBuilder: (context) => AudioQuality.values
-                        .map(
-                          (e) => PopupMenuItem(
-                            value: e,
-                            child: Text(e.desc),
-                          ),
-                        )
-                        .toList(),
-                    child: _buildPopupMenuChild(_audioQuality.desc),
-                  ),
-                ),
-              ],
+            child: CacheQualitySelector(
+              quality: _quality,
+              audioQuality: _audioQuality,
+              onQualityChanged: (value) => setState(() => _quality = value),
+              onAudioQualityChanged: (value) =>
+                  setState(() => _audioQuality = value),
             ),
           ),
           Builder(
@@ -209,27 +172,6 @@ class _DownloadPanelState extends State<DownloadPanel> {
                 color: colorScheme.primary,
               ),
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPopupMenuChild(String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            text,
-            style: const TextStyle(height: 1),
-            strutStyle: const StrutStyle(height: 1, leading: 0),
-          ),
-          Icon(
-            size: 18,
-            Icons.keyboard_arrow_down,
-            color: colorScheme.onSurfaceVariant,
-          ),
         ],
       ),
     );
@@ -645,6 +587,108 @@ class _DownloadPanelState extends State<DownloadPanel> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 缓存面板头部「画质 / 音质」选择行（`B02`）。
+///
+/// 有效宽 = 硬件宽 / 界面缩放，真机可低至 261 dp（300 dp / 1.15）：默认
+/// 1080P 高码率 + Hi-Res 时两个完整 desc 共需 285 dp > 内层可用 268 dp
+/// （360 dp 屏）⇒ 两个 `PopupMenuButton` 必须在 `Expanded` 内可压缩，否则
+/// 下拉箭头被右侧图标覆盖。降级分两档：
+/// - 有效宽 ≤360 dp：画质只显示 [VideoQuality.shortDesc]（[AudioQuality]
+///   没有短名，靠单行 ellipsis）；
+/// - 有效宽 ≤320 dp：连「画质 / 音质」标签一起收起，名称改由 tooltip 提供，
+///   否则 261 dp 下两个选择器只剩 ~21 dp 文字区。
+@visibleForTesting
+class CacheQualitySelector extends StatelessWidget {
+  const CacheQualitySelector({
+    super.key,
+    required this.quality,
+    required this.audioQuality,
+    required this.onQualityChanged,
+    required this.onAudioQualityChanged,
+  });
+
+  final VideoQuality quality;
+  final AudioQuality audioQuality;
+  final ValueChanged<VideoQuality> onQualityChanged;
+  final ValueChanged<AudioQuality> onAudioQualityChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    final textStyle = TextStyle(color: colorScheme.onSurfaceVariant);
+    final compact = MediaQuery.sizeOf(context).width <= 360;
+    final hideLabels = MediaQuery.sizeOf(context).width <= 320;
+    return Row(
+      spacing: 12,
+      children: [
+        if (!hideLabels) Text('画质', style: textStyle),
+        Flexible(
+          child: PopupMenuButton<VideoQuality>(
+            tooltip: '画质',
+            initialValue: quality,
+            onSelected: onQualityChanged,
+            itemBuilder: (context) => VideoQuality.values
+                .map(
+                  (e) => PopupMenuItem(
+                    value: e,
+                    child: Text(e.desc),
+                  ),
+                )
+                .toList(),
+            child: _buildPopupMenuChild(
+              colorScheme,
+              compact ? quality.shortDesc : quality.desc,
+            ),
+          ),
+        ),
+        if (!hideLabels) Text('音质', style: textStyle),
+        Flexible(
+          child: PopupMenuButton<AudioQuality>(
+            tooltip: '音质',
+            initialValue: audioQuality,
+            onSelected: onAudioQualityChanged,
+            itemBuilder: (context) => AudioQuality.values
+                .map(
+                  (e) => PopupMenuItem(
+                    value: e,
+                    child: Text(e.desc),
+                  ),
+                )
+                .toList(),
+            child: _buildPopupMenuChild(colorScheme, audioQuality.desc),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPopupMenuChild(ColorScheme colorScheme, String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(height: 1),
+              strutStyle: const StrutStyle(height: 1, leading: 0),
+            ),
+          ),
+          Icon(
+            size: 18,
+            Icons.keyboard_arrow_down,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ],
       ),
     );
   }
