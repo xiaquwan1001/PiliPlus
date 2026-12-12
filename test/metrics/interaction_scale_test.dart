@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:PiliPlus/common/style/app_metrics.dart';
 import 'package:PiliPlus/common/widgets/button/toolbar_icon_button.dart';
 import 'package:PiliPlus/main.dart';
+import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
 
 /// Batch11 M1 —— 交互层与缩放解耦的门禁基线。
 ///
@@ -19,6 +21,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// - nc/b11-m1-2：`AppMetrics` 读 `Pref.uiScale` 参与计算 → 源码层断言变红，
 ///   且三档尺寸可能不再逐位相等。
 void main() {
+  setUpAll(() {
+    // Batch11 M2：AppMetrics.isCompactLayout 复用 compact_layout（先读
+    // Pref.compactMode）；Pref 静态箱首次访问时从 GStorage 取值，必须先注入。
+    GStorage.setting = FakeBox<dynamic>('setting');
+    GStorage.video = FakeBox<dynamic>('video');
+    GStorage.localCache = FakeBox<dynamic>('localCache');
+  });
+
   testWidgets(
     'ToolbarIconButton 尺寸在 (300,1.0)/(300,1.15)/(300,1.5) 三档逐位相等',
     (tester) async {
@@ -119,6 +129,37 @@ void main() {
     expect(RegExp(r'\b36\b').hasMatch(src), isFalse,
         reason: '图标按钮尺寸应读 AppMetrics.iconButton，不得保留字面量 36');
   });
+}
+
+/// 只实现读路径用到的 `Box` API；其余成员直接炸。
+class FakeBox<T> implements Box<T> {
+  FakeBox(this.name);
+
+  @override
+  final String name;
+
+  final Map<dynamic, T> data = {};
+
+  @override
+  bool containsKey(dynamic key) => data.containsKey(key);
+
+  @override
+  T? get(dynamic key, {T? defaultValue}) =>
+      data.containsKey(key) ? data[key] : defaultValue;
+
+  @override
+  Future<void> put(dynamic key, T value) async {
+    data[key] = value;
+  }
+
+  @override
+  Future<void> delete(dynamic key) async {
+    data.remove(key);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }
 
 extension _PumpAtScale on WidgetTester {

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:PiliPlus/utils/compact_layout.dart' as compact_layout;
 
 /// 交互层设计 token：间距 / 图标 / 图标按钮尺寸 / 触控靶。
 ///
@@ -11,13 +12,11 @@ import 'package:material_ui/material_ui.dart';
 /// 用户裁定；`test/metrics/interaction_scale_test.dart` 有源码层断言），
 /// 也不得出现被禁的字面量（见同测试对 toolbar_icon_button 的断言）。
 abstract final class AppMetrics {
-  /// 紧凑档判据：有效宽 < 320 dp（2026-12 Batch11 M1 时的局部实现）。
-  ///
-  /// 注意：`lib/utils/compact_layout.dart`（L-scale lane 的 `isCompactLayout`）
-  /// 尚未合入 main；待其合入后应删除本判据、改为复用那份实现（判据口径一致：
-  /// width < 320）。
+  /// 紧凑档判据：复用 L-scale lane 的唯一实现
+  /// `lib/utils/compact_layout.dart`（有效宽 < 320 dp，且支持「紧凑模式」
+  /// 三态 override）。本地不再另写 `width < 320` 判据，避免口径分叉。
   static bool isCompactLayout(BuildContext context) =>
-      MediaQuery.sizeOf(context).width < 320;
+      compact_layout.isCompactLayout(context);
 
   // ---- 间距（compact / normal）----
   static double spaceXs(BuildContext context) => isCompactLayout(context) ? 4 : 4;
