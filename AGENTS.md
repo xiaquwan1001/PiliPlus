@@ -26,7 +26,8 @@
 
 ## 发布口径
 
-- **每个 Release 同时出 Android APK + Linux/arm64 deb/tar.gz**（用户裁定，不许只发一端）；arm64 包在平板 `elden` 上做冒烟/真机验证（`ssh elden`，aarch64 + phosh；锁屏时用 headless `cage` 验窗口 map，播放类需用户解锁）。
+- **每个 Release 同时出 Android APK + Linux/arm64 deb/tar.gz**（用户裁定，不许只发一端）；arm64 包在平板 `elden` 上做冒烟/真机验证（`ssh elden-root`，aarch64 + phosh；锁屏时用 headless `cage` 验窗口 map，播放类需用户解锁）。
+- **P40 Pro（`MDX5T20730009849`）是专用测试机，无用户数据，允许测试时随意卸载/重装**（用户 2026-12-12 确认）；跨 Release 签名不一致（CI 临时 debug keystore）时直接 `adb uninstall` 再装，不用等人工。
 - 版本号一律取 CI 产物名（本仓 shallow，本地 `rev-list --count` 偏小）；tag 用 `arm64-<version>` / `android-<version>`，Release 正文写 run id + sha256。
 
 ## 禁项 / 已知坑
