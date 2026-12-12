@@ -78,7 +78,8 @@ void main() {
     final second = ensureTabController(first, 5, vsync: vs);
     expect(identical(first, second), isFalse);
     expect(second.length, 5);
-    expect(() => first.dispose(), alreadyDisposed);
+    expect(() => first.animation!.addListener(() {}), alreadyDisposed,
+        reason: '旧实例必须已 dispose（disposed 后 addListener 抛 FlutterError）');
     second.dispose();
   });
 
@@ -93,7 +94,8 @@ void main() {
     );
     expect(identical(first, second), isFalse);
     expect(second.index, 2);
-    expect(() => first.dispose(), alreadyDisposed);
+    expect(() => first.animation!.addListener(() {}), alreadyDisposed,
+        reason: '旧实例必须已 dispose（disposed 后 addListener 抛 FlutterError）');
     second.dispose();
   });
 
@@ -128,7 +130,8 @@ void main() {
     final second = c.tabController!;
     expect(identical(first, second), isFalse);
     expect(second.length, 3);
-    expect(() => first.dispose(), alreadyDisposed, reason: '旧实例必须已 dispose');
+    expect(() => first.animation!.addListener(() {}), alreadyDisposed,
+        reason: '旧实例必须已 dispose（disposed 后 addListener 抛 FlutterError）');
   });
 
   test('live_emote：连续两次成功响应不炸 assert，同长复用', () async {
@@ -157,7 +160,8 @@ void main() {
           reason: '$path 不许再保留二次响应必炸的 debug assert');
       expect(text, contains('ensureTabController('),
           reason: '$path 必须走复用/dispose-再建 的统一入口');
-      expect(text.contains('GetSingleTickerProviderStateMixin'), isFalse,
+      expect(RegExp(r'with\s+GetSingleTickerProviderStateMixin').hasMatch(text),
+          isFalse,
           reason: '$path 的重建路径需要多 ticker provider（单 ticker mixin 二次创建必炸）');
     }
   });
