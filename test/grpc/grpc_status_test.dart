@@ -72,7 +72,7 @@ void main() {
 
     test('源码级：状态头判定整体在 try 内，且不再用 headers.value', () {
       final text = File('lib/grpc/grpc_req.dart').readAsStringSync();
-      final start = text.indexOf('static Future<LoadingState<T>> request<T>(');
+      final start = text.indexOf('Future<LoadingState<T>> request<');
       expect(start, greaterThan(0), reason: 'request() 的锚点变了就要跟着改这条断言');
       final body = text.substring(start);
 
