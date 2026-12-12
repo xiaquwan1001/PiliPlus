@@ -78,7 +78,7 @@ void main() {
     final second = ensureTabController(first, 5, vsync: vs);
     expect(identical(first, second), isFalse);
     expect(second.length, 5);
-    expect(() => first.animation!.addListener(() {}), alreadyDisposed,
+    expect(() => first.addListener(() {}), alreadyDisposed,
         reason: '旧实例必须已 dispose（disposed 后 addListener 抛 FlutterError）');
     second.dispose();
   });
@@ -94,7 +94,7 @@ void main() {
     );
     expect(identical(first, second), isFalse);
     expect(second.index, 2);
-    expect(() => first.animation!.addListener(() {}), alreadyDisposed,
+    expect(() => first.addListener(() {}), alreadyDisposed,
         reason: '旧实例必须已 dispose（disposed 后 addListener 抛 FlutterError）');
     second.dispose();
   });
@@ -130,7 +130,7 @@ void main() {
     final second = c.tabController!;
     expect(identical(first, second), isFalse);
     expect(second.length, 3);
-    expect(() => first.animation!.addListener(() {}), alreadyDisposed,
+    expect(() => first.addListener(() {}), alreadyDisposed,
         reason: '旧实例必须已 dispose（disposed 后 addListener 抛 FlutterError）');
   });
 
