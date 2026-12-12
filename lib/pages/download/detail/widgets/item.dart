@@ -486,20 +486,29 @@ class DetailItem extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              statusMsg,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1,
-                color: color,
+            Flexible(
+              child: Text(
+                statusMsg,
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1,
+                  color: color,
+                ),
               ),
             ),
-            Text(
-              progressStr,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1,
-                color: color,
+            Flexible(
+              child: Text(
+                progressStr,
+                maxLines: 1,
+                overflow: .ellipsis,
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1,
+                  color: color,
+                ),
               ),
             ),
           ],

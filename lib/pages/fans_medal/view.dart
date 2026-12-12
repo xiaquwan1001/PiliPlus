@@ -288,19 +288,10 @@ class _FansMedalPageState extends State<FansMedalPage> with MedalSettingMixin {
             mainAxisSize: .min,
             crossAxisAlignment: .start,
             children: [
-              Row(
-                children: [
-                  Text('粉丝勋章:  ', style: descStyle),
-                  medalWidget,
-                  const SizedBox(width: 12),
-                  Text('主播:  ', style: descStyle),
-                  Text(
-                    item.anchorInfo.nickName,
-                    style: const TextStyle(
-                      fontWeight: .bold,
-                    ),
-                  ),
-                ],
+              FansMedalDeleteSummary(
+                item: item,
+                medalWidget: medalWidget,
+                descStyle: descStyle,
               ),
               Text(
                 '确认删除后，该粉丝勋章将从「我的勋章」中删除，该粉丝勋章的所有升级进度将会清零，同时将失去该粉丝勋章目前相关的所有权益，包括特权礼物、榜单排行等，删除后不可恢复。请勾选须知，阅读10秒，谨慎操作。',
@@ -368,5 +359,47 @@ class _FansMedalPageState extends State<FansMedalPage> with MedalSettingMixin {
       if (cancelled) return;
       _controller.onDel(item);
     });
+  }
+}
+
+/// 删除粉丝勋章确认框的「粉丝勋章 / 主播」摘要行。
+///
+/// 勋章名与主播昵称都是服务端文案，长度不可控；对话框在有效宽 261 dp 时
+/// （硬件 300 dp ÷ 界面缩放 1.15）内容宽只有 ~133 dp，单个 `Row` 即使把昵称
+/// 包成 `Flexible` 也只剩 0 宽（固定项已超过内容宽）。`Wrap` 放不下就换行，
+/// 每个子项都能拿到整行宽，昵称至少能读出 4 字以上，且不会溢出。
+class FansMedalDeleteSummary extends StatelessWidget {
+  const FansMedalDeleteSummary({
+    super.key,
+    required this.item,
+    required this.medalWidget,
+    required this.descStyle,
+  });
+
+  final FansMedalItem item;
+  final MedalWidget medalWidget;
+  final TextStyle descStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('粉丝勋章:  ', style: descStyle),
+        medalWidget,
+        const SizedBox(width: 8),
+        Text('主播:  ', style: descStyle),
+        Text(
+          item.anchorInfo.nickName,
+          maxLines: 1,
+          overflow: .ellipsis,
+          style: const TextStyle(
+            fontWeight: .bold,
+          ),
+        ),
+      ],
+    );
   }
 }

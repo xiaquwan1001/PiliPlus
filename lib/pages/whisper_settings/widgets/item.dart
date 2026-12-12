@@ -90,26 +90,41 @@ class ImSettingsItem extends StatelessWidget {
         subtitle: item.redirect.hasSubtitle()
             ? Text(item.redirect.subtitle, style: subtitleStyle)
             : null,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (selected != null)
-              Text(
-                selected.text,
-                style: TextStyle(fontSize: 13, color: outline),
-              )
-            else if (sw1tch != null)
-              Text(
-                sw1tch.title,
-                style: TextStyle(fontSize: 13, color: outline),
-              )
-            else if (item.redirect.hasSelectedSummary())
-              Text(
-                item.redirect.selectedSummary,
-                style: TextStyle(fontSize: 13, color: outline),
-              ),
-            Icon(color: outline, Icons.keyboard_arrow_right),
-          ],
+        trailing: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 140),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected != null)
+                Flexible(
+                  child: Text(
+                    selected.text,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: TextStyle(fontSize: 13, color: outline),
+                  ),
+                )
+              else if (sw1tch != null)
+                Flexible(
+                  child: Text(
+                    sw1tch.title,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: TextStyle(fontSize: 13, color: outline),
+                  ),
+                )
+              else if (item.redirect.hasSelectedSummary())
+                Flexible(
+                  child: Text(
+                    item.redirect.selectedSummary,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: TextStyle(fontSize: 13, color: outline),
+                  ),
+                ),
+              Icon(color: outline, Icons.keyboard_arrow_right),
+            ],
+          ),
         ),
       );
     }
