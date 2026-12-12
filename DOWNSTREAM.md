@@ -5,17 +5,17 @@
 
 > 基线：上游 `bggRGjQaUbCoE/PiliPlus` `main` @ `217fb54f5`（Release 2.2.1，2026-11-14）。
 > 本文件描述**相对该基线**的全部下游改动；数字可用 `git diff --shortstat 217fb54f5..HEAD` 复算。
-> 最后核实：2026-12-12（`main` = `1632051cd`，应用层改名）。
+> 最后核实：2026-12-12（`main` = `e50a8187f`，Batch12 收尾：M2 + 三 lane + 合批修复）。
 
 ## 0. 一页数字
 
 | 项 | 值 |
 |---|---|
-| 下游提交 | **258**（`git rev-list --count 217fb54f5..HEAD`） |
-| 改动规模 | **1148 文件，+40180 / −10117**（其中应用层改名 `1632051cd` = 1103 文件、净 +36 行，几乎全是导入重命名） |
-| 其中 lib | 972 文件改 + 17 文件新增；+18081 / −10028 |
-| 测试 | `test/` 现有 **150** 个 `*_test.dart`（相对基线新增 145），+21387 行；CI 跑 **1014 用例全绿** |
-| 静态门 | `flutter analyze` = 40 info / **0 warning / 0 error**（CI run `48940500607`） |
+| 下游提交 | **271**（`git rev-list --count 217fb54f5..HEAD`） |
+| 改动规模 | **1153 文件，+42860 / −10503**（`git diff --shortstat 217fb54f5..HEAD`） |
+| 其中 lib | 972 文件改，+18955 / −10414 |
+| 测试 | `test/` 现有 **154** 个 `*_test.dart`（CI 计数），+23114 行；CI **1072 用例全绿**（run `48954791367`） |
+| 静态门 | `flutter analyze` = 40 info / **0 warning / 0 error**（`e50a8187f` 的 main CI） |
 | 回归门 | 集成 `gate.sh int` = **PASS +616** 断言（2026-12-11 读数，本轮未复跑） |
 | 构建门 | arm64 Linux CI（`linux_arm64.yml`）在每次合 main 后跑；Android APK 走 `build.yml` |
 | 上游同步 | 上游 `main` 是本仓 HEAD 的祖先（`git merge-base --is-ancestor 217fb54f5 HEAD` = 0），无分叉 |
