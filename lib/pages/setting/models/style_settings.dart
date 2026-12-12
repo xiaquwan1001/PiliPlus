@@ -26,7 +26,6 @@ import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/slide_color_picker.dart';
-import 'package:PiliPlus/pages/setting/widgets/dual_slider_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/ordered_multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
@@ -102,16 +101,30 @@ List<SettingsModel> get styleSettings => [
     onTap: (context, setState) => Get.toNamed('/fontSetting'),
   ),
   NormalModel(
-    title: '界面缩放',
+    title: '内容缩放',
     getSubtitle: () {
       final width = DeviceUtils.size.width;
-      return '当前缩放比例：${Pref.uiScale.toStringAsFixed(2)}'
-          '（上限 = 保证有效宽 ≥${DeviceUtils.minEffectiveWidth.toStringAsFixed(0)} dp；'
-          '本机（${width.toStringAsFixed(0)}dp）上限 = '
+      return '只改内容（封面/正文/卡片）的观感缩放，不改变交互控件尺寸；'
+          '上限保证有效宽 ≥${DeviceUtils.minEffectiveWidth.toStringAsFixed(0)} dp。'
+          '当前缩放比例：${Pref.uiScale.toStringAsFixed(2)}'
+          '（本机（${width.toStringAsFixed(0)}dp）上限 = '
           '${DeviceUtils.maxUiScaleFor(width).toStringAsFixed(2)}）';
     },
     leading: const Icon(Icons.zoom_in_outlined),
     onTap: _showUiScaleDialog,
+  ),
+  NormalModel(
+    title: '紧凑模式',
+    getSubtitle: () {
+      final mode = switch (Pref.compactMode) {
+        null => '自动',
+        true => '强制紧凑',
+        false => '强制常规',
+      };
+      return '当前：$mode。自动：有效宽 < 320 dp 时收紧间距与图标';
+    },
+    leading: const Icon(Icons.compress_outlined),
+    onTap: _showCompactModeDialog,
   ),
   const SwitchModel(
     title: '首页切换页面动画',
@@ -181,7 +194,7 @@ List<SettingsModel> get styleSettings => [
     leading: const Icon(Icons.calendar_view_week_outlined),
     title: '列表宽度（dp）限制',
     getSubtitle: () =>
-        '当前: 主页${Pref.recommendCardWidth.toInt()}dp 其他${Pref.smallCardWidth.toInt()}dp，屏幕宽度:${MediaQuery.widthOf(Get.context!).toPrecision(2)}dp。宽度越小列数越多。',
+        '当前: ${Pref.smallCardWidth.toInt()}dp（主页推荐流与其他列表页共用），屏幕宽度:${MediaQuery.widthOf(Get.context!).toPrecision(2)}dp。宽度越小列数越多。',
     onTap: _showCardWidthDialog,
   ),
   const SwitchModel(
@@ -484,7 +497,7 @@ void _showUiScaleDialog(
   showDialog(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('界面缩放'),
+      title: const Text('内容缩放'),
       contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
       content: StatefulBuilder(
         onDispose: textController.dispose,
@@ -725,14 +738,11 @@ Future<void> _showCardWidthDialog(
   BuildContext context,
   VoidCallback setState,
 ) async {
-  final res = await showDialog<(double, double)>(
+  final res = await showDialog<double>(
     context: context,
-    builder: (context) => DualSliderDialog(
+    builder: (context) => SliderDialog(
       title: const Text('列表最大列宽度（默认240dp）'),
-      value1: Pref.recommendCardWidth,
-      value2: Pref.smallCardWidth,
-      description1: const Text('主页推荐流'),
-      description2: const Text('其他'),
+      value: Pref.smallCardWidth,
       min: 150.0,
       max: 500.0,
       divisions: 35,
@@ -740,15 +750,47 @@ Future<void> _showCardWidthDialog(
     ),
   );
   if (res != null) {
-    await GStorage.setting.putAll({
-      SettingBoxKey.recommendCardWidth: res.$1,
-      SettingBoxKey.smallCardWidth: res.$2,
-    });
-    // 两档宽度都是 build 时读 Pref（rcmd/view.dart 与 Grid.smallCardWidth），
+    // 只写新 key `smallCardWidth`；旧 key `recommendCardWidth` 保留只读回退，
+    // 不再写入（Batch11 M2：主页推荐流与其他列表页共用本项）。
+    await GStorage.setting.put(SettingBoxKey.smallCardWidth, res);
+    // 宽度是 build 时读 Pref（rcmd/view.dart 与 Grid.smallCardWidth），
     // 无需重启；但已建页面的 gridDelegate 是 late final ⇒ 重进页面生效。
     SmartDialog.showToast('已保存，重新进入页面后生效');
     setState();
   }
+}
+
+/// 紧凑模式三态：null=自动 / true=强制紧凑 / false=强制常规。
+Future<void> _showCompactModeDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  // SelectDialog 的 pop 是 `v ?? value`，T 为 bool? 时选「自动」（null）会被
+  // 吞成旧值，改用 0/1/2 索引承载三态。
+  final res = await showDialog<int>(
+    context: context,
+    builder: (context) => SelectDialog<int>(
+      title: '紧凑模式',
+      value: switch (Pref.compactMode) {
+        null => 0,
+        true => 1,
+        false => 2,
+      },
+      values: const [
+        (0, '自动（默认）'),
+        (1, '强制紧凑'),
+        (2, '强制常规'),
+      ],
+    ),
+  );
+  if (res == null) return;
+  // 选「自动」时删 key（箱内无值 = null），不得写成 false。
+  if (res == 0) {
+    await GStorage.setting.delete(SettingBoxKey.compactMode);
+  } else {
+    await GStorage.setting.put(SettingBoxKey.compactMode, res == 1);
+  }
+  setState();
 }
 
 void _setDynBadge(DynamicBadgeMode value, VoidCallback setState) {
