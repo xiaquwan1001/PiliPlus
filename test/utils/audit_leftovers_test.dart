@@ -259,6 +259,32 @@ void main() {
     });
   });
 
+  group('B3-14b 同一 fromJson 的 title/duration/rcmd_reason 也不再抛', () {
+    test('title/duration 缺失或类型错 ⇒ 空串 / -1，不抛', () {
+      final missing = RcmdVideoItemModel.fromJson({});
+      expect(missing.title, '');
+      expect(missing.duration, -1);
+
+      final wrong = RcmdVideoItemModel.fromJson({
+        'title': 123,
+        'duration': 12.5,
+      });
+      expect(wrong.title, '');
+      expect(wrong.duration, -1);
+    });
+
+    test('rcmd_reason 为字符串/null/map ⇒ 分别 null/null/content', () {
+      expect(RcmdVideoItemModel.fromJson({'rcmd_reason': '坏'}).rcmdReason, isNull);
+      expect(RcmdVideoItemModel.fromJson({'rcmd_reason': null}).rcmdReason, isNull);
+      expect(
+        RcmdVideoItemModel.fromJson({
+          'rcmd_reason': {'content': '热门推荐'},
+        }).rcmdReason,
+        '热门推荐',
+      );
+    });
+  });
+
   group('F3-12 字号缩放读出口 clamp', () {
     test('区间 [0.8, 2.0] 内原值通过', () {
       expect(MyApp.minTextScale, 0.8);
