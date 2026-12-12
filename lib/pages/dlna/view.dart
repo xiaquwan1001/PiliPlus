@@ -46,6 +46,16 @@ class DlnaCaster {
     deviceKey = null;
   }
 
+  /// F1-10「停止投屏」：对当前设备发 stop（不是 pause），并清掉当前状态。
+  /// 退出页面（dispose）与重新搜索前调用；失败静默（设备可能已离线）。
+  Future<void> stopCurrent() async {
+    final current = device;
+    reset();
+    if (current != null) {
+      await _stopQuietly(current);
+    }
+  }
+
   /// 切到 [device]：成功提交状态并返回 true；失败保持原状（可对同一设备重试）
   /// 并返回 false。在飞期间的重入直接丢弃，防连点。
   Future<bool> castTo(DLNADevice target, String key) async {
@@ -54,8 +64,9 @@ class DlnaCaster {
     final previous = device;
     try {
       if (previous != null) {
-        // 旧设备可能已离线：pause 失败只影响它自己，不得挡住新设备。
-        unawaited(_pauseQuietly(previous));
+        // F1-10：切设备要真正停掉旧设备（stop 而非 pause，部分电视收到
+        // pause 会继续播）。旧设备可能已离线：失败只影响它自己，不得挡住新设备。
+        unawaited(_stopQuietly(previous));
       }
       normalizeLegacyDlnaControlUrls(target);
       await target.setUrl(url, title: title ?? '');
@@ -72,9 +83,9 @@ class DlnaCaster {
     }
   }
 
-  static Future<void> _pauseQuietly(DLNADevice device) async {
+  static Future<void> _stopQuietly(DLNADevice device) async {
     try {
-      await device.pause();
+      await device.stop();
     } catch (_) {}
   }
 }
@@ -157,7 +168,8 @@ class _DLNAPageState extends State<DLNAPage> {
     _timer?.cancel();
     _timer = null;
     _searcher.stop();
-    _caster.reset();
+    // F1-10：退出投屏页要真正停掉在播的设备（stop 而非只清状态）。
+    unawaited(_caster.stopCurrent());
     super.dispose();
   }
 
