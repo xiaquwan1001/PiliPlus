@@ -138,7 +138,7 @@
 - **紧凑布局判据**：`lib/utils/compact_layout.dart`，`isCompactLayout(context) =
   MediaQuery.sizeOf(context).width < 320.0`（有效宽阈值 320 dp：261 dp 必须紧凑，360 dp 正常，320 本身算正常档）。
   页面应用该判据在 UI-4 及下一批 lane 落地。
-- 本条目实现 commit：`45da0e0fb`（分支 `audit/b10-scale`）。
+- 本条目实现 commit：`befaf019e`…`e591e6c04`（分支 `audit/b10-scale`，正向 CI 绿 run `48924675494`，959 tests passed）。
 
 ## 4. 验证与门禁
 
