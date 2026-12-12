@@ -30,14 +30,18 @@ abstract final class AppMetrics {
   static double iconM(BuildContext context) => isCompactLayout(context) ? 20 : 22;
   static double iconL(BuildContext context) => isCompactLayout(context) ? 22 : 24;
 
-  /// 图标按钮视觉尺寸（compact 32 / normal 36）。
+  /// 图标按钮占位宽（compact 32 / normal 36）。
   ///
-  /// 视觉尺寸可以小，**可点区域不许小**：compact 档 32 dp < M3 触控靶下限，
-  /// 使用方必须靠外层 `ConstrainedBox(minWidth/minHeight: targetMin)` 或
-  /// padding 把命中区补足到 [targetMin]。
+  /// 横向不可能做到 48：一行 6 个图标 + 发表按钮在 300 dp 屏上根本放不下
+  /// （6×48 + 间隙 + 发表 ≈ 400 dp）。因此本仓取「**纵向 48、横向 token**」：
+  /// 高度恒为 [targetMin]，横向靠 [minCenterDistance] 保证不误触。
   static double iconButton(BuildContext context) =>
       isCompactLayout(context) ? 32 : 36;
 
-  /// 触控靶下限（M3 48 dp）：任何档位都不得低于它。
+  /// 竖向触控靶下限（M3 48 dp）。
   static const double targetMin = 48;
+
+  /// 相邻可点中心的最小距离：≥44 dp（M3 「不得小于 48 的一半 + 相邻间距」的
+  /// 工程折中；配合 36/32 的占位宽，实际中心距 = 占位宽 + 间隙）。
+  static const double minCenterDistance = 44;
 }
