@@ -69,8 +69,11 @@ void main() {
     });
 
     test('滑块 min/max 引用同一组常量，且夹在 value 与 divisions 之间', () {
-      final sliderAt = fontSetting.indexOf('child: Slider(');
-      expect(sliderAt, greaterThan(0), reason: '字号 Slider 消失');
+      // 页面里有两个 Slider：字重（0–8）在前、字号在后，故先用「字号：」定位。
+      final labelAt = fontSetting.indexOf("'字号：'");
+      expect(labelAt, greaterThan(0), reason: '字号行消失');
+      final sliderAt = fontSetting.indexOf('child: Slider(', labelAt);
+      expect(sliderAt, greaterThan(labelAt), reason: '字号 Slider 消失');
       final divisionsAt = fontSetting.indexOf('divisions:', sliderAt);
       expect(divisionsAt, greaterThan(sliderAt), reason: 'divisions 参数消失');
       final block = fontSetting.substring(sliderAt, divisionsAt);
