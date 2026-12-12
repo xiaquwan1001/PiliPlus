@@ -3,7 +3,6 @@ import 'dart:math' show max;
 
 import 'package:piliplusplus/models/common/publish_panel_type.dart';
 import 'package:piliplusplus/utils/device_utils.dart';
-import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:chat_bottom_container/chat_bottom_container.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,9 +52,10 @@ abstract class CommonPublishPageState<T extends CommonPublishPage>
     super.initState();
     final panelType = widget.panelType;
     this.panelType = Rx(panelType);
+    // 方案 A：`viewInsets.bottom` 已是真实键盘高（不再除 uiScale），
+    // 包内默认 `uiScale = 1.0` 即恒等；包是 git 依赖，不能改包内代码。
     controller = ChatBottomPanelContainerController<PanelType>(
       data: panelType,
-      uiScale: Pref.uiScale,
       currentPanelType: panelType == .none ? .none : .other,
     );
 

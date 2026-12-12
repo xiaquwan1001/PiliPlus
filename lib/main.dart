@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:piliplusplus/build_config.dart';
 import 'package:piliplusplus/common/constants.dart';
 import 'package:piliplusplus/common/widgets/back_detector.dart';
+import 'package:piliplusplus/common/widgets/content_scaler.dart';
 import 'package:piliplusplus/common/widgets/custom_toast.dart';
 import 'package:piliplusplus/common/widgets/route_aware_mixin.dart';
-import 'package:piliplusplus/common/widgets/scale_app.dart';
 import 'package:piliplusplus/common/widgets/scroll_behavior.dart';
 import 'package:piliplusplus/http/init.dart';
 import 'package:piliplusplus/models/common/theme/theme_color_type.dart';
@@ -215,7 +215,7 @@ void _onStartupError(StartupStep step, Object error, StackTrace stack) {
 }
 
 void main() async {
-  ScaledWidgetsFlutterBinding.ensureInitialized();
+  WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await runStartupSteps([
     (name: 'appPath', run: _initAppPath),
@@ -227,7 +227,8 @@ void main() async {
     if (kDebugMode) debugPrint('GStorage init error: $e');
     DeviceUtils.exitApp();
   }
-  ScaledWidgetsFlutterBinding.instance.scaleFactor = Pref.uiScale;
+  // 界面缩放的运行时来源（方案 A）：binding 不再持有缩放值。
+  contentScale.value = Pref.uiScale;
   WidgetsBinding.instance.addObserver(const _ImageCacheMemoryObserver());
   WidgetsBinding.instance.addObserver(
     const _DynamicPaletteLifecycleObserver(),
@@ -521,31 +522,64 @@ class MyApp extends StatelessWidget {
     return value.clamp(minTextScale, maxTextScale);
   }
 
-  static Widget _builder(BuildContext context, Widget? child) {
-    child = MediaQuery(
-      data: scaledMediaQuery(
-        MediaQuery.of(context),
-        Pref.uiScale,
-        barPadding: systemBarPaddingHold.value,
-        textScaler: TextScaler.linear(clampTextScale(Pref.defaultTextScale)),
-      ),
-      child: child!,
+  static Widget _builder(BuildContext context, Widget? child) =>
+      buildContent(context, child);
+
+  /// 内容层：全局 `MediaQuery` 变换 + 内容缩放下发。
+  ///
+  /// 缩放值经 [ValueListenableBuilder] 监听 [contentScale] —— 设置页改缩放后
+  /// 走的是 `Get.appUpdate()`，那不会重建 `runApp(const MyApp())`，重建入口
+  /// 只能靠这里（DESIGN-A-IMPL §5 R5）。
+  @visibleForTesting
+  static Widget buildContent(BuildContext context, Widget? child) {
+    return ValueListenableBuilder<double>(
+      valueListenable: contentScale,
+      builder: (context, scale, _) {
+        final content = MediaQuery(
+          data: contentMediaQuery(
+            MediaQuery.of(context),
+            barPadding: systemBarPaddingHold.value,
+            textScaler: TextScaler.linear(
+              clampTextScale(Pref.defaultTextScale),
+            ),
+          ),
+          child: ContentScaleScope(scale: scale, child: child!),
+        );
+        if (PlatformUtils.isDesktop) {
+          return BackDetector(
+            onBack: _onBack,
+            child: content,
+          );
+        }
+        return content;
+      },
     );
-    if (PlatformUtils.isDesktop) {
-      return BackDetector(
-        onBack: _onBack,
-        child: child,
-      );
-    }
-    return child;
   }
 
-  /// `MyApp._builder` 的 MediaQuery 变换（F3-08）。
+  /// `MyApp._builder` 的 MediaQuery 变换（方案 A）。
   ///
-  /// 缩放分支以前把 [barPadding] 直接塞进去、非缩放分支也是原值，而两者对
-  /// `mediaQuery.padding` 的约定不同（缩放分支的整棵树都是 `size / uiScale`
-  /// 的坐标系），同一个值在两档缩放下量纲不一样。现在统一：两个分支都从
-  /// 「真实逻辑像素」的同一来源取 padding，只在缩放分支换算一次。
+  /// 与已退役的缩放坐标系（`scaledMediaQuery` 的 `size / uiScale`）不同：
+  /// `MediaQuery.size` 就是**硬件逻辑尺寸**，`uiScale` 不再进入任何布局约束。
+  /// 界面缩放改由内容层（`ContentScaleScope` + `ContentScaler`）表达，
+  /// 所以这里只覆盖全局 `textScaler` 与系统栏 `padding`。
+  @visibleForTesting
+  static MediaQueryData contentMediaQuery(
+    MediaQueryData base, {
+    EdgeInsets? barPadding,
+    TextScaler? textScaler,
+  }) {
+    return base.copyWith(
+      textScaler: textScaler,
+      padding: barPadding ?? base.padding,
+      viewPadding: barPadding ?? base.viewPadding,
+    );
+  }
+
+  /// 历史缩放坐标系下的 MediaQuery 变换（F3-08），**已不在生产路径上**。
+  ///
+  /// 方案 A 之后 `_builder` 只用 [contentMediaQuery]；本函数保留是因为
+  /// 多个测试夹具仍用它模拟「硬件宽 ÷ uiScale」的旧像素口径。删它要连同
+  /// 那些夹具一起改，属后续批次。
   @visibleForTesting
   static MediaQueryData scaledMediaQuery(
     MediaQueryData base,

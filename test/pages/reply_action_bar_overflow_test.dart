@@ -129,32 +129,34 @@ void main() {
   // ---- UIAUDIT-A §1 A2 残余：toggleCollapse 分支「展开 N 条评论」 ----
   //
   // 生产 `_buttonAction`：replyLevel==2 且无对话时 dialogBtn =
-  // 「展开 $collapsed 条评论」，与 回复(≈45) + zan(≈73) 同行。用户真机硬件
-  // 逻辑宽 300 dp + App 界面缩放 uiScale=1.15 ⇒ 有效宽 ≈261 dp，该行可用
-  // ≈ 261 − 59(缩进/起点) − 12 ≈ 190 dp，三段不收缩时合计 ≈ 213 dp
-  // ⇒ RenderFlex overflow，右端 zan 被顶出屏幕。修复：dialogBtn 包
+  // 「展开 $collapsed 条评论」，与 回复(≈45) + zan(≈73) 同行。300 dp 机上该行
+  // 可用 300 − 59(缩进/起点) − 12 ≈ 229 dp，三段不收缩时合计 ≈ 213 dp
+  // （旧缩放坐标系下曾被除到 ≈190 dp ⇒ overflow）。修复：dialogBtn 包
   // Flexible + 单行 ellipsis（ZanButton 右对齐与 Spacer 不动）。
   //
   // 阴性对照（nc/b10-ui1-2）：去掉 dialogBtn 的 Flexible（回到裸按钮）
-  // → (300, 1.15) 组 RenderFlex overflow，本文件变红。
+  // → 窄档 RenderFlex overflow，本文件变红。
   group('toggleCollapse 分支（展开 N 条评论）', () {
     Future<void> pumpCollapseAndAssert(
       WidgetTester tester, {
       required double hardwareWidth,
       required double uiScale,
     }) async {
-      tester.view.physicalSize = Size(hardwareWidth, 600);
+      tester.view.physicalSize = Size(hardwareWidth * uiScale, 600 * uiScale);
       tester.view.devicePixelRatio = uiScale;
       addTearDown(tester.view.reset);
-      final effective = hardwareWidth / uiScale;
-      final available = effective - 59 - 12;
+      // 方案 A：布局宽 = 硬件宽（uiScale 只折进 dpr，不再除布局宽）。
+      final layoutWidth = hardwareWidth;
+      final available = layoutWidth - 59 - 12;
       await tester.pumpWidget(
         MaterialApp(
           home: MediaQuery(
-            // 与生产 main.dart `_builder` 同一变换：size / uiScale。
-            data: MyApp.scaledMediaQuery(
-              MediaQueryData(size: Size(hardwareWidth, 600)),
-              uiScale,
+            // 与生产 main.dart `_builder` 同一变换：size 不除 uiScale。
+            data: MyApp.contentMediaQuery(
+              MediaQueryData(
+                size: Size(hardwareWidth, 600),
+                devicePixelRatio: uiScale,
+              ),
             ),
             child: Scaffold(
               body: Align(

@@ -10,11 +10,11 @@ import 'package:hive_ce/hive.dart';
 
 /// Batch11 M1 —— 交互层与缩放解耦的门禁基线。
 ///
-/// 用户裁定：交互控件不随 `uiScale` 变化。`uiScale` 是 binding 层全局 dpr
-/// 变换（`main.dart` 的 `MyApp.scaledMediaQuery`），若交互控件仍写死 36 dp，
-/// 300 dp 机（缩放 1.0）溢出 48 dp、261 dp（1.15）溢出 87 dp。方案 B：
-/// 间距/图标/图标按钮改成按紧凑档取值的 token（`AppMetrics`），触控靶
-/// `targetMin = 48` 只作用在**竖向**（宽度取 token，见 AppMetrics 注释）。
+/// 用户裁定：交互控件不随 `uiScale` 变化。方案 A 之后 `uiScale` **不再进入
+/// 布局坐标系**（`ScaledWidgetsFlutterBinding` 的 dpr 变换已恒等），硬件宽
+/// 300 dp 就是布局宽 300 dp，不再被除成 261 dp。交互控件仍按紧凑档取 token
+/// （`AppMetrics`），触控靶 `targetMin = 48` 只作用在**竖向**（宽度取 token，
+/// 见 AppMetrics 注释）。
 ///
 /// 阴性对照（本 lane 另跑）：
 /// - nc/b11-m1-1：`iconButton` 恒返 36 不分档 → 紧凑档断言（== 32）变红；
@@ -93,7 +93,7 @@ void main() {
         },
       ),
     );
-    expect(compactValue, 32.0, reason: '有效宽 300/1.15≈261 属紧凑档');
+    expect(compactValue, 32.0, reason: '硬件宽 300 < 320 属紧凑档');
 
     double? normalValue;
     await tester.pumpAtScale(
@@ -145,6 +145,29 @@ void main() {
       reason: '图标按钮尺寸应读 AppMetrics.iconButton，不得保留字面量 36',
     );
   });
+
+  test('源码层断言：lib/pages/** 不再有 `* uiScale` 补偿点（方案 A C4）', () {
+    // 方案 A 之后 `MediaQuery.size` 已是硬件逻辑尺寸，任何「再乘回 uiScale」
+    // 的补偿点都会把量纲算成 s²（或把窗口模式判据撑大 s 倍）。
+    final pattern = RegExp(r'\*\s*[A-Za-z_.]*uiScale');
+    final offenders = <String>[];
+    for (final entity in Directory('lib/pages').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final lines = entity.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].trimLeft();
+        if (line.startsWith('//')) continue;
+        if (pattern.hasMatch(line)) {
+          offenders.add('${entity.path}:${i + 1}');
+        }
+      }
+    }
+    expect(
+      offenders,
+      isEmpty,
+      reason: 'lib/pages 下不得再乘 uiScale 做坐标补偿：$offenders',
+    );
+  });
 }
 
 /// 只实现读路径用到的 `Box` API；其余成员直接炸。
@@ -179,26 +202,28 @@ class FakeBox<T> implements Box<T> {
 }
 
 extension _PumpAtScale on WidgetTester {
-  /// 模拟一档「硬件宽 + 界面缩放」，参照 `test/pages/ui_fit_ui2_test.dart`：
-  /// dpr 固定 1，物理宽直接设为有效宽，MediaQuery 用生产同一函数
-  /// [MyApp.scaledMediaQuery] 换算，保证布局约束与组件读数一致。
+  /// 模拟一档「硬件宽 + 界面缩放」：方案 A 之后 `uiScale` 只折进
+  /// `devicePixelRatio`（物理表面 = 硬件宽 × uiScale），逻辑约束 = 硬件宽；
+  /// MediaQuery 走生产同一函数 [MyApp.contentMediaQuery]（不改 size），
+  /// 保证布局约束与组件读数同源。
   Future<void> pumpAtScale({
     required double hardwareWidth,
     required double uiScale,
     required Widget child,
   }) async {
-    final effectiveWidth = hardwareWidth / uiScale;
-    view.physicalSize = Size(effectiveWidth, 600);
-    view.devicePixelRatio = 1.0;
+    view.physicalSize = Size(hardwareWidth * uiScale, 600 * uiScale);
+    view.devicePixelRatio = uiScale;
     addTearDown(view.reset);
-    final scaled = MyApp.scaledMediaQuery(
-      MediaQueryData(size: Size(hardwareWidth, 600), devicePixelRatio: 1.0),
-      uiScale,
+    final content = MyApp.contentMediaQuery(
+      MediaQueryData(
+        size: Size(hardwareWidth, 600),
+        devicePixelRatio: uiScale,
+      ),
     );
     await pumpWidget(
       MaterialApp(
         home: MediaQuery(
-          data: scaled,
+          data: content,
           child: Scaffold(
             body: Align(alignment: Alignment.topLeft, child: child),
           ),

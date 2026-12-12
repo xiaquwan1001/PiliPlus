@@ -129,8 +129,12 @@
 
 #### 界面缩放上限与紧凑布局判据（Batch10 L-scale）
 
-全局「界面缩放」`Pref.uiScale` 使有效宽 = 硬件逻辑宽 ÷ uiScale（`MyApp.scaledMediaQuery` 把
-`MediaQuery.size` 除过 uiScale）。真机 300 dp × 1.15 ≈ 261 dp 时全站按 360 dp 设计的硬编码布局溢出，
+全局「界面缩放」`Pref.uiScale` 使有效宽 = 硬件逻辑宽 ÷ uiScale。
+> **Batch13 方案 A 起这条算式已不成立**：缩放退出 binding，布局宽 = 硬件逻辑宽，
+> 有效宽不再被除（见下文「缩放退出 binding」）。本小节的 clamp 参数与阈值**保留不变**，
+> 只是「有效宽 ≥ 260 dp」相对上限失去了原来的溢出理由，放宽属独立裁定项。
+
+真机 300 dp × 1.15 ≈ 261 dp 时全站按 360 dp 设计的硬编码布局溢出，
 原可调上限 2.0 会把 300 dp 屏压到 150 dp，任何布局都装不下。因此：
 
 - **上限按硬件宽相对收口**：`DeviceUtils.maxUiScaleFor(硬件宽) = min(硬件宽/260, 1.5)`，
@@ -157,6 +161,32 @@
   （不回写，保老用户不回默认 240）→ 默认 240；写路径只写新 key，旧 key 不再写入。
   `rcmd/view.dart` 与 `Grid.smallCardWidth` 同源。
 - 本条目实现 commit：`befaf019e`…`e591e6c04`（分支 `audit/b10-scale`，正向 CI 绿 run `48924675494`，959 tests passed）。
+
+#### 缩放退出 binding（Batch13 方案 A）
+
+「内容缩放」的落地方式整体换了一层，**用户可见变化**：
+
+- **坐标系不再被缩放**：`ScaledWidgetsFlutterBinding` 的
+  `devicePixelRatioScaled = dpr × scaleFactor` 改为恒等（该类随后整体删除，`main()` 回到
+  标准 `WidgetsFlutterBinding`），`MyApp._builder` 改走新增的 `contentMediaQuery`
+  （只覆盖 `textScaler` / 系统栏 `padding`，`size` / `viewInsets` / `devicePixelRatio`
+  保持真实值）。⇒ 布局宽 = **硬件逻辑宽**，300 dp 机不再被除成 261 dp。
+- **缩放只作用于内容层**：新增 `lib/common/widgets/content_scaler.dart`
+  （`contentScale` = `ValueNotifier<double>`、`ContentScaleScope`、`ContentScaler`）。
+  `ContentScaler` 在布局阶段按 `child.size × scale` 占位（`Transform.scale` 只改绘制矩阵、
+  父级仍按未缩放尺寸分配），点击命中经 `Matrix4` 换算回子级坐标。
+  **网格/瀑布流瓦片与交互控件不得使用它**（瓦片内容尺寸由列宽单独控制，
+  `Grid.videoCardHMinWidth` 的下限在 300 dp 屏上已不够，再乘缩放会横向溢出）。
+- **改缩放即时生效**：设置页「重置/确定」改写 `contentScale` 并由
+  `MyApp.buildContent` 的 `ValueListenableBuilder` 重建内容层（`Get.appUpdate()` 不重建
+  `runApp(const MyApp())`）。
+- **补偿点清零**：`live_room/view.dart`、`video/view.dart` 的 `maxWidth × uiScale`
+  （喂 `MaxScreenSize.isWindowMode`），`common_publish_page.dart` 的
+  `uiScale: Pref.uiScale`（键盘面板高换算），`pl_player/controller.dart` 的
+  `late final uiScale` 快照全部删除；`test/metrics/interaction_scale_test.dart` 增加
+  「`lib/pages/**` 不得出现 `* uiScale`」的源码层断言。
+- **不变项**：`DeviceUtils.clampUiScale`（「有效宽 ≥ 260 dp」判据）本批**不动**——放宽上限
+  属独立裁定项，避免与本改动连锁 red。
 
 #### Batch12 审计残余（B1-10 / B3-14 / F3-12 / 动态瀑布流）
 

@@ -478,9 +478,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     final size = MediaQuery.sizeOf(context);
     maxWidth = size.width;
     maxHeight = size.height;
+    // 方案 A：`MediaQuery.size` 已是硬件逻辑尺寸（不再除 uiScale），
+    // 这里直接传真实 dp，不乘补偿系数。
     isWindowMode = MaxScreenSize.isWindowMode(
-      width: maxWidth * videoDetailController.uiScale,
-      height: maxHeight * videoDetailController.uiScale,
+      width: maxWidth,
+      height: maxHeight,
     );
     videoDetailController.plPlayerController.screenRatio = maxHeight / maxWidth;
 

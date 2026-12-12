@@ -30,14 +30,12 @@ import 'package:material_ui/material_ui.dart';
 /// Batch10 UI-3（P2 排版）：账号/私信/搜索/下载详情侧四处「文案长度是常态」
 /// 的横向溢出。
 ///
-/// 真机口径（用户裁定后的正确来源）：262 dp 不是设备显示尺寸，而是 App 自己的
-/// 「界面缩放」。硬件逻辑宽 300 dp、`设置 → 界面缩放` = 1.15 ⇒ 有效宽
-/// 300 / 1.15 ≈ 260.9 dp。实现是 `lib/common/widgets/scale_app.dart` 的
-/// `ScaledWidgetsFlutterBinding`（dpr × scaleFactor ⇒ 布局宽 = 硬件宽 / uiScale）
-/// 加上 `MyApp.scaledMediaQuery`（`main.dart` 的 `_builder`，MediaQuery.size
-/// 同样除以 uiScale）。所以测试按 (硬件宽, uiScale) 矩阵推进，而不是硬写某个
-/// 像素宽：布局宽 = 硬件宽 / uiScale，MediaQuery.size 由生产同一个
-/// `MyApp.scaledMediaQuery` 给出。
+/// 真机口径（方案 A）：布局宽 = **硬件逻辑宽**，`uiScale` 不再进入坐标系。
+/// 硬件 300 dp、`设置 → 界面缩放` = 1.15 时布局宽仍是 300 dp（Batch10 那版
+/// 曾按 `ScaledWidgetsFlutterBinding` 的 dpr × scaleFactor 除成 ≈261 dp，该
+/// binding 变换已恒等）。测试仍按 (硬件宽, uiScale) 矩阵推进，其中 uiScale
+/// 只折进 `devicePixelRatio`（见 `pumpScaled`），MediaQuery.size 由生产同一个
+/// `MyApp.contentMediaQuery` 给出。
 ///
 /// 每条断言两件事：① 该档下不得有 RenderFlex overflow / 布局异常；② 被修的
 /// 字段在**最窄档**仍能读出可辨识内容（不变量是「没有整体消失」，宽度阈值按
@@ -73,9 +71,9 @@ void main() {
     _Group(411, 1.0),
   ];
 
-  /// 把测试表面钉成「硬件宽 × 界面缩放」：dpr 乘 uiScale ⇒ 布局宽 = 硬件宽 / uiScale
-  /// （与 `ScaledWidgetsFlutterBinding` 一致）。MediaQuery 再用生产同一个
-  /// `MyApp.scaledMediaQuery` 覆盖，保证 `MediaQuery.size` 也是有效宽。
+  /// 把测试表面钉成「硬件宽 × 界面缩放」：`uiScale` 只折进 dpr
+  /// （物理表面 = 硬件宽 × 真实 dpr，dpr 不再乘 uiScale）⇒ 布局宽 = 硬件宽。
+  /// MediaQuery 用生产同一个 `MyApp.contentMediaQuery` 覆盖（不改 size）。
   Future<void> pumpScaled(
     WidgetTester tester,
     _Group g,
@@ -83,16 +81,15 @@ void main() {
   ) async {
     const dpr = 4.8;
     tester.view.physicalSize = Size(g.hardwareWidth * dpr, 800 * dpr);
-    tester.view.devicePixelRatio = dpr * g.uiScale;
+    tester.view.devicePixelRatio = dpr;
     addTearDown(tester.view.reset);
-    final mq = MyApp.scaledMediaQuery(
-      MediaQueryData(size: Size(g.hardwareWidth, 800)),
-      g.uiScale,
+    final mq = MyApp.contentMediaQuery(
+      MediaQueryData(size: Size(g.hardwareWidth, 800), devicePixelRatio: dpr),
     );
     expect(
       mq.size.width,
       closeTo(g.width, 0.01),
-      reason: '有效宽口径：硬件宽 / uiScale',
+      reason: '布局宽口径：硬件宽（不除 uiScale）',
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -450,12 +447,12 @@ class _Group {
   final double hardwareWidth;
   final double uiScale;
 
-  /// 有效宽 = 硬件逻辑宽 / 界面缩放（生产里由 ScaledWidgetsFlutterBinding 的
-  /// dpr × scaleFactor 与 MyApp.scaledMediaQuery 共同保证）。
-  double get width => hardwareWidth / uiScale;
+  /// 布局宽 = 硬件逻辑宽（方案 A：`uiScale` 退出 binding，不再除布局宽）。
+  /// `uiScale` 字段仍保留：矩阵按用户真机偏好取档（现在只折进 dpr）。
+  double get width => hardwareWidth;
 
   String get label =>
-      '硬件 ${hardwareWidth.toInt()} dp / 界面缩放 $uiScale（有效宽 ${width.toStringAsFixed(1)} dp）';
+      '硬件 ${hardwareWidth.toInt()} dp / 界面缩放 $uiScale（布局宽 ${width.toStringAsFixed(1)} dp）';
 }
 
 /// `DetailItem.progressWidget` 只需要实例，不读 controller；这里给一个空实现。
