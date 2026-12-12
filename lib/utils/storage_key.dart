@@ -241,6 +241,7 @@ abstract final class SettingBoxKey {
       customColor = 'customColor',
       displayMode = 'displayMode',
       smallCardWidth = 'smallCardWidth',
+      // 已并入 smallCardWidth；仅 Pref.migrateLegacyCardWidth 一次性搬值用。
       recommendCardWidth = 'recommendCardWidth',
       compactMode = 'compactMode',
       dynamicsWaterfallFlow = 'dynamicsWaterfallFlow',

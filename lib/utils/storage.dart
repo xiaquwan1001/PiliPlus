@@ -68,6 +68,8 @@ abstract final class GStorage {
     // `navBarSort` 等键由消费方直接读箱，getter 兜不住，而坏值落盘后
     // 每次启动都会复现（Batch4 B3-01）。
     Pref.sanitizeEnumIndexPrefs();
+    // 卡宽旧 key 一次性搬家（Batch15）：读路径不再做回退，必须在启动时搬完。
+    Pref.migrateLegacyCardWidth();
 
     if (Pref.saveReply) {
       reply = await Hive.openBox<Uint8List>(

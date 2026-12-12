@@ -311,16 +311,26 @@ abstract final class Pref {
   static int get previewQ =>
       _setting.get(SettingBoxKey.previewQuality, defaultValue: 100);
 
-  /// 小卡片宽度：新 key `smallCardWidth` 优先；老用户只有旧 key
-  /// `recommendCardWidth` 时**只读回退**（不回写），都为空才用默认 240。
-  /// （Batch11 M2：`recommendCardWidth` 已并入本项，保留读取兼容）
+  /// 小卡片宽度（主页推荐流与其他列表页共用）。
+  ///
+  /// 单一 key：`smallCardWidth`。旧 key `recommendCardWidth` 由
+  /// [migrateLegacyCardWidth] 在启动时**一次性搬值并删键**（Batch15），
+  /// 读路径不再做回退 —— 回退会让「两档语义不同」的漂移长期留在代码里。
   static double get smallCardWidth =>
-      _setting.get(SettingBoxKey.smallCardWidth) ??
-      _setting.get(SettingBoxKey.recommendCardWidth) ??
-      240.0;
+      _setting.get(SettingBoxKey.smallCardWidth, defaultValue: 240.0);
 
-  static double get recommendCardWidth =>
-      _setting.get(SettingBoxKey.recommendCardWidth, defaultValue: 240.0);
+  /// 旧 key `recommendCardWidth` → `smallCardWidth` 的一次性迁移（Batch15）。
+  ///
+  /// 语义：新 key 已有值时以新值为准（旧 key 只删不覆盖）；新旧都没有时不动
+  /// （保留默认 240）。幂等：迁移后旧 key 不存在，再调无副作用。
+  static void migrateLegacyCardWidth() {
+    if (!_setting.containsKey(SettingBoxKey.recommendCardWidth)) return;
+    final legacy = _setting.get(SettingBoxKey.recommendCardWidth);
+    if (legacy != null && !_setting.containsKey(SettingBoxKey.smallCardWidth)) {
+      _setting.put(SettingBoxKey.smallCardWidth, legacy);
+    }
+    _setting.delete(SettingBoxKey.recommendCardWidth);
+  }
 
   /// 紧凑模式三态：null=自动（按有效宽 <320dp）/ true=强制紧凑 /
   /// false=强制常规。箱内无该 key 时返回 null，不得当作 false。
