@@ -19,8 +19,8 @@ class RcmdVideoItemModel extends BaseRcmdVideoItemModel {
     goto = json["goto"];
     uri = json["uri"];
     cover = json["pic"];
-    title = json["title"];
-    duration = json["duration"];
+    title = json["title"] is String ? json["title"] as String : '';
+    duration = json["duration"] is int ? json["duration"] as int : -1;
     pubdate = json["pubdate"];
     owner = Owner.fromJson(_jsonMap(json["owner"]));
     stat = Stat.fromJson(_jsonMap(json["stat"]));
@@ -28,7 +28,8 @@ class RcmdVideoItemModel extends BaseRcmdVideoItemModel {
     // rcmdReason = json["rcmd_reason"] != null
     //     ? RcmdReason.fromJson(json["rcmd_reason"])
     //     : RcmdReason(content: '');
-    rcmdReason = json["rcmd_reason"]?['content'];
+    final rcmd = json["rcmd_reason"];
+    rcmdReason = rcmd is Map ? rcmd['content'] as String? : null;
   }
 
   /// `owner`/`stat` 缺失、为 null 或类型错时回落空 map（B3-14）。
