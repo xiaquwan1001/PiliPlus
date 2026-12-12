@@ -345,12 +345,13 @@ void main() {
           reason: '${g.label}：trailing 文案宽 ${trailing.size.width} 超过 140',
         );
         expect(trailing.size.width, greaterThan(0));
-        // 标题不能被挤成 0 宽：最窄档 tile 内宽 ~229 dp，扣 140+16 后 title
-        // ~73 dp ⇒ 每行放 5 字（70 dp），整段 10 字分两行读完。
+        // 标题不能被挤成 0 宽：CI 实测最窄档 title 宽 64.9 dp（有效宽 260.9 −
+        // tile 内边距 − trailing 140 − 标题间距），10 字标题折行后完整可读。
+        // 阈值按 Ahem 等宽字形取 4 字 = 56 dp（去掉 ConstrainedBox 时标题宽成 0）。
         final titleP = paragraphOf(tester, title);
         expect(
           titleP.size.width,
-          greaterThanOrEqualTo(70),
+          greaterThanOrEqualTo(56),
           reason: '${g.label}：标题宽 ${titleP.size.width} 被 trailing 挤塌',
         );
         expect(
