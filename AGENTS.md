@@ -5,14 +5,17 @@
 
 ## 远端
 
-- `origin` = 上游作者仓库（**无写权限，不要推**）；`ustc` = `git.ustc.edu.cn/xqh/PiliPlus`（本地提交推这里）。
-- 本地 `main` 跟上游 `origin/main` 走；本仓库不另开 fork 分支做长期改动。
+- `origin` = 本机 fork **`xiaquwan1001/PiliPlus`**（`gh repo view` 实测 `isFork: true`，parent = `bggRGjQaUbCoE/PiliPlus`；fetch HTTPS、push SSH）；`ustc` = `git.ustc.edu.cn/xqh/PiliPlus` 镜像。
+- 上游作者仓**没有** remote，要读上游就用 `gh`/API，别指望 `git fetch origin` 拿到上游新提交。
+- 推送一律 `git-dual-push <ref>`（先 origin 再 `git-ustc-sync`）；本地 `main` 跟上游走，不另开 fork 长期分支。
 
 ## 工具链与构建
 
-- Flutter **3.47.9** 在 `~/android-dev/flutter`（与 `.fvmrc` 一致；本机**没装 fvm**，非交互 shell PATH 里也没有 flutter）
-  → `export PATH=$HOME/android-dev/flutter/bin:$PATH`。
-- 构建 APK（口径取自上游 workflow 的 PR 分支构建，未加 `pili_release.json`；2026-11-04 已产出 26 MB x86_64 包）：
+- Flutter 版本 **3.50.2**（`pubspec.yaml:24` + `.fvmrc`，与 CI 一致）。**本机没有任何 Flutter SDK**：
+  `~/android-dev/flutter`、`~/android-dev/sdk/flutter` 均不存在，`~/android-dev` 只有 Android SDK / Gradle / JDK
+  ⇒ 本机跑不了 `flutter analyze|test|build`。要在本机跑必须先装 3.50.2 **并**移植 `lib/scripts/patch.ps1`（平板 elden
+  上有现成做法：`~/piliplus-verify/gen_pkgcfg.py` + `~/flutter-sdks/3.50.2`，未在本机复现）。
+- 构建 APK（口径取自上游 workflow 的 PR 分支构建，未加 `pili_release.json`；2026-11-04 已产出 26 MB x86_64 包；需上面说的 SDK 环境）：
   ```bash
   flutter build apk --release --split-per-abi --android-project-arg dev=1 --no-pub
   ```
@@ -22,11 +25,11 @@
 
 ## 禁项 / 已知坑
 
-- **别拿 `flutter analyze` / `flutter test` 当本地基线**：`lib/scripts/{patch,build}.ps1` 是 PowerShell，会 patch Flutter SDK
-  （加 `selectable`/`selectionDelegate`/`rawText`/`horizontalDragGestureRecognizer` 等参数），未移植到 Linux 前一定报错。
-  2026-11-15 实测：`flutter pub get --offline` 正常（依赖全在缓存里），随后 `flutter analyze --no-pub` 报 **179 issues**，
-  全是缺 SDK 补丁导致的 `undefined_named_parameter` / `undefined_identifier` —— **不是本仓代码问题**。
-  改动的验证只能靠真机/模拟器跑；上游也只有 tag/workflow_dispatch 触发的打包 workflow，**没有推送级 CI**（本项目刻意不配，
-  理由见 `~/.pi/agent/memory/topics-dual-publish-ci.md`）。
+- **动态验证只有一条路：CI**。`.github/workflows/ci.yml`（Batch9 建立，`on.push.branches: ['**']`）会
+  `pwsh lib/scripts/patch.ps1 android` 打 SDK 补丁 + `flutter analyze` + `flutter test`；
+  基线读数 **41 info / 0 warn / 0 error + 851 tests / 131 测试文件**（main `3f0d6011e`，run `48795913096`）。
+  上一版本文里「本项目刻意不配 CI」已作废。
+- **本机没有 Flutter SDK ⇒ 本地 `flutter analyze|test` 不可用**，只能读码 + CI + 真机。旧记录「analyze 179 issues」是
+  缺 SDK 补丁（`selectable`/`rawText`/`horizontalDragGestureRecognizer`…）的假错，**不是本仓代码问题**，别当本地基线。
 - `lib/scripts/*.ps1` 同时是上游改 SDK 的补丁来源，**不要删、不要改**（跨平台构建链路依赖它）。
 - 上游文件（`README*.md`、`tool/README.md`、`ios/.../README.md`）只改与代码不符的事实，不做风格重写。
