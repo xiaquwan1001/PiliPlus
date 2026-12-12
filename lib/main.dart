@@ -6,7 +6,6 @@ import 'package:piliplusplus/common/widgets/back_detector.dart';
 import 'package:piliplusplus/common/widgets/content_scaler.dart';
 import 'package:piliplusplus/common/widgets/custom_toast.dart';
 import 'package:piliplusplus/common/widgets/route_aware_mixin.dart';
-import 'package:piliplusplus/common/widgets/scale_app.dart';
 import 'package:piliplusplus/common/widgets/scroll_behavior.dart';
 import 'package:piliplusplus/http/init.dart';
 import 'package:piliplusplus/models/common/theme/theme_color_type.dart';
@@ -216,7 +215,7 @@ void _onStartupError(StartupStep step, Object error, StackTrace stack) {
 }
 
 void main() async {
-  ScaledWidgetsFlutterBinding.ensureInitialized();
+  WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await runStartupSteps([
     (name: 'appPath', run: _initAppPath),

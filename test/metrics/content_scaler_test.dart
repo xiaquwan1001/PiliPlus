@@ -17,13 +17,12 @@ import 'package:piliplusplus/utils/storage.dart';
 ///
 /// 夹具口径：[pumpAtHardware] 把 `uiScale` 折进 `devicePixelRatio`（物理表面 =
 /// 硬件宽 × uiScale，dpr = uiScale）⇒ 逻辑约束 = 硬件宽，与方案 A 之后
-/// `ScaledWidgetsFlutterBinding.createViewConfigurationFor` 的
-/// `physical / devicePixelRatio` 同一条算式。这样三档 uiScale 是**真实变量**，
-/// 而不是把被测逻辑写进夹具。
+/// `WidgetsFlutterBinding` 的 `physicalConstraints / devicePixelRatio` 同一条
+/// 算式。这样三档 uiScale 是**真实变量**，而不是把被测逻辑写进夹具。
 ///
-/// 阴性对照（nc/b13-scaleA）：`scale_app.dart` 的 `* _scaleFactor` 加回去，
-/// 或让 `contentMediaQuery` 仍除 `size` ⇒ 「同一硬件宽三档布局宽一致」与
-/// 「网格瓦片宽逐位相等」变红。
+/// 阴性对照（nc/b13-scaleA）：让 `MyApp.contentMediaQuery` 仍除 `size`
+/// （= 方案 A 之前 `scaledMediaQuery` 的行为）⇒「同一硬件宽三档布局宽一致」
+/// 与「网格瓦片宽逐位相等」变红。
 void main() {
   setUpAll(() {
     // Pref 静态箱首次访问时从 GStorage 取值（Grid.smallCardWidth 读 Pref）。
