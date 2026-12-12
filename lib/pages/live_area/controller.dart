@@ -30,7 +30,7 @@ TabController ensureTabController(
   }
   return TabController(
     length: length,
-    initialIndex: initialIndex,
+    initialIndex: initialIndex ?? 0,
     vsync: vsync,
   );
 }
