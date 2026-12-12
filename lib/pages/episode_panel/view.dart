@@ -803,8 +803,8 @@ class EpisodeToolbarAction {
 /// 上游固定 36 dp 图标且无间距：侧栏（`_isSidePanel`）padding 6×2 + 6×36
 /// = 228 dp，侧栏宽 ≤228 dp 时余量 0，实测三分栏档（横向 660 dp ÷ 3 ≈ 216）
 /// 直接溢出。收敛做法：
-/// - 图标占位读 [AppMetrics]（紧凑档 32），间距取 [AppMetrics.minCenterDistance]
-///   减占位宽，保证相邻中心距 ≥ 44 dp；
+/// - 图标占位读 [AppMetrics]（紧凑档 32），相邻中心距由
+///   [AppMetrics.gapForCenterDistance] 保证 ≥44 dp；
 /// - 标题 [Expanded] + ellipsis，剩余宽度优先让给按钮；
 /// - 直出个数按可用宽算，放不下的入口收进「更多」菜单（不横向滚动）。
 class EpisodeToolbar extends StatelessWidget {
@@ -830,7 +830,7 @@ class EpisodeToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final buttonWidth = AppMetrics.iconButton(context);
-    final gap = AppMetrics.minCenterDistance - buttonWidth;
+    final gap = AppMetrics.gapForCenterDistance(context);
     final padding = isSidePanel
         ? AppMetrics.spaceS(context)
         : AppMetrics.spaceM(context);

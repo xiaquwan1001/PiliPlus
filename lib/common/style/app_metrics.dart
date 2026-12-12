@@ -12,9 +12,9 @@ import 'package:piliplusplus/utils/compact_layout.dart' as compact_layout;
 /// 用户裁定；`test/metrics/interaction_scale_test.dart` 有源码层断言），
 /// 也不得出现被禁的字面量（见同测试对 toolbar_icon_button 的断言）。
 abstract final class AppMetrics {
-  /// 紧凑档判据：复用 L-scale lane 的唯一实现
-  /// `lib/utils/compact_layout.dart`（有效宽 < 320 dp，且支持「紧凑模式」
-  /// 三态 override）。本地不再另写 `width < 320` 判据，避免口径分叉。
+  /// 紧凑档判据：唯一实现在 `lib/utils/compact_layout.dart`（有效宽小于
+  /// `compactWidthThreshold`，且支持「紧凑模式」三态 override）。本文件只转发，
+  /// 不保留判据副本。
   static bool isCompactLayout(BuildContext context) =>
       compact_layout.isCompactLayout(context);
 
@@ -52,4 +52,13 @@ abstract final class AppMetrics {
   /// 相邻可点中心的最小距离：≥44 dp（M3 「不得小于 48 的一半 + 相邻间距」的
   /// 工程折中；配合 36/32 的占位宽，实际中心距 = 占位宽 + 间隙）。
   static const double minCenterDistance = 44;
+
+  /// 让相邻两项的中心距恰好达到 [minCenterDistance] 的间隙。
+  ///
+  /// 相邻两项的横向占位都是 [iconButton]，中心距 = 占位宽 + 间隙，因此
+  /// 间隙 = [minCenterDistance] - [iconButton]（常规 8 / 紧凑 12）。行宽预算
+  /// 一律写成 `n * iconButton(context) + (n - 1) * gapForCenterDistance(context)`，
+  /// 别再手写 8/12/44 的字面量。
+  static double gapForCenterDistance(BuildContext context) =>
+      minCenterDistance - iconButton(context);
 }

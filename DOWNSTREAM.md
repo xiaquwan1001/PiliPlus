@@ -191,6 +191,21 @@
 回归：`test/pages/ui_compact_rows_test.dart`（`uiScale ∈ {1.0,1.15}` × 硬件宽 {300,360}，
 另加 textScale 2.0）；实现分支 `audit/b12-ui4`（本批 `fix(ui):` 提交）。
 
+#### 排版 token 收尾 + B10 360 dp 全直出（Batch13 L-ui5）
+
+- **判据单一来源**：`AppMetrics.isCompactLayout` 只转发 `lib/utils/compact_layout.dart`
+  （不再保留 `<320` 判据副本与过时注释），「紧凑模式」三态 override 行为逐位不变。
+- **新派生 token**：`AppMetrics.gapForCenterDistance(context) = minCenterDistance - iconButton`
+  （常规 8 / 紧凑 12），相邻可点中心距恒 ≥44 dp；B10/B11 的行宽预算统一读它，
+  不再各自手写算式。
+- **用户可见**：未登录「我的页」AppBar 在 **360 dp 常规档**下 7 个入口全部直出，
+  不再出「更多」菜单（360 = 左侧 BackButton 预算 56 + 7×44 − 8 + 远端留白 4）；
+  300 dp 紧凑档（真机 300 dp × 缩放 1.15 ⇒ 有效宽 ≈261 dp）仍按预算收编。
+  选集面板侧栏 216 dp 档余量 ≥2 dp（原来精确贴合）。
+- 回归：`test/pages/ui_compact_rows_test.dart` 的 (360,1.0) 用例改为「7 入口全直出 +
+  相邻中心距 ≥44 dp」、216 dp 用例加余量断言；新增 `test/metrics/app_metrics_gap_test.dart`。
+  实现分支 `audit/b13-ui5`。
+
 ## 4. 验证与门禁
 
 | 门 | 入口 | 当前结果 |
