@@ -1,3 +1,4 @@
+import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:flutter/widgets.dart' show BuildContext, MediaQuery;
 
 /// 紧凑布局判定的有效宽阈值（单位 dp）。
@@ -9,5 +10,11 @@ import 'package:flutter/widgets.dart' show BuildContext, MediaQuery;
 const double compactWidthThreshold = 320.0;
 
 /// 有效宽是否落入紧凑档（< [compactWidthThreshold]）。
-bool isCompactLayout(BuildContext context) =>
-    MediaQuery.sizeOf(context).width < compactWidthThreshold;
+///
+/// Batch11 M2：支持「紧凑模式」三态 override（`Pref.compactMode`，`bool?`）：
+/// null=自动（按阈值判定）/ true=强制紧凑 / false=强制常规。自动档阈值不变。
+bool isCompactLayout(BuildContext context) {
+  final bool? forced = Pref.compactMode;
+  if (forced != null) return forced;
+  return MediaQuery.sizeOf(context).width < compactWidthThreshold;
+}

@@ -267,13 +267,11 @@ abstract final class Pref {
     if (list == null || list.length != SegmentType.values.length) {
       return SegmentType.values.map((i) => i.color).toList();
     }
-    return SegmentType.values.map(
-      (item) {
-        final String e = list[item.index];
-        final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
-        return color != null ? Color(color) : item.color;
-      },
-    ).toList();
+    return SegmentType.values.map((item) {
+      final String e = list[item.index];
+      final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
+      return color != null ? Color(color) : item.color;
+    }).toList();
   }
 
   static bool get feedBackEnable =>
@@ -313,11 +311,20 @@ abstract final class Pref {
   static int get previewQ =>
       _setting.get(SettingBoxKey.previewQuality, defaultValue: 100);
 
+  /// 小卡片宽度：新 key `smallCardWidth` 优先；老用户只有旧 key
+  /// `recommendCardWidth` 时**只读回退**（不回写），都为空才用默认 240。
+  /// （Batch11 M2：`recommendCardWidth` 已并入本项，保留读取兼容）
   static double get smallCardWidth =>
-      _setting.get(SettingBoxKey.smallCardWidth, defaultValue: 240.0);
+      _setting.get(SettingBoxKey.smallCardWidth) ??
+      _setting.get(SettingBoxKey.recommendCardWidth) ??
+      240.0;
 
   static double get recommendCardWidth =>
       _setting.get(SettingBoxKey.recommendCardWidth, defaultValue: 240.0);
+
+  /// 紧凑模式三态：null=自动（按有效宽 <320dp）/ true=强制紧凑 /
+  /// false=强制常规。箱内无该 key 时返回 null，不得当作 false。
+  static bool? get compactMode => _setting.get(SettingBoxKey.compactMode);
 
   static UpPanelPosition get upPanelPosition => _atIndex(
     _setting.get(SettingBoxKey.upPanelPosition),
@@ -470,9 +477,8 @@ abstract final class Pref {
   static String get blockUserID {
     String? blockUserID = _setting.get(SettingBoxKey.blockUserID);
     if (blockUserID == null || blockUserID.isEmpty) {
-      blockUserID = Digest(
-        List.generate(16, (_) => Utils.random.nextInt(256)),
-      ).toString();
+      blockUserID = Digest(List.generate(16, (_) => Utils.random.nextInt(256)))
+          .toString();
       _setting.put(SettingBoxKey.blockUserID, blockUserID);
     }
     return blockUserID;
@@ -829,7 +835,10 @@ abstract final class Pref {
   /// 读取时 clamp 到 `[min, 该硬件宽下的 max]`（保证有效宽 ≥260 dp；存量越界值
   /// 如 2.0 在读路径收口，不强行改写 Hive；写回由设置页保存时发生）。
   static double get uiScale => DeviceUtils.clampUiScale(
-    _setting.get(SettingBoxKey.uiScale, defaultValue: DeviceUtils.defaultUiScale),
+    _setting.get(
+      SettingBoxKey.uiScale,
+      defaultValue: DeviceUtils.defaultUiScale,
+    ),
     DeviceUtils.size.width,
   );
 
@@ -1151,7 +1160,10 @@ abstract final class Pref {
       if (width is num && height is num) {
         final w = width.toDouble();
         final h = height.toDouble();
-        if (w.isFinite && h.isFinite && _isSaneWindowSide(w) && _isSaneWindowSide(h)) {
+        if (w.isFinite &&
+            h.isFinite &&
+            _isSaneWindowSide(w) &&
+            _isSaneWindowSide(h)) {
           return Size(w, h);
         }
       }
@@ -1159,8 +1171,7 @@ abstract final class Pref {
     return const Size(1180.0, 720.0);
   }
 
-  static bool _isSaneWindowSide(double value) =>
-      value >= 200 && value <= 20000;
+  static bool _isSaneWindowSide(double value) => value >= 200 && value <= 20000;
 
   /// 窗口位置：同 [windowSize]，坏值回 null（由 `calcWindowPosition` 取默认居中）。
   static List<double>? get windowPosition {

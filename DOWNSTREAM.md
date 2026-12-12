@@ -141,6 +141,20 @@
 - **紧凑布局判据**：`lib/utils/compact_layout.dart`，`isCompactLayout(context) =
   MediaQuery.sizeOf(context).width < 320.0`（有效宽阈值 320 dp：261 dp 必须紧凑，360 dp 正常，320 本身算正常档）。
   页面应用该判据在 UI-4 及下一批 lane 落地。
+
+#### 「界面缩放」改义「内容缩放」+ 紧凑模式三态开关（Batch11 M2）
+
+- **语义重定义（key 不变，无迁移）**：`Pref.uiScale` 的设置项标题由「界面缩放」改为
+  「内容缩放」，副标题明确「只改内容（封面/正文/卡片）的观感缩放，不改变交互控件尺寸；
+  上限保证有效宽 ≥260 dp」。key 仍为 `uiScale`，存量用户无感知、无需迁移。
+- **紧凑模式三态开关**：新增 `SettingBoxKey.compactMode`（`bool?`：null=自动 /
+  true=强制紧凑 / false=强制常规）。`isCompactLayout` 先读强制档再走自动档
+  （阈值 320 dp 不变）；设置页三选一，选「自动」时**删 key**（箱内无值 = null，
+  不得写成 false）。
+- **设置合并**：「推荐卡片宽度」（`recommendCardWidth`，仅 `rcmd/view.dart` 一处使用）
+  并入「列表宽度限制」（`smallCardWidth`）。读路径：新 key 优先 → 旧 key 只读回退
+  （不回写，保老用户不回默认 240）→ 默认 240；写路径只写新 key，旧 key 不再写入。
+  `rcmd/view.dart` 与 `Grid.smallCardWidth` 同源。
 - 本条目实现 commit：`befaf019e`…`e591e6c04`（分支 `audit/b10-scale`，正向 CI 绿 run `48924675494`，959 tests passed）。
 
 ## 4. 验证与门禁
