@@ -471,7 +471,7 @@ void _showUiScaleDialog(
   BuildContext context,
   VoidCallback setState,
 ) {
-  final minUiScale = DeviceUtils.minSupportedUiScale;
+  const minUiScale = DeviceUtils.minSupportedUiScale;
   final maxUiScale = DeviceUtils.maxUiScaleFor(DeviceUtils.size.width);
   final hintText =
       '${minUiScale.toStringAsFixed(2)} - ${maxUiScale.toStringAsFixed(2)}';
