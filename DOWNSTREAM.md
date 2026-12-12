@@ -152,6 +152,8 @@
 - **语义重定义（key 不变，无迁移）**：`Pref.uiScale` 的设置项标题由「界面缩放」改为
   「内容缩放」，副标题明确「只改内容（封面/正文/卡片）的观感缩放，不改变交互控件尺寸；
   上限保证有效宽 ≥260 dp」。key 仍为 `uiScale`，存量用户无感知、无需迁移。
+  **注（Batch13 起）**：卡片尺寸改由「列表宽度（dp）限制」负责，内容缩放不再管卡片，
+  副标题中「卡片」二字属旧口径（见下方案 A 末尾）。
 - **紧凑模式三态开关**：新增 `SettingBoxKey.compactMode`（`bool?`：null=自动 /
   true=强制紧凑 / false=强制常规）。`isCompactLayout` 先读强制档再走自动档
   （阈值 320 dp 不变）；设置页三选一，选「自动」时**删 key**（箱内无值 = null，
@@ -187,6 +189,12 @@
   「`lib/pages/**` 不得出现 `* uiScale`」的源码层断言。
 - **不变项**：`DeviceUtils.clampUiScale`（「有效宽 ≥ 260 dp」判据）本批**不动**——放宽上限
   属独立裁定项，避免与本改动连锁 red。
+- **卡片尺寸不跟内容缩放（2026-12-12 用户裁定）**：视频卡片的大小已由设置里
+  「列表宽度（dp）限制」直接控制（`Pref.smallCardWidth` → `Grid.smallCardWidth`，
+  `rcmd/view.dart:79` 的 `maxCrossAxisExtent`；横向卡 delegate 用 `×2` 并带
+  `videoCardHMinWidth` 下限，共 27 文件 46 处），与内容缩放语义重叠。
+  ⇒ **不给卡片接 `ContentScaler`**，保持卡片尺寸只由「列表宽度」改；两套控件共用会
+  变成双重缩放（用户在两个设置间互相抵消）。
 
 #### Batch12 审计残余（B1-10 / B3-14 / F3-12 / 动态瀑布流）
 
