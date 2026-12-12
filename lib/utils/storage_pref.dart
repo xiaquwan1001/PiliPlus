@@ -826,10 +826,16 @@ abstract final class Pref {
   static double get defaultTextScale =>
       _setting.get(SettingBoxKey.defaultTextScale, defaultValue: 1.0);
 
-  static double get uiScale => _setting.get(
-    SettingBoxKey.uiScale,
-    defaultValue: DeviceUtils.defaultUiScale,
-  );
+  /// 读取时 clamp 到布局门禁覆盖的 `[min, max]`（存量 2.0 的用户读出来即 1.5，
+  /// 不强行改写 Hive；写回由设置页保存时发生）。
+  static double get uiScale =>
+      _setting.get(
+        SettingBoxKey.uiScale,
+        defaultValue: DeviceUtils.defaultUiScale,
+      ).clamp(
+        DeviceUtils.minSupportedUiScale,
+        DeviceUtils.maxSupportedUiScale,
+      ).toDouble();
 
   static bool get dynamicsWaterfallFlow => _setting.get(
     SettingBoxKey.dynamicsWaterfallFlow,

@@ -103,7 +103,8 @@ List<SettingsModel> get styleSettings => [
   ),
   NormalModel(
     title: '界面缩放',
-    getSubtitle: () => '当前缩放比例：${Pref.uiScale.toStringAsFixed(2)}',
+    getSubtitle: () =>
+        '当前缩放比例：${Pref.uiScale.toStringAsFixed(2)}（缩放上限受布局适配限制）',
     leading: const Icon(Icons.zoom_in_outlined),
     onTap: _showUiScaleDialog,
   ),
@@ -465,8 +466,10 @@ void _showUiScaleDialog(
   BuildContext context,
   VoidCallback setState,
 ) {
-  const minUiScale = 0.5;
-  const maxUiScale = 2.0;
+  final minUiScale = DeviceUtils.minSupportedUiScale;
+  final maxUiScale = DeviceUtils.maxSupportedUiScale;
+  final hintText =
+      '${minUiScale.toStringAsFixed(2)} - ${maxUiScale.toStringAsFixed(2)}';
 
   double uiScale = Pref.uiScale;
   final textController = TextEditingController(
@@ -504,10 +507,11 @@ void _showUiScaleDialog(
                 LengthLimitingTextInputFormatter(4),
                 FilteringTextInputFormatter.allow(RegExp(r'[\d.]+')),
               ],
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: '缩放比例',
-                hintText: '0.50 - 2.00',
-                border: OutlineInputBorder(),
+                hintText: hintText,
+                helperText: '缩放上限受布局适配限制',
+                border: const OutlineInputBorder(),
               ),
               onChanged: (value) {
                 final parsed = double.tryParse(value);
