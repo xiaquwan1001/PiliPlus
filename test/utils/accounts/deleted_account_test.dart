@@ -7,6 +7,8 @@ import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 
+import '../fake_box.dart';
+
 LoginAccount _account() => LoginAccount(
   BiliCookieJar.fromJson({
     'DedeUserID': '123',
@@ -23,6 +25,11 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('piliplus-account-test-');
     Hive.init(tempDir.path);
     GStorage.regAdapter();
+    // `LoginAccountAdapter.write` 会经 `LoginAccount.buvid` 读 `Pref.buvid`，
+    // 后者走 `GStorage.setting` 静态箱：不注入就是 `LateInitializationError`
+    // （Batch15 前本文件在 main 上 2 例全红）。
+    GStorage.setting = FakeBox<dynamic>('setting');
+    GStorage.localCache = FakeBox<dynamic>('localCache');
     Accounts.account = await Hive.openBox<LoginAccount>('account');
   });
 
