@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 
 /// 交互层设计 token：间距 / 图标 / 图标按钮尺寸 / 触控靶。
 ///
-/// 定位（Batch11 方案 B）：`uiScale` 是 binding 层的全局 dpr 变换，交互控件
-/// 若仍写死 36 dp，在窄有效宽（如 300 dp 机开 1.15 缩放 ⇒ 有效宽 ≈261 dp）
+/// 定位（Batch11 方案 B）：界面缩放是 binding 层的全局 dpr 变换，交互控件
+/// 若写死固定 dp，在窄有效宽（如 300 dp 机开 1.15 缩放 ⇒ 有效宽 ≈261 dp）
 /// 下必然溢出。因此交互层的「间距/图标/图标按钮」改为按**紧凑档**取值，
 /// 让交互层随有效宽自动收紧——与缩放彻底解耦。
 ///
-/// 硬约束：本文件**不得**读取 `Pref.uiScale`（交互控件不随缩放变化，用户裁定；
-/// `test/metrics/interaction_scale_test.dart` 有源码层断言）。
+/// 硬约束：本文件**不得**读取偏好里的界面缩放值（交互控件不随缩放变化，
+/// 用户裁定；`test/metrics/interaction_scale_test.dart` 有源码层断言），
+/// 也不得出现被禁的字面量（见同测试对 toolbar_icon_button 的断言）。
 abstract final class AppMetrics {
   /// 紧凑档判据：有效宽 < 320 dp（2026-12 Batch11 M1 时的局部实现）。
   ///
