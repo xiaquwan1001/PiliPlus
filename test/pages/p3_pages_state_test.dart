@@ -55,7 +55,7 @@ class _FakeEmote extends LiveEmotePanelController {
 }
 
 /// 旧的 controller 必须已 dispose：二次 dispose 会抛 FlutterError。
-final Matcher alreadyDisposed = throwsA(isA<FlutterError>());
+final Matcher alreadyDisposed = throwsStateError;
 
 void main() {
   setUp(() {
