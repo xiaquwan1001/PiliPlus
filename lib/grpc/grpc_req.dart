@@ -156,9 +156,9 @@ abstract final class GrpcReq {
       );
     }
 
-    if (response.data case final Map map) {
-      return Error(map['message']);
-    }
+    // 响应体是 bytes（`options.responseType`），只剩「服务端把错误编进 details-bin」
+    // 与「响应根本不是 gRPC 帧」两种形态；旧实现里 `Request().post` 会把 DioException
+    // 折成 Map 伪 Response，那条路径已被上面的 `on DioException` 接管。
 
     // 状态头一律用多值头安全的 [singleHeaderValue] 取，且整个判定都待在 try 里：
     // `Headers.value` 在多值头时抛异常，抛出点若在 try 外，Future 会以裸异常结束
@@ -168,9 +168,10 @@ abstract final class GrpcReq {
       if (status == '0') {
         final data = response.data;
         if (data is Uint8List) {
-          return isolate && data.length > _isolateSize
-              ? compute(_parse, (data, grpcParser))
-              : _parse((data, grpcParser));
+          if (isolate && data.length > _isolateSize) {
+            return await compute(_parse, (data, grpcParser));
+          }
+          return _parse((data, grpcParser));
         } else {
           return Error('grpc: ${data.runtimeType} is not Uint8List');
         }
