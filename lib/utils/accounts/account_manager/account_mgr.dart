@@ -1,6 +1,7 @@
 // edit from package:dio_cookie_manager
 import 'dart:io';
 
+import 'package:piliplusplus/common/widgets/app_toast.dart';
 import 'package:piliplusplus/http/api.dart';
 import 'package:piliplusplus/http/constants.dart';
 import 'package:piliplusplus/models/common/account_type.dart';
@@ -15,7 +16,6 @@ import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 final _setCookieReg = RegExp('(?<=)(,)(?=[^;]+?=)');
@@ -187,7 +187,9 @@ class AccountManager extends Interceptor {
         (url.contains('skipSegments') && err.requestOptions.method == 'GET')) {
       // skip
     } else {
-      dioError(err).then((res) => SmartDialog.showToast(res + url));
+      // 启动早期 `SmartDialog` 还没建好 Overlay（`contextToast` 是 late 字段），
+      // 直接 showToast 会抛 LateInitializationError 并丢掉提示 —— 交给守卫延迟投递。
+      dioError(err).then((res) => AppToast.showWhenReady(res + url));
     }
   }
 
