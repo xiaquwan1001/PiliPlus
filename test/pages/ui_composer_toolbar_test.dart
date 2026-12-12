@@ -3,9 +3,11 @@ import 'package:PiliPlus/main.dart';
 // 生产 view.dart 走 material_ui 的 FilledButton（非 flutter/material 同名类）。
 import 'package:material_ui/material_ui.dart' as mui;
 import 'package:PiliPlus/pages/video/reply_new/view.dart';
+import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:hive_ce/hive.dart';
 
 /// UIAUDIT-A A1 / UIAUDIT-B B01：评论输入器工具条（分档收敛）。
 ///
@@ -26,6 +28,14 @@ import 'package:get/get.dart';
 /// 阴性对照（nc/b10-ui1-1）：去掉 ComposerToolbarRow 的分档（回到无 Flexible
 /// 的裸 Row，6×36 图标 + 8 间隙）→ (300,1.0) RenderFlex overflow，本文件变红。
 void main() {
+  setUpAll(() {
+    // Batch11 M2：ToolbarIconButton → AppMetrics → isCompactLayout 现在读
+    // Pref.compactMode；Pref 静态箱首次访问时从 GStorage 取值，必须先注入。
+    GStorage.setting = _FakeBox<dynamic>('setting');
+    GStorage.video = _FakeBox<dynamic>('video');
+    GStorage.localCache = _FakeBox<dynamic>('localCache');
+  });
+
   final enablePublish = true.obs;
   var publishCalls = 0;
   var uiScale = 1.0;
@@ -148,4 +158,35 @@ void main() {
     expect(buttonRect.right, lessThanOrEqualTo(360 + 0.5),
         reason: '宽档 360：发送按钮应在屏内');
   });
+}
+
+/// 只实现读路径用到的 `Box` API；其余成员直接炸。
+class _FakeBox<T> implements Box<T> {
+  _FakeBox(this.name);
+
+  @override
+  final String name;
+
+  final Map<dynamic, T> data = {};
+
+  @override
+  bool containsKey(dynamic key) => data.containsKey(key);
+
+  @override
+  T? get(dynamic key, {T? defaultValue}) =>
+      data.containsKey(key) ? data[key] : defaultValue;
+
+  @override
+  Future<void> put(dynamic key, T value) async {
+    data[key] = value;
+  }
+
+  @override
+  Future<void> delete(dynamic key) async {
+    data.remove(key);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('_FakeBox.${invocation.memberName} 未实现');
 }
