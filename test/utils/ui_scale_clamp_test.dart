@@ -43,7 +43,7 @@ void main() {
 
   group('maxUiScaleFor 三种屏（相对上限口径）', () {
     test('硬件宽 300 dp ⇒ 上限 ≈1.15（300/260）', () {
-      expect(DeviceUtils.maxUiScaleFor(300), moreOrLessEquals(1.15, eps: 0.01));
+      expect(DeviceUtils.maxUiScaleFor(300), moreOrLessEquals(1.15, epsilon: 0.01));
       expect(
         DeviceUtils.maxUiScaleFor(300),
         300 / DeviceUtils.minEffectiveWidth,
@@ -51,7 +51,7 @@ void main() {
     });
 
     test('硬件宽 360 dp ⇒ 上限 ≈1.38（360/260）', () {
-      expect(DeviceUtils.maxUiScaleFor(360), moreOrLessEquals(1.38, eps: 0.01));
+      expect(DeviceUtils.maxUiScaleFor(360), moreOrLessEquals(1.38, epsilon: 0.01));
       expect(
         DeviceUtils.maxUiScaleFor(360),
         360 / DeviceUtils.minEffectiveWidth,
@@ -64,7 +64,7 @@ void main() {
     });
 
     test('clampUiScale 接受 width 注入（不与 DeviceUtils.size 硬耦合）', () {
-      expect(DeviceUtils.clampUiScale(2.0, 300), moreOrLessEquals(1.15, eps: 0.01));
+      expect(DeviceUtils.clampUiScale(2.0, 300), moreOrLessEquals(1.15, epsilon: 0.01));
       expect(DeviceUtils.clampUiScale(0.4, 300), 0.5);
       expect(DeviceUtils.clampUiScale(1.15, 360), 1.15);
     });
@@ -83,7 +83,7 @@ void main() {
       // `setting.put` 是真异步 IO，必须经 runAsync 送出 FakeAsync 区。
       await tester.runAsync(() => setting.put(SettingBoxKey.uiScale, 2.0));
       expect(Pref.uiScale, DeviceUtils.maxUiScaleFor(300));
-      expect(Pref.uiScale, moreOrLessEquals(1.15, eps: 0.01));
+      expect(Pref.uiScale, moreOrLessEquals(1.15, epsilon: 0.01));
     });
 
     testWidgets('存 1.5 ⇒ 读 1.15（同屏相对上限压过矩阵最高档）', (tester) async {
