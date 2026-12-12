@@ -22,11 +22,11 @@ mixin GridMixin {
 abstract final class Grid {
   /// 小卡片瓦片基准宽度（dp）。
   ///
-  /// 两档语义（F3-13）：主页推荐流用 `Pref.recommendCardWidth`，其余列表页
-  /// 用本值。此前是 `static final` 快照，进程内永不更新，设置页改完后必须
-  /// 重启才生效；现改为惰性读 `Pref`：delegate 在页面 build 时构造，
-  /// `GridMixin.gridDelegate` 是 `late final`（每页实例一份）⇒ 改动后
-  /// **重新进入页面**即生效，无需重启；已停留的页面保持旧布局。
+  /// 单一来源（Batch11 M2）：原「主页推荐流宽度」`recommendCardWidth` 已并入
+  /// 本项（`rcmd/view.dart` 也读本值）；旧 key 保留只读回退（见
+  /// `Pref.smallCardWidth`），不再写入。惰性读 `Pref`：delegate 在页面
+  /// build 时构造，`GridMixin.gridDelegate` 是 `late final`（每页实例一份）
+  /// ⇒ 改动后**重新进入页面**即生效，无需重启；已停留的页面保持旧布局。
   static double get smallCardWidth => Pref.smallCardWidth;
 
   /// 水平卡片左侧封面宽度由瓦片高度决定（`VideoCardH` 里是固定 16:10 的

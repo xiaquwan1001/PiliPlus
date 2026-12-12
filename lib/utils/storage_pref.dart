@@ -313,11 +313,20 @@ abstract final class Pref {
   static int get previewQ =>
       _setting.get(SettingBoxKey.previewQuality, defaultValue: 100);
 
+  /// 小卡片宽度：新 key `smallCardWidth` 优先；老用户只有旧 key
+  /// `recommendCardWidth` 时**只读回退**（不回写），都为空才用默认 240。
+  /// （Batch11 M2：`recommendCardWidth` 已并入本项，保留读取兼容）
   static double get smallCardWidth =>
-      _setting.get(SettingBoxKey.smallCardWidth, defaultValue: 240.0);
+      _setting.get(SettingBoxKey.smallCardWidth) ??
+      _setting.get(SettingBoxKey.recommendCardWidth) ??
+      240.0;
 
   static double get recommendCardWidth =>
       _setting.get(SettingBoxKey.recommendCardWidth, defaultValue: 240.0);
+
+  /// 紧凑模式三态：null=自动（按有效宽 <320dp）/ true=强制紧凑 /
+  /// false=强制常规。箱内无该 key 时返回 null，不得当作 false。
+  static bool? get compactMode => _setting.get(SettingBoxKey.compactMode);
 
   static UpPanelPosition get upPanelPosition => _atIndex(
     _setting.get(SettingBoxKey.upPanelPosition),
