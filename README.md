@@ -28,9 +28,15 @@
 <br/>
 
 > **Pili++ 是基于 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的独立分支**（仓库 [`xiaquwan1001/PiliPlusPlus`](https://github.com/xiaquwan1001/PiliPlusPlus)；GitHub 仓库名不允许 `+`，项目名与仓库名不同）。
-> 在上游 2.2.1 基础上，本分支包含上游逻辑缺陷修复（P0/P1 均带回归测试）、Linux/arm64 桌面适配与主题语义修正，改动清单见 [`DOWNSTREAM.md`](DOWNSTREAM.md)，上游缺陷清单见 [`docs/UPSTREAM-BUGS.md`](docs/UPSTREAM-BUGS.md)，构建产物见 [Releases](https://github.com/xiaquwan1001/PiliPlusPlus/releases)。
+> 本仓原名 `xiaquwan1001/PiliPlus`（PiliPlus 的 fork），2026-12-12 更名为 **Pili++**，作为下游改动的长期维护主线。在上游 2.2.1 基础上，本分支包含上游逻辑缺陷修复（P0/P1 均带回归测试）、Linux/arm64 桌面适配与主题语义修正；改动清单见 [`DOWNSTREAM.md`](DOWNSTREAM.md)，上游缺陷清单见 [`docs/UPSTREAM-BUGS.md`](docs/UPSTREAM-BUGS.md)，构建产物见 [Releases](https://github.com/xiaquwan1001/PiliPlusPlus/releases)。
 >
-> 上游（[PiliNara](https://github.com/Starfallan/PiliNara)）已明确暂不维护 Linux/arm64 平台，也不接收这边大部分功能性改动（[#498](https://github.com/Starfallan/PiliNara/issues/498)、[#519](https://github.com/Starfallan/PiliNara/issues/519) 以 NOT_PLANNED 关闭，之前提交的 PR 已撤回/关闭），因此本分支不再向上游投改动，改为独立维护自己的 `main`，按需发布 Release。上游作者与 PiliNara 的工作是这一切的基础，在此致谢。
+> 上游（[PiliNara](https://github.com/Starfallan/PiliNara)）评估后决定主线不提供 Linux arm64 官方支持——作者手头没有 arm64 Linux 设备，无法在发版前做真机验证，也不便长期维护平台专属问题（[#498](https://github.com/Starfallan/PiliNara/issues/498)、[#499](https://github.com/Starfallan/PiliNara/pull/499)）。上游已同意以与「鸿蒙版」相同的形式，在其 README 中加上指向本仓的一行说明，方便有需要的用户直接过来获取 Linux/arm64 构建。因此本分支不再向上游投平台/功能性改动，独立维护自己的 `main` 并按需发布 Release。上游作者与 PiliNara 的工作是这一切的基础，在此致谢。
+
+## 下载
+
+- **Linux/arm64**：从 [Releases](https://github.com/xiaquwan1001/PiliPlusPlus/releases) 下载 `PiliPlus_linux_<版本>_arm64.deb`，或使用 `tar.gz` 包；
+- **Android**：同一 Releases 页面下载 `PiliPlus_android_<版本>_arm64-v8a.apk`；
+- 其余平台（Windows/macOS/iOS/x64 Linux）可克隆本仓或上游源码自行构建。
 
 ## 适配平台
 

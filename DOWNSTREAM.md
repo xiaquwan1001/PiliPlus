@@ -1,7 +1,7 @@
 # 本仓改动总览（Pili++，独立分支 `xiaquwan1001/PiliPlusPlus`）
 
 > 本仓原名 `xiaquwan1001/PiliPlus`（PiliPlus 的 fork），2026-12-12 改名为 **Pili++**（GitHub 仓库名不允许 `+`，slug 用 `PiliPlusPlus`）。
-> 上游（PiliNara）已明确暂不维护 Linux/arm64 平台、不接收大部分功能性改动，因此本仓自 2026-12 起不再向上游提改动，独立维护自己的 `main`。
+> 上游（PiliNara）评估后决定主线不提供 Linux arm64 官方支持（作者无 arm64 Linux 设备，无法发版前验证），并已同意在其 README 中以「鸿蒙版」同样形式加上指向本仓的一行说明作为引流（[#498](https://github.com/Starfallan/PiliNara/issues/498)、[#499](https://github.com/Starfallan/PiliNara/pull/499)）。因此本仓自 2026-12 起不再向上游提改动，独立维护自己的 `main`。
 
 > 基线：上游 `bggRGjQaUbCoE/PiliPlus` `main` @ `217fb54f5`（Release 2.2.1，2026-11-14）。
 > 本文件描述**相对该基线**的全部下游改动；数字可用 `git diff --shortstat 217fb54f5..HEAD` 复算。

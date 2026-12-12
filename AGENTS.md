@@ -6,7 +6,7 @@
 ## 远端与分支策略
 
 - `origin` = 本仓 **`xiaquwan1001/PiliPlusPlus`**（2026-12-12 由 `xiaquwan1001/PiliPlus` 改名；fetch HTTPS、push SSH）；`ustc` = `git.ustc.edu.cn/xqh/PiliPlus` 镜像（改名前的旧名，尚未同步改名）。
-- **本仓不再向上游提交改动**：上游已明确不维护 Linux/arm64、不接收这类功能性改动（PiliNara #498/#519 NOT_PLANNED，PR 已撤回）。`main` 是自维护主线，改动只在本仓评审与 CI。
+- **本仓不再向上游提交改动**：上游已明确不维护 Linux/arm64（作者无 arm64 Linux 设备），并已同意在其 README 中以「鸿蒙版」同样形式加一行指向本仓作为引流（PiliNara #498/#499）。`main` 是自维护主线，改动只在本仓评审与 CI。
 - 上游作者仓**没有** remote，要读上游就用 `gh`/API，别指望 `git fetch` 拿到上游新提交。
 - 推送一律 `git-dual-push <ref>`（先 origin 再 `git-ustc-sync`）；`git-ustc-sync` 按 origin 仓库名推导镜像名 ⇒ 现在会推到 `xqh/PiliPlusPlus`，旧镜像 `xqh/PiliPlus` 保留为归档。
 

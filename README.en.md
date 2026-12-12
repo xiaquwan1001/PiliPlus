@@ -27,13 +27,15 @@
 <br/>
 
 > **Pili++ is an independent branch of [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus)** (repository [`xiaquwan1001/PiliPlusPlus`](https://github.com/xiaquwan1001/PiliPlusPlus); GitHub does not allow `+` in repository names, hence the difference).
-> On top of upstream 2.2.1 it carries upstream logic fixes (P0/P1, each with regression tests), Linux/arm64 desktop support and theme semantics fixes. See [`DOWNSTREAM.md`](DOWNSTREAM.md) for the full change list and [Releases](https://github.com/xiaquwan1001/PiliPlusPlus/releases) for builds.
+> The repo was formerly `xiaquwan1001/PiliPlus` (a PiliPlus fork) and was renamed **Pili++** on 2026-12-12; it is the long-term home for the downstream work. On top of upstream 2.2.1 it carries upstream logic fixes (P0/P1, each with regression tests), Linux/arm64 desktop support and theme semantics fixes. See [`DOWNSTREAM.md`](DOWNSTREAM.md) for the full change list and [Releases](https://github.com/xiaquwan1001/PiliPlusPlus/releases) for builds.
 >
-> Upstream ([PiliNara](https://github.com/Starfallan/PiliNara)) has stated it will not maintain the Linux/arm64 platform and will not take most of these functional changes ([#498](https://github.com/Starfallan/PiliNara/issues/498), [#519](https://github.com/Starfallan/PiliNara/issues/519) were closed as NOT_PLANNED and earlier PRs were retracted/closed). This branch therefore no longer sends changes upstream and is maintained independently on its own `main`. Thanks to the upstream authors and PiliNara — everything here builds on their work.
+> Upstream ([PiliNara](https://github.com/Starfallan/PiliNara)) decided not to provide official Linux arm64 builds: the author has no arm64 Linux device, so release-time verification and platform-specific maintenance are not sustainable ([#498](https://github.com/Starfallan/PiliNara/issues/498), [#499](https://github.com/Starfallan/PiliNara/pull/499)). Upstream agreed to add a one-line pointer to this repository in its README, the same way it links the HarmonyOS build, so users who need Linux/arm64 can get it here. This branch therefore no longer sends platform/functional changes upstream and maintains its own `main` with its own releases. Thanks to the upstream authors and PiliNara — everything here builds on their work.
 
 ## Download
 
-Download a build from [Releases](https://github.com/xiaquwan1001/PiliPlusPlus/releases), or clone the repository and build it locally.
+- **Linux/arm64**: grab `PiliPlus_linux_<version>_arm64.deb` (or the `tar.gz`) from [Releases](https://github.com/xiaquwan1001/PiliPlusPlus/releases).
+- **Android**: `PiliPlus_android_<version>_arm64-v8a.apk` from the same page.
+- Other platforms (Windows/macOS/iOS/x64 Linux): clone this repository or upstream and build locally.
 
 ## Disclaimer
 
