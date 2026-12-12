@@ -628,7 +628,8 @@ class MineHeaderAction {
 ///
 /// 上游未登录态 7 个 IconButton：7×38 + 6×5 + 尾部 16 + 左侧 BackButton 56
 /// = 368 dp > 360 dp；`PlayerBar` 把 right 槽位整体缩放（0.978×）而不是
-/// 裁切，触点随之缩小。300 dp 机缩放 1.15 后有效宽 ≈261，溢出更多。
+/// 裁切，触点随之缩小。300 dp 机在任意界面缩放下布局宽都是 300 dp（方案 A
+/// 起 uiScale 不进布局），溢出更多。
 ///
 /// 收敛做法：入口统一读 [AppMetrics]，相邻中心距由
 /// [AppMetrics.gapForCenterDistance] 保证 ≥44 dp，并按有效宽算出能直出的
@@ -662,7 +663,7 @@ class MineHeaderActions extends StatelessWidget {
     // 4 dp。留白再大 1 dp，360 dp 就必然把一项收进「更多」（B10 残余）。
     final tail = AppMetrics.spaceXs(context);
     // PlayerBar 的 right 槽位按无界宽度布局（超宽时整体缩放），拿不到真实
-    // 约束，所以用 MediaQuery 的有效宽（已除过 uiScale）当预算。
+    // 约束，所以用 MediaQuery 的硬件逻辑宽（方案 A 起不再除以 uiScale）当预算。
     final avail =
         MediaQuery.sizeOf(context).width -
         (showBackBtn ? AppMetrics.targetMin + AppMetrics.spaceS(context) : 0);

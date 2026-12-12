@@ -579,9 +579,11 @@ class MyApp extends StatelessWidget {
 
   /// 历史缩放坐标系下的 MediaQuery 变换（F3-08），**已不在生产路径上**。
   ///
-  /// 方案 A 之后 `_builder` 只用 [contentMediaQuery]；本函数保留是因为
-  /// 多个测试夹具仍用它模拟「硬件宽 ÷ uiScale」的旧像素口径。删它要连同
-  /// 那些夹具一起改，属后续批次。
+  /// 方案 A 之后 `_builder` 只用 [contentMediaQuery]；本函数保留**仅作测试夹具**
+  /// （`b9_startup_padding_test`、`compact_mode_test`、`token_dynamic_card_test`
+  /// 仍用它模拟「硬件宽 ÷ uiScale」的旧像素口径）。新夹具一律用
+  /// `physicalSize = 硬件宽 × uiScale` / `dpr = uiScale` + [contentMediaQuery]，
+  /// 否则泵的是生产里不存在的坐标系。
   @visibleForTesting
   static MediaQueryData scaledMediaQuery(
     MediaQueryData base,

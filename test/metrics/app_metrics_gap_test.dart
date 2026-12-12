@@ -36,21 +36,27 @@ void main() {
   });
 
   /// 在「硬件宽 × 界面缩放」档下读一组 token 读数。
+  ///
+  /// 方案 A 口径：`physicalSize = 硬件宽 × uiScale`、`dpr = uiScale` ⇒ 布局
+  /// 约束 = 硬件宽；MediaQuery 走生产同一函数 [MyApp.contentMediaQuery]
+  /// （不改 `size`）。所以 `hardwareWidth` 就是判据读到的宽度。
   Future<({double iconButton, double gap, bool compact, bool utilCompact})>
   readMetrics(
     WidgetTester tester, {
     required double hardwareWidth,
     required double uiScale,
   }) async {
-    tester.view.physicalSize = Size(hardwareWidth / uiScale, 700);
-    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = Size(hardwareWidth * uiScale, 700 * uiScale);
+    tester.view.devicePixelRatio = uiScale;
     addTearDown(tester.view.reset);
     late ({double iconButton, double gap, bool compact, bool utilCompact}) out;
     await tester.pumpWidget(
       MediaQuery(
-        data: MyApp.scaledMediaQuery(
-          MediaQueryData(size: Size(hardwareWidth, 700), devicePixelRatio: 1.0),
-          uiScale,
+        data: MyApp.contentMediaQuery(
+          MediaQueryData(
+            size: Size(hardwareWidth, 700),
+            devicePixelRatio: uiScale,
+          ),
         ),
         child: Builder(
           builder: (context) {
@@ -141,7 +147,7 @@ void main() {
       expect(m.gap, 12.0);
     });
 
-    testWidgets('false + 261 dp ⇒ 常规 gap 8', (tester) async {
+    testWidgets('false + 300 dp ⇒ 常规 gap 8', (tester) async {
       settingBox.data[SettingBoxKey.compactMode] = false;
       final m = await readMetrics(tester, hardwareWidth: 300, uiScale: 1.15);
       expect(m.compact, isFalse);
