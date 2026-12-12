@@ -5,16 +5,18 @@ import 'package:piliplusplus/utils/storage.dart';
 import 'package:piliplusplus/utils/storage_key.dart';
 import 'package:piliplusplus/utils/storage_pref.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive.dart';
+import 'fake_box.dart';
 
-/// Batch11 M2 —— `recommendCardWidth` 并入 `smallCardWidth`（合并 1 项）。
+/// Batch11 M2 + Batch15 —— `recommendCardWidth` 并入 `smallCardWidth`。
 ///
-/// 读路径：`Pref.smallCardWidth` = 新 key 优先 → 旧 key `recommendCardWidth`
-/// **只读回退**（不回写，保老用户不回默认）→ 默认 240。写路径只写新 key。
+/// 读路径：`Pref.smallCardWidth` 只认新 key，缺省 240；旧 key 由
+/// `Pref.migrateLegacyCardWidth()` 在启动时**一次性搬值并删键**（Batch15 起
+/// 不再做只读回退 —— 回退会让两档语义漂移长期留在代码里）。
 /// `rcmd/view.dart` 与 `Grid.smallCardWidth` 必须同一读取来源。
 ///
 /// 阴性对照（本 lane 另跑）：
-/// - nc/b11-m2-1：删掉旧 key 回退 → 「只存旧 key ⇒ 读 200」变红（读到默认 240）。
+/// - nc/b11-m2-1：删掉旧 key 回退 → 「只存旧 key ⇒ 读 200」变红（读到默认 240）；
+/// - nc/b15-cardwidth：迁移只删旧键不搬值（或搬值时覆盖已有新值）→ 前两条变红。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -30,27 +32,56 @@ void main() {
     setting.data.clear();
   });
 
-  group('Pref.smallCardWidth 四态', () {
-    test('只存旧 key 240，再存新 key 200 ⇒ 新 key 优先读 200', () {
-      setting.data[SettingBoxKey.recommendCardWidth] = 240.0;
+  group('Pref.smallCardWidth 读路径', () {
+    test('只存新 key ⇒ 读新 key', () {
       setting.data[SettingBoxKey.smallCardWidth] = 200.0;
       expect(Pref.smallCardWidth, 200.0);
     });
 
-    test('只存旧 key 200（新 key 无值）⇒ 回退读 200，不回默认', () {
-      setting.data[SettingBoxKey.recommendCardWidth] = 200.0;
-      expect(Pref.smallCardWidth, 200.0, reason: '旧 key 只读回退必须生效');
+    test('都不存 ⇒ 默认 240', () {
+      expect(Pref.smallCardWidth, 240.0);
     });
 
-    test('两个都存 ⇒ 新 key 优先', () {
+    test('旧 key 不再参与读取（迁移前读到默认值）', () {
+      setting.data[SettingBoxKey.recommendCardWidth] = 200.0;
+      expect(
+        Pref.smallCardWidth,
+        240.0,
+        reason: '读路径只认 smallCardWidth；旧 key 由启动迁移搬走',
+      );
+    });
+  });
+
+  group('migrateLegacyCardWidth 一次性迁移', () {
+    test('只存旧 key 200 ⇒ 搬到新 key，旧键被删', () {
+      setting.data[SettingBoxKey.recommendCardWidth] = 200.0;
+      Pref.migrateLegacyCardWidth();
+      expect(setting.data[SettingBoxKey.smallCardWidth], 200.0);
+      expect(setting.data.containsKey(SettingBoxKey.recommendCardWidth), isFalse);
+      expect(Pref.smallCardWidth, 200.0);
+    });
+
+    test('新 key 已有值 ⇒ 不覆盖新值，只删旧键', () {
       setting.data
         ..[SettingBoxKey.recommendCardWidth] = 300.0
         ..[SettingBoxKey.smallCardWidth] = 180.0;
-      expect(Pref.smallCardWidth, 180.0);
+      Pref.migrateLegacyCardWidth();
+      expect(setting.data[SettingBoxKey.smallCardWidth], 180.0);
+      expect(setting.data.containsKey(SettingBoxKey.recommendCardWidth), isFalse);
     });
 
-    test('都不存 ⇒ 默认 240', () {
+    test('都没有 ⇒ 不写任何键（保留默认 240）', () {
+      Pref.migrateLegacyCardWidth();
+      expect(setting.data, isEmpty);
       expect(Pref.smallCardWidth, 240.0);
+    });
+
+    test('幂等：连调两次无副作用', () {
+      setting.data[SettingBoxKey.recommendCardWidth] = 200.0;
+      Pref.migrateLegacyCardWidth();
+      Pref.migrateLegacyCardWidth();
+      expect(setting.data[SettingBoxKey.smallCardWidth], 200.0);
+      expect(setting.data.length, 1);
     });
   });
 
@@ -70,7 +101,7 @@ void main() {
       expect(
         src.contains('recommendCardWidth'),
         isFalse,
-        reason: '旧 key 只保留 Pref 层回退，页面读取点不得引用',
+        reason: '旧 key 只由 Pref.migrateLegacyCardWidth 处理，页面读取点不得引用',
       );
     });
 
@@ -80,7 +111,7 @@ void main() {
       expect(
         src.contains('put(SettingBoxKey.recommendCardWidth'),
         isFalse,
-        reason: '写路径只写 smallCardWidth（旧 key 只读不写）',
+        reason: '写路径只写 smallCardWidth（旧 key 只由启动迁移删除）',
       );
       expect(
         src.contains('DualSliderDialog'),
@@ -89,35 +120,4 @@ void main() {
       );
     });
   });
-}
-
-/// 只实现读路径用到的 `Box` API；其余成员直接炸，避免测试悄悄依赖未实现语义。
-class FakeBox<T> implements Box<T> {
-  FakeBox(this.name);
-
-  @override
-  final String name;
-
-  final Map<dynamic, T> data = {};
-
-  @override
-  bool containsKey(dynamic key) => data.containsKey(key);
-
-  @override
-  T? get(dynamic key, {T? defaultValue}) =>
-      data.containsKey(key) ? data[key] : defaultValue;
-
-  @override
-  Future<void> put(dynamic key, T value) async {
-    data[key] = value;
-  }
-
-  @override
-  Future<void> delete(dynamic key) async {
-    data.remove(key);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }

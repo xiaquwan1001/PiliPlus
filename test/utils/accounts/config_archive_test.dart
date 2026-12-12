@@ -7,7 +7,7 @@ import 'package:piliplusplus/utils/config_archive.dart';
 import 'package:piliplusplus/utils/storage_key.dart';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive.dart';
+import '../fake_box.dart';
 
 /// 构造一个只含 [entries]（名字 -> 内容）的 zip
 Uint8List _buildZip(
@@ -228,71 +228,4 @@ void main() {
       expect(cacheFor(222).values(), isEmpty);
     });
   });
-}
-
-/// SCOPE-A 只允许改两个测试文件，所以 fake 箱各自内联一份（不新增共享 helper）。
-/// 只实现 [ConfigArchive]/[ReplyCache] 用到的 `Box` API，其余成员走
-/// [noSuchMethod] 直接炸，避免测试悄悄依赖未实现的语义。
-class FakeBox<T> implements Box<T> {
-  final Map<dynamic, T> _data = {};
-
-  @override
-  String get name => 'fake';
-
-  @override
-  bool get isOpen => true;
-
-  @override
-  bool get lazy => false;
-
-  @override
-  String? get path => null;
-
-  @override
-  Iterable<dynamic> get keys => _data.keys;
-
-  @override
-  Iterable<T> get values => _data.values;
-
-  @override
-  int get length => _data.length;
-
-  @override
-  bool get isEmpty => _data.isEmpty;
-
-  @override
-  bool get isNotEmpty => _data.isNotEmpty;
-
-  @override
-  bool containsKey(dynamic key) => _data.containsKey(key);
-
-  @override
-  T? get(dynamic key, {T? defaultValue}) =>
-      _data.containsKey(key) ? _data[key] : defaultValue;
-
-  @override
-  Future<void> put(dynamic key, T value) async {
-    _data[key] = value;
-  }
-
-  @override
-  Future<void> putAll(Map<dynamic, T> entries) async {
-    _data.addAll(entries);
-  }
-
-  @override
-  Future<void> delete(dynamic key) async {
-    _data.remove(key);
-  }
-
-  @override
-  Future<int> clear() async {
-    final count = _data.length;
-    _data.clear();
-    return count;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }

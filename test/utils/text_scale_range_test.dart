@@ -5,7 +5,7 @@ import 'package:piliplusplus/main.dart';
 import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive.dart';
+import 'fake_box.dart';
 
 /// Batch14 L-p2：字号缩放区间「单一来源」+ `spaceXs` 常量化的门禁。
 ///
@@ -166,35 +166,4 @@ void main() {
       expect(body.contains('isCompactLayout'), isFalse, reason: '两档同值，不应再读判据');
     });
   });
-}
-
-/// 只实现读路径用到的 `Box` API；其余成员直接炸。
-class FakeBox<T> implements Box<T> {
-  FakeBox(this.name);
-
-  @override
-  final String name;
-
-  final Map<dynamic, T> data = {};
-
-  @override
-  bool containsKey(dynamic key) => data.containsKey(key);
-
-  @override
-  T? get(dynamic key, {T? defaultValue}) =>
-      data.containsKey(key) ? data[key] : defaultValue;
-
-  @override
-  Future<void> put(dynamic key, T value) async {
-    data[key] = value;
-  }
-
-  @override
-  Future<void> delete(dynamic key) async {
-    data.remove(key);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }

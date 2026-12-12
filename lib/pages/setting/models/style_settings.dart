@@ -743,8 +743,8 @@ Future<void> _showCardWidthDialog(
     ),
   );
   if (res != null) {
-    // 只写新 key `smallCardWidth`；旧 key `recommendCardWidth` 保留只读回退，
-    // 不再写入（Batch11 M2：主页推荐流与其他列表页共用本项）。
+    // 只写新 key `smallCardWidth`（Batch15：旧 key `recommendCardWidth` 由
+    // 启动时一次性迁移搬走，读路径已无回退）。
     await GStorage.setting.put(SettingBoxKey.smallCardWidth, res);
     // 宽度是 build 时读 Pref（rcmd/view.dart 与 Grid.smallCardWidth），
     // 无需重启；但已建页面的 gridDelegate 是 late final ⇒ 重进页面生效。

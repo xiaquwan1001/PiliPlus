@@ -558,12 +558,14 @@ class MyApp extends StatelessWidget {
     );
   }
 
-  /// `MyApp._builder` 的 MediaQuery 变换（方案 A）。
+  /// `_builder` 的 MediaQuery 变换（方案 A）。
   ///
-  /// 与已退役的缩放坐标系（`scaledMediaQuery` 的 `size / uiScale`）不同：
-  /// `MediaQuery.size` 就是**硬件逻辑尺寸**，`uiScale` 不再进入任何布局约束。
-  /// 界面缩放改由内容层（`ContentScaleScope` + `ContentScaler`）表达，
-  /// 所以这里只覆盖全局 `textScaler` 与系统栏 `padding`。
+  /// `MediaQuery.size` 就是**硬件逻辑尺寸**，`uiScale` 不再进入任何布局约束：
+  /// 界面缩放改由内容层（`ContentScaleScope` + `ContentScaler`）表达，所以这里
+  /// 只覆盖全局 `textScaler` 与系统栏 `padding`。
+  ///
+  /// Batch15：旧夹具 `scaledMediaQuery`（`size / uiScale` 的退役坐标系）已删除，
+  /// 测试一律用本方法构造生产坐标系。
   @visibleForTesting
   static MediaQueryData contentMediaQuery(
     MediaQueryData base, {
@@ -574,39 +576,6 @@ class MyApp extends StatelessWidget {
       textScaler: textScaler,
       padding: barPadding ?? base.padding,
       viewPadding: barPadding ?? base.viewPadding,
-    );
-  }
-
-  /// 历史缩放坐标系下的 MediaQuery 变换（F3-08），**已不在生产路径上**。
-  ///
-  /// 方案 A 之后 `_builder` 只用 [contentMediaQuery]；本函数保留**仅作测试夹具**
-  /// （`b9_startup_padding_test`、`compact_mode_test`、`token_dynamic_card_test`
-  /// 仍用它模拟「硬件宽 ÷ uiScale」的旧像素口径）。新夹具一律用
-  /// `physicalSize = 硬件宽 × uiScale` / `dpr = uiScale` + [contentMediaQuery]，
-  /// 否则泵的是生产里不存在的坐标系。
-  @visibleForTesting
-  static MediaQueryData scaledMediaQuery(
-    MediaQueryData base,
-    double uiScale, {
-    EdgeInsets? barPadding,
-    TextScaler? textScaler,
-  }) {
-    final padding = barPadding ?? base.padding;
-    final viewPadding = barPadding ?? base.viewPadding;
-    if (uiScale == 1.0) {
-      return base.copyWith(
-        textScaler: textScaler,
-        padding: padding,
-        viewPadding: viewPadding,
-      );
-    }
-    return base.copyWith(
-      textScaler: textScaler,
-      size: base.size / uiScale,
-      padding: padding / uiScale,
-      viewInsets: base.viewInsets / uiScale,
-      viewPadding: viewPadding / uiScale,
-      devicePixelRatio: base.devicePixelRatio * uiScale,
     );
   }
 

@@ -3,7 +3,7 @@ import 'package:piliplusplus/utils/compact_layout.dart';
 import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive.dart';
+import 'fake_box.dart';
 
 /// Batch11 M2：`isCompactLayout` 现在先读 `Pref.compactMode`（三态强制档），
 /// 所以测试进程必须先注入假箱，再走自动档判定（箱内无 key ⇒ null ⇒ 自动）。
@@ -74,35 +74,4 @@ void main() {
       expect(compactWidthThreshold, 320.0);
     });
   });
-}
-
-/// 只实现读路径用到的 `Box` API；其余成员直接炸。
-class FakeBox<T> implements Box<T> {
-  FakeBox(this.name);
-
-  @override
-  final String name;
-
-  final Map<dynamic, T> data = {};
-
-  @override
-  bool containsKey(dynamic key) => data.containsKey(key);
-
-  @override
-  T? get(dynamic key, {T? defaultValue}) =>
-      data.containsKey(key) ? data[key] : defaultValue;
-
-  @override
-  Future<void> put(dynamic key, T value) async {
-    data[key] = value;
-  }
-
-  @override
-  Future<void> delete(dynamic key) async {
-    data.remove(key);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }
