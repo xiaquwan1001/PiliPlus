@@ -103,8 +103,13 @@ List<SettingsModel> get styleSettings => [
   ),
   NormalModel(
     title: '界面缩放',
-    getSubtitle: () =>
-        '当前缩放比例：${Pref.uiScale.toStringAsFixed(2)}（缩放上限受布局适配限制）',
+    getSubtitle: () {
+      final width = DeviceUtils.size.width;
+      return '当前缩放比例：${Pref.uiScale.toStringAsFixed(2)}'
+          '（上限 = 保证有效宽 ≥${DeviceUtils.minEffectiveWidth.toStringAsFixed(0)} dp；'
+          '本机（${width.toStringAsFixed(0)}dp）上限 = '
+          '${DeviceUtils.maxUiScaleFor(width).toStringAsFixed(2)}）';
+    },
     leading: const Icon(Icons.zoom_in_outlined),
     onTap: _showUiScaleDialog,
   ),
@@ -467,7 +472,7 @@ void _showUiScaleDialog(
   VoidCallback setState,
 ) {
   final minUiScale = DeviceUtils.minSupportedUiScale;
-  final maxUiScale = DeviceUtils.maxSupportedUiScale;
+  final maxUiScale = DeviceUtils.maxUiScaleFor(DeviceUtils.size.width);
   final hintText =
       '${minUiScale.toStringAsFixed(2)} - ${maxUiScale.toStringAsFixed(2)}';
 
