@@ -5,14 +5,14 @@
 
 
 <div align="center">
-    <h1>PiliPlus</h1>
+    <h1>Pili++</h1>
 <div align="center">
 
 中文 | [English](README.en.md)
 
-![GitHub repo size](https://img.shields.io/github/repo-size/bggRGjQaUbCoE/PiliPlus) 
-![GitHub Repo stars](https://img.shields.io/github/stars/bggRGjQaUbCoE/PiliPlus) 
-![GitHub all releases](https://img.shields.io/github/downloads/bggRGjQaUbCoE/PiliPlus/total) 
+![GitHub repo size](https://img.shields.io/github/repo-size/xiaquwan1001/PiliPlusPlus)
+![GitHub Repo stars](https://img.shields.io/github/stars/xiaquwan1001/PiliPlusPlus)
+![GitHub all releases](https://img.shields.io/github/downloads/xiaquwan1001/PiliPlusPlus/total)
 </div>
     <p>使用Flutter开发的BiliBili第三方客户端</p>
     
@@ -27,8 +27,10 @@
 
 <br/>
 
-> **本仓是下游 fork（`xiaquwan1001/PiliPlus`）**：在上游 2.2.1 基础上包含上游逻辑缺陷修复（审计 Batch1–6，P0/P1 均带回归测试）、Linux/arm64 桌面适配与主题语义修正。
-> 全部改动清单见 [`DOWNSTREAM.md`](DOWNSTREAM.md)，上游缺陷清单见 [`docs/UPSTREAM-BUGS.md`](docs/UPSTREAM-BUGS.md)，发布见 [Releases](https://github.com/xiaquwan1001/PiliPlus/releases)。
+> **Pili++ 是基于 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的独立分支**（仓库 [`xiaquwan1001/PiliPlusPlus`](https://github.com/xiaquwan1001/PiliPlusPlus)；GitHub 仓库名不允许 `+`，项目名与仓库名不同）。
+> 在上游 2.2.1 基础上，本分支包含上游逻辑缺陷修复（P0/P1 均带回归测试）、Linux/arm64 桌面适配与主题语义修正，改动清单见 [`DOWNSTREAM.md`](DOWNSTREAM.md)，上游缺陷清单见 [`docs/UPSTREAM-BUGS.md`](docs/UPSTREAM-BUGS.md)，构建产物见 [Releases](https://github.com/xiaquwan1001/PiliPlusPlus/releases)。
+>
+> 上游（[PiliNara](https://github.com/Starfallan/PiliNara)）已明确暂不维护 Linux/arm64 平台，也不接收这边大部分功能性改动（[#498](https://github.com/Starfallan/PiliNara/issues/498)、[#519](https://github.com/Starfallan/PiliNara/issues/519) 以 NOT_PLANNED 关闭，之前提交的 PR 已撤回/关闭），因此本分支不再向上游投改动，改为独立维护自己的 `main`，按需发布 Release。上游作者与 PiliNara 的工作是这一切的基础，在此致谢。
 
 ## 适配平台
 
@@ -218,13 +220,13 @@
 
 ## 下载
 
-可以从 [Releases](https://github.com/bggRGjQaUbCoE/PiliPlus/releases) 下载，或克隆仓库拉取代码后在本地编译。
+可以从 [Releases](https://github.com/xiaquwan1001/PiliPlusPlus/releases) 下载，或克隆仓库拉取代码后在本地编译。
 
 <br/>
 
 ## 声明
 
-此项目（PiliPlus）是个人为了兴趣而开发，仅用于学习和测试，请于下载后24小时内删除。
+此项目（Pili++，基于 PiliPlus）是个人为了兴趣而开发，仅用于学习和测试，请于下载后24小时内删除。
 所用API皆从官方网站收集，不提供任何破解内容。
 在此致敬原作者：[guozhigq/pilipala](https://github.com/guozhigq/pilipala)
 在此致敬上游作者：[orz12/PiliPalaX](https://github.com/orz12/PiliPalaX)
@@ -249,10 +251,10 @@
 
 ## Star History
 
-<a href="https://star-history.dera.page/#bggRGjQaUbCoE/PiliPlus&Date">
+<a href="https://star-history.dera.page/#xiaquwan1001/PiliPlusPlus&Date">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=bggRGjQaUbCoE/PiliPlus&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=bggRGjQaUbCoE/PiliPlus&type=Date" />
-   <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=bggRGjQaUbCoE/PiliPlus&type=Date" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=xiaquwan1001/PiliPlusPlus&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=xiaquwan1001/PiliPlusPlus&type=Date" />
+   <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=xiaquwan1001/PiliPlusPlus&type=Date" />
  </picture>
 </a>

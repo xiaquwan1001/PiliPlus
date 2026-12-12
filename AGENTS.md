@@ -1,13 +1,14 @@
-# PiliPlus（Flutter 的 B 站第三方客户端，本机工作副本）
+# Pili++（Flutter 的 B 站第三方客户端，本机工作副本）
 
-上游 `bggRGjQaUbCoE/PiliPlus`。本文件只写本机特有事实与指针；记忆/文档/发布纪律走全局
+项目名 **Pili++**；上游 `bggRGjQaUbCoE/PiliPlus`，活跃上游分支 `Starfallan/PiliNara`。本文件只写本机特有事实与指针；记忆/文档/发布纪律走全局
 `~/.pi/agent/AGENTS.md`（推送用 `git-dual-push`，细则 `~/.pi/agent/rules/publish-ci.md`），不在此复述。
 
-## 远端
+## 远端与分支策略
 
-- `origin` = 本机 fork **`xiaquwan1001/PiliPlus`**（`gh repo view` 实测 `isFork: true`，parent = `bggRGjQaUbCoE/PiliPlus`；fetch HTTPS、push SSH）；`ustc` = `git.ustc.edu.cn/xqh/PiliPlus` 镜像。
-- 上游作者仓**没有** remote，要读上游就用 `gh`/API，别指望 `git fetch origin` 拿到上游新提交。
-- 推送一律 `git-dual-push <ref>`（先 origin 再 `git-ustc-sync`）；本地 `main` 跟上游走，不另开 fork 长期分支。
+- `origin` = 本仓 **`xiaquwan1001/PiliPlusPlus`**（2026-12-12 由 `xiaquwan1001/PiliPlus` 改名；fetch HTTPS、push SSH）；`ustc` = `git.ustc.edu.cn/xqh/PiliPlus` 镜像（改名前的旧名，尚未同步改名）。
+- **本仓不再向上游提交改动**：上游已明确不维护 Linux/arm64、不接收这类功能性改动（PiliNara #498/#519 NOT_PLANNED，PR 已撤回）。`main` 是自维护主线，改动只在本仓评审与 CI。
+- 上游作者仓**没有** remote，要读上游就用 `gh`/API，别指望 `git fetch` 拿到上游新提交。
+- 推送一律 `git-dual-push <ref>`（先 origin 再 `git-ustc-sync`）；`git-ustc-sync` 按 origin 仓库名推导镜像名 ⇒ 现在会推到 `xqh/PiliPlusPlus`，旧镜像 `xqh/PiliPlus` 保留为归档。
 
 ## 工具链与构建
 
