@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:piliplusplus/common/widgets/button/icon_button.dart';
 import 'package:piliplusplus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:piliplusplus/main.dart' show MyApp;
 import 'package:piliplusplus/utils/extension/box_ext.dart';
 import 'package:piliplusplus/utils/extension/get_ext.dart';
 import 'package:piliplusplus/utils/extension/num_ext.dart';
@@ -31,7 +32,21 @@ class _FontSettingPageState extends State<FontSettingPage> {
 
   // ignore: deprecated_member_use
   int _selectedWeight = Pref.appFontWeight.index;
-  double _selectedScale = Pref.defaultTextScale;
+
+  /// 字号缩放：区间唯一来源是 `MyApp.minTextScale`/`maxTextScale`（Batch14）。
+  ///
+  /// 初值也走 clamp：导入归档/手改 Hive 可能写入越界值，而 `Slider` 的
+  /// `value` 必须在 `[min, max]` 内（debug 直接断言失败）。
+  double _selectedScale = MyApp.clampTextScale(Pref.defaultTextScale);
+
+  /// 字号滑块单档步长（原区间 0.85–1.6 共 15 档即 0.05）。
+  ///
+  /// 区间放宽到 `[minTextScale, maxTextScale]` 后按步长反推档数，保持原精细度。
+  static const double _textScaleStep = 0.05;
+
+  /// 字号滑块档数：按 [_textScaleStep] 反推（`[0.8, 2.0]` ⇒ 24 档）。
+  static final int _textScaleDivisions =
+      ((MyApp.maxTextScale - MyApp.minTextScale) / _textScaleStep).round();
 
   final Map<String, Uint8List> _customFonts = {};
 
@@ -82,7 +97,7 @@ class _FontSettingPageState extends State<FontSettingPage> {
     await GStorage.setting.putAllNE({
       SettingBoxKey.appFont: _selectedFont,
       SettingBoxKey.appFontWeightV2: _selectedWeight,
-      SettingBoxKey.defaultTextScale: _selectedScale,
+      SettingBoxKey.defaultTextScale: MyApp.clampTextScale(_selectedScale),
     });
 
     Get
@@ -353,15 +368,17 @@ class _FontSettingPageState extends State<FontSettingPage> {
                           child: Slider(
                             padding: .zero,
                             value: _selectedScale,
-                            min: 0.85,
-                            max: 1.6,
-                            divisions: 15,
+                            min: MyApp.minTextScale,
+                            max: MyApp.maxTextScale,
+                            divisions: _textScaleDivisions,
                             secondaryTrackValue: 1,
                             label: _selectedScale == 1.0
                                 ? '默认'
                                 : _selectedScale.toStringAsFixed(2),
                             onChanged: (value) => setState(
-                              () => _selectedScale = value.toPrecision(2),
+                              () => _selectedScale = MyApp.clampTextScale(
+                                value.toPrecision(2),
+                              ),
                             ),
                           ),
                         ),

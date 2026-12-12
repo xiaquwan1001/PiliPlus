@@ -19,8 +19,8 @@ abstract final class AppMetrics {
       compact_layout.isCompactLayout(context);
 
   // ---- 间距（compact / normal）----
-  static double spaceXs(BuildContext context) =>
-      isCompactLayout(context) ? 4 : 4;
+  /// 行内最小间距：紧凑/常规两档同为 4 dp（唯一不分档的间距 token）。
+  static double spaceXs(BuildContext context) => 4;
   static double spaceS(BuildContext context) =>
       isCompactLayout(context) ? 4 : 8;
   static double spaceM(BuildContext context) =>

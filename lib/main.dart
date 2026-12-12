@@ -516,7 +516,9 @@ class MyApp extends StatelessWidget {
   ///
   /// `TextScaler.linear` 对负数/NaN/Infinity 没有工作区间，故非法值直接回落 1.0
   /// （默认值），而不是夹到下限。
-  @visibleForTesting
+  ///
+  /// Batch14：设置页滑块的 `min`/`max`、初值与保存也走这里，本方法与上面两个
+  /// 常量因此是字号区间的**唯一来源**（原 `@visibleForTesting` 已去掉）。
   static double clampTextScale(double value) {
     if (!value.isFinite || value <= 0) return 1.0;
     return value.clamp(minTextScale, maxTextScale);
