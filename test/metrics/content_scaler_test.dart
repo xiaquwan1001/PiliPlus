@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:piliplusplus/common/skeleton/video_card_h.dart';
+import 'package:piliplusplus/common/widgets/content_scaler.dart';
 import 'package:piliplusplus/main.dart';
 import 'package:piliplusplus/utils/compact_layout.dart';
 import 'package:piliplusplus/utils/grid.dart';
@@ -124,6 +125,112 @@ void main() {
       w10,
       300.0,
       reason: '300 dp 单列瓦片应无条件铺满硬件宽（不与 uiScale 相关）',
+    );
+  });
+
+  testWidgets('ContentScaler 让父级看到放大后的尺寸（布局层缩放）', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: ContentScaler(
+            scale: 1.5,
+            child: SizedBox(key: Key('inner'), width: 100, height: 50),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getSize(find.byType(ContentScaler)),
+      const Size(150, 75),
+      reason: 'Transform.scale 只改绘制矩阵，父级仍按 100×50 分配；本类必须占 150×75',
+    );
+    expect(tester.getSize(find.byKey(const Key('inner'))), const Size(100, 50));
+  });
+
+  testWidgets('ContentScaler 的子级约束按缩放折算（不会装不进父级）', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 300,
+            height: 200,
+            child: ContentScaler(
+              scale: 1.5,
+              child: SizedBox(key: Key('inner'), width: 1000, height: 1000),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(ContentScaler)), const Size(300, 200));
+    expect(
+      tester.getSize(find.byKey(const Key('inner'))),
+      const Size(200, 133.33333333333334),
+      reason: '子级可用空间 = 父级约束 / scale（300/1.5 × 200/1.5）',
+    );
+  });
+
+  testWidgets('ContentScaler 点击命中换算回子级坐标（InkWell 不漂移）', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: ContentScaler(
+            scale: 2.0,
+            child: SizedBox(
+              width: 100,
+              height: 50,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => taps++,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // 放大后子级占 0..200 × 0..100；点 (150,75) 应落在子级 (75,37.5) 内。
+    await tester.tapAt(const Offset(150, 75));
+    expect(taps, 1, reason: '命中未换算回子级坐标 ⇒ 点击漂移');
+    await tester.tapAt(const Offset(250, 75));
+    expect(taps, 1, reason: '超出放大后盒子的点击不应命中');
+  });
+
+  testWidgets('改 contentScale 后 ContentScaleScope 更新且 MediaQuery.size 不变', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(300, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    addTearDown(() => contentScale.value = 1.0);
+    contentScale.value = 1.0;
+
+    final seen = <(double, double)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: MyApp.buildContent,
+        home: Builder(
+          builder: (context) {
+            seen.add((
+              ContentScaleScope.of(context),
+              MediaQuery.sizeOf(context).width,
+            ));
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(seen.last, (1.0, 300.0));
+
+    contentScale.value = 1.15;
+    await tester.pump();
+    expect(
+      seen.last,
+      (1.15, 300.0),
+      reason: '改 uiScale 必须重建内容层，且不改变 MediaQuery.size',
     );
   });
 }

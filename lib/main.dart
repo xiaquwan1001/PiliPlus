@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:piliplusplus/build_config.dart';
 import 'package:piliplusplus/common/constants.dart';
 import 'package:piliplusplus/common/widgets/back_detector.dart';
+import 'package:piliplusplus/common/widgets/content_scaler.dart';
 import 'package:piliplusplus/common/widgets/custom_toast.dart';
 import 'package:piliplusplus/common/widgets/route_aware_mixin.dart';
 import 'package:piliplusplus/common/widgets/scale_app.dart';
@@ -227,6 +228,8 @@ void main() async {
     if (kDebugMode) debugPrint('GStorage init error: $e');
     DeviceUtils.exitApp();
   }
+  // 界面缩放的运行时来源（方案 A）：binding 不再持有缩放值。
+  contentScale.value = Pref.uiScale;
   WidgetsBinding.instance.addObserver(const _ImageCacheMemoryObserver());
   WidgetsBinding.instance.addObserver(
     const _DynamicPaletteLifecycleObserver(),
@@ -520,22 +523,38 @@ class MyApp extends StatelessWidget {
     return value.clamp(minTextScale, maxTextScale);
   }
 
-  static Widget _builder(BuildContext context, Widget? child) {
-    child = MediaQuery(
-      data: contentMediaQuery(
-        MediaQuery.of(context),
-        barPadding: systemBarPaddingHold.value,
-        textScaler: TextScaler.linear(clampTextScale(Pref.defaultTextScale)),
-      ),
-      child: child!,
+  static Widget _builder(BuildContext context, Widget? child) =>
+      buildContent(context, child);
+
+  /// 内容层：全局 `MediaQuery` 变换 + 内容缩放下发。
+  ///
+  /// 缩放值经 [ValueListenableBuilder] 监听 [contentScale] —— 设置页改缩放后
+  /// 走的是 `Get.appUpdate()`，那不会重建 `runApp(const MyApp())`，重建入口
+  /// 只能靠这里（DESIGN-A-IMPL §5 R5）。
+  @visibleForTesting
+  static Widget buildContent(BuildContext context, Widget? child) {
+    return ValueListenableBuilder<double>(
+      valueListenable: contentScale,
+      builder: (context, scale, _) {
+        final content = MediaQuery(
+          data: contentMediaQuery(
+            MediaQuery.of(context),
+            barPadding: systemBarPaddingHold.value,
+            textScaler: TextScaler.linear(
+              clampTextScale(Pref.defaultTextScale),
+            ),
+          ),
+          child: ContentScaleScope(scale: scale, child: child!),
+        );
+        if (PlatformUtils.isDesktop) {
+          return BackDetector(
+            onBack: _onBack,
+            child: content,
+          );
+        }
+        return content;
+      },
     );
-    if (PlatformUtils.isDesktop) {
-      return BackDetector(
-        onBack: _onBack,
-        child: child,
-      );
-    }
-    return child;
   }
 
   /// `MyApp._builder` 的 MediaQuery 变换（方案 A）。
