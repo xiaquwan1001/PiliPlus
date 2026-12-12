@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:piliplusplus/common/assets.dart';
 import 'package:piliplusplus/common/style.dart';
+import 'package:piliplusplus/common/style/app_metrics.dart';
 import 'package:piliplusplus/common/widgets/flutter/list_tile.dart';
 import 'package:piliplusplus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:piliplusplus/common/widgets/image/network_img_layer.dart';
@@ -178,85 +179,60 @@ class _MediaPageState extends CommonPageState<MinePage>
   }
 
   Widget get _buildHeaderActions {
-    const iconSize = 22.0;
-    const padding = EdgeInsets.all(8);
-    const style = ButtonStyle(tapTargetSize: .shrinkWrap);
-    return PlayerBar(
-      left: widget.showBackBtn
-          ? const Padding(
-              padding: EdgeInsets.only(left: 8),
-              child: BackButton(),
-            )
-          : const SizedBox.shrink(),
-      right: Row(
-        spacing: 5,
-        mainAxisSize: .min,
-        children: [
-          if (!_mainController.hasHome) ...[
-            IconButton(
-              iconSize: iconSize,
-              padding: padding,
-              style: style,
-              tooltip: '搜索',
-              onPressed: () => Get.toNamed('/search'),
-              icon: const Icon(Icons.search),
+    return Obx(() {
+      final anonymity = MineController.anonymity.value;
+      return PlayerBar(
+        left: widget.showBackBtn
+            ? const Padding(
+                padding: EdgeInsets.only(left: 8),
+                child: BackButton(),
+              )
+            : const SizedBox.shrink(),
+        right: MineHeaderActions(
+          showBackBtn: widget.showBackBtn,
+          // 「消息」带未读角标，是 IconButton 形态，不能当菜单行的图标，
+          // 因此作为常驻入口不参与压缩。
+          pinned: _mainController.hasHome ? null : msgBadge(_mainController),
+          actions: [
+            if (!_mainController.hasHome)
+              MineHeaderAction(
+                icon: const Icon(Icons.search),
+                tooltip: '搜索',
+                onPressed: () => Get.toNamed('/search'),
+              ),
+            if (GStorage.reply != null)
+              MineHeaderAction(
+                icon: const Icon(Icons.message_outlined),
+                tooltip: '评论记录',
+                onPressed: () => Get.toNamed('/myReply'),
+              ),
+            MineHeaderAction(
+              icon: anonymity
+                  ? const Icon(MdiIcons.incognito)
+                  : const Icon(MdiIcons.incognitoOff),
+              tooltip: "${anonymity ? '退出' : '进入'}无痕模式",
+              onPressed: MineController.onChangeAnonymity,
             ),
-            msgBadge(_mainController),
-          ],
-          if (GStorage.reply != null)
-            IconButton(
-              iconSize: iconSize,
-              padding: padding,
-              style: style,
-              tooltip: '评论记录',
-              onPressed: () => Get.toNamed('/myReply'),
-              icon: const Icon(Icons.message_outlined),
+            MineHeaderAction(
+              icon: const Icon(Icons.switch_account_outlined),
+              tooltip: '切换账号',
+              onPressed: () => LoginPageController.switchAccountDialog(context),
             ),
-          Obx(
-            () {
-              final anonymity = MineController.anonymity.value;
-              return IconButton(
-                iconSize: iconSize,
-                padding: padding,
-                style: style,
-                tooltip: "${anonymity ? '退出' : '进入'}无痕模式",
-                onPressed: MineController.onChangeAnonymity,
-                icon: anonymity
-                    ? const Icon(MdiIcons.incognito)
-                    : const Icon(MdiIcons.incognitoOff),
-              );
-            },
-          ),
-          IconButton(
-            iconSize: iconSize,
-            padding: padding,
-            style: style,
-            tooltip: '切换账号',
-            onPressed: () => LoginPageController.switchAccountDialog(context),
-            icon: const Icon(Icons.switch_account_outlined),
-          ),
-          Obx(
-            () => IconButton(
-              iconSize: iconSize,
-              padding: padding,
-              style: style,
+            MineHeaderAction(
+              icon: controller.themeType.value.icon,
               tooltip: '切换至${controller.nextThemeType.label}主题',
               onPressed: controller.onChangeTheme,
-              icon: controller.themeType.value.icon,
             ),
-          ),
-          IconButton(
-            iconSize: iconSize,
-            padding: padding,
-            style: style,
-            tooltip: '设置',
-            onPressed: () => Get.toNamed('/setting', preventDuplicates: false),
-            icon: const Icon(Icons.settings_outlined),
-          ),
-          const SizedBox(width: 16),
-        ],
-      ),
-    );
+            MineHeaderAction(
+              icon: const Icon(Icons.settings_outlined),
+              tooltip: '设置',
+              onPressed: () =>
+                  Get.toNamed('/setting', preventDuplicates: false),
+            ),
+          ],
+        ),
+      );
+    });
   }
 
   Widget _buildUserInfo(ThemeData theme, Color secondary) {
@@ -630,6 +606,145 @@ class _MediaPageState extends CommonPageState<MinePage>
         ),
         child,
       ],
+    );
+  }
+}
+
+/// 我的页 AppBar 入口项。[icon] 只做装饰（不带交互），以便同时用于地板与
+/// 「更多」菜单行。
+class MineHeaderAction {
+  const MineHeaderAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final Widget icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+}
+
+/// 我的页 AppBar 右侧入口（UIAUDIT-B B10）。
+///
+/// 上游未登录态 7 个 IconButton：7×38 + 6×5 + 尾部 16 + 左侧 BackButton 56
+/// = 368 dp > 360 dp；`PlayerBar` 把 right 槽位整体缩放（0.978×）而不是
+/// 裁切，触点随之缩小。300 dp 机缩放 1.15 后有效宽 ≈261，溢出更多。
+///
+/// 收敛做法：入口统一读 [AppMetrics]，间距取 [AppMetrics.minCenterDistance]
+/// 减占位宽（相邻中心距 ≥ 44 dp），并按有效宽算出能直出的个数，放不下的
+/// 收进「更多」菜单（不横向滚动）。
+class MineHeaderActions extends StatelessWidget {
+  const MineHeaderActions({
+    super.key,
+    required this.pinned,
+    required this.actions,
+    this.showBackBtn = false,
+  });
+
+  /// 常驻入口（不参与压缩）：未读角标入口是 IconButton 形态，不适合做
+  /// 菜单行图标，只能常驻。
+  final Widget? pinned;
+
+  /// 可压缩入口，按顺序优先直出。
+  final List<MineHeaderAction> actions;
+
+  /// `PlayerBar` 左侧是否带 BackButton（占位计入预算）。
+  final bool showBackBtn;
+
+  @override
+  Widget build(BuildContext context) {
+    final buttonWidth = AppMetrics.iconButton(context);
+    final gap = AppMetrics.minCenterDistance - buttonWidth;
+    final tail = AppMetrics.spaceS(context);
+    const pinnedWidth = AppMetrics.minCenterDistance;
+    // PlayerBar 的 right 槽位按无界宽度布局（超宽时整体缩放），拿不到真实
+    // 约束，所以用 MediaQuery 的有效宽（已除过 uiScale）当预算。
+    final avail =
+        MediaQuery.sizeOf(context).width -
+        (showBackBtn ? AppMetrics.targetMin + AppMetrics.spaceS(context) : 0);
+
+    // 直出个数：direct + （装不下时占一个槽位的「更多」）。
+    double widthOf(int direct) {
+      final slots = direct + (direct < actions.length ? 1 : 0);
+      var width = tail;
+      if (pinned != null) width += pinnedWidth + gap;
+      if (slots > 0) width += slots * buttonWidth + (slots - 1) * gap;
+      return width;
+    }
+
+    var direct = actions.length;
+    while (direct > 0 && widthOf(direct) > avail) {
+      direct--;
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (pinned != null) ...[
+          SizedBox(
+            width: pinnedWidth,
+            height: AppMetrics.targetMin,
+            child: pinned,
+          ),
+          SizedBox(width: gap),
+        ],
+        for (var i = 0; i < direct; i++) ...[
+          if (i > 0) SizedBox(width: gap),
+          _buildButton(context, actions[i]),
+        ],
+        if (direct < actions.length) ...[
+          if (direct > 0) SizedBox(width: gap),
+          _buildMoreButton(context, actions.sublist(direct)),
+        ],
+        SizedBox(width: tail),
+      ],
+    );
+  }
+
+  Widget _buildButton(BuildContext context, MineHeaderAction action) {
+    return SizedBox(
+      width: AppMetrics.iconButton(context),
+      height: AppMetrics.targetMin,
+      child: IconButton(
+        tooltip: action.tooltip,
+        onPressed: action.onPressed,
+        iconSize: AppMetrics.iconM(context),
+        style: IconButton.styleFrom(
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: action.icon,
+      ),
+    );
+  }
+
+  Widget _buildMoreButton(
+    BuildContext context,
+    List<MineHeaderAction> hidden,
+  ) {
+    return SizedBox(
+      width: AppMetrics.iconButton(context),
+      height: AppMetrics.targetMin,
+      child: PopupMenuButton<int>(
+        tooltip: '更多',
+        padding: EdgeInsets.zero,
+        icon: Icon(Icons.more_horiz, size: AppMetrics.iconM(context)),
+        onSelected: (index) => hidden[index].onPressed(),
+        itemBuilder: (context) => [
+          for (var i = 0; i < hidden.length; i++)
+            PopupMenuItem<int>(
+              value: i,
+              height: AppMetrics.targetMin,
+              child: Row(
+                spacing: AppMetrics.spaceS(context),
+                children: [
+                  hidden[i].icon,
+                  Text(hidden[i].tooltip),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
