@@ -11,17 +11,14 @@ import 'package:flutter/widgets.dart';
 /// Adapted from [WidgetsFlutterBinding]
 ///
 class ScaledWidgetsFlutterBinding extends WidgetsFlutterBinding {
-  ScaledWidgetsFlutterBinding._({this._scaleFactor = 1.0});
+  ScaledWidgetsFlutterBinding._();
 
-  /// Calculate scale factor from device size.
-  double _scaleFactor;
-
-  /// Update scaleFactor callback, then rebuild layout
-  set scaleFactor(double scaleFactor) {
-    if (_scaleFactor == scaleFactor) return;
-    _scaleFactor = scaleFactor;
-    handleMetricsChanged();
-  }
+  /// 兼容写点：设置页仍会写 `scaleFactor`。
+  ///
+  /// 方案 A 之后坐标系不再缩：缩放由内容层（`ContentScaleScope`）表达，
+  /// 所以这里既不存值也不重排（旧实现会触发全局 `handleMetricsChanged`）。
+  /// 整个绑定类在 C5 删除，setter 也随之消失。
+  set scaleFactor(double scaleFactor) {}
 
   double devicePixelRatioScaled = 0;
 
@@ -29,10 +26,8 @@ class ScaledWidgetsFlutterBinding extends WidgetsFlutterBinding {
 
   static ScaledWidgetsFlutterBinding get instance => _binding!;
 
-  /// Scaling will be applied based on [scaleFactor] callback.
-  ///
-  static WidgetsBinding ensureInitialized({double scaleFactor = 1.0}) =>
-      _binding ??= ScaledWidgetsFlutterBinding._(scaleFactor: scaleFactor);
+  static WidgetsBinding ensureInitialized() =>
+      _binding ??= ScaledWidgetsFlutterBinding._();
 
   /// Override the method from [RendererBinding.createViewConfiguration] to
   /// change what size or device pixel ratio the [RenderView] will use.
@@ -44,13 +39,16 @@ class ScaledWidgetsFlutterBinding extends WidgetsFlutterBinding {
   ViewConfiguration createViewConfigurationFor(RenderView renderView) {
     final view = renderView.flutterView;
     final devicePixelRatio = view.devicePixelRatio;
-    devicePixelRatioScaled = devicePixelRatio * _scaleFactor;
+    // 方案 A：坐标系不再乘 `scaleFactor`，恢复 `RendererBinding` 的原生口径
+    // （逻辑宽 = 物理宽 / 真实 dpr = 硬件逻辑宽）。界面缩放改由
+    // `ContentScaleScope` 在内容层表达。
+    devicePixelRatioScaled = devicePixelRatio;
     final BoxConstraints physicalConstraints =
         BoxConstraints.fromViewConstraints(view.physicalConstraints);
     return ViewConfiguration(
       physicalConstraints: physicalConstraints,
-      logicalConstraints: physicalConstraints / devicePixelRatioScaled,
-      devicePixelRatio: devicePixelRatioScaled,
+      logicalConstraints: physicalConstraints / devicePixelRatio,
+      devicePixelRatio: devicePixelRatio,
     );
   }
 

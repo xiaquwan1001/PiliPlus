@@ -227,7 +227,6 @@ void main() async {
     if (kDebugMode) debugPrint('GStorage init error: $e');
     DeviceUtils.exitApp();
   }
-  ScaledWidgetsFlutterBinding.instance.scaleFactor = Pref.uiScale;
   WidgetsBinding.instance.addObserver(const _ImageCacheMemoryObserver());
   WidgetsBinding.instance.addObserver(
     const _DynamicPaletteLifecycleObserver(),
@@ -523,9 +522,8 @@ class MyApp extends StatelessWidget {
 
   static Widget _builder(BuildContext context, Widget? child) {
     child = MediaQuery(
-      data: scaledMediaQuery(
+      data: contentMediaQuery(
         MediaQuery.of(context),
-        Pref.uiScale,
         barPadding: systemBarPaddingHold.value,
         textScaler: TextScaler.linear(clampTextScale(Pref.defaultTextScale)),
       ),
@@ -540,12 +538,30 @@ class MyApp extends StatelessWidget {
     return child;
   }
 
-  /// `MyApp._builder` 的 MediaQuery 变换（F3-08）。
+  /// `MyApp._builder` 的 MediaQuery 变换（方案 A）。
   ///
-  /// 缩放分支以前把 [barPadding] 直接塞进去、非缩放分支也是原值，而两者对
-  /// `mediaQuery.padding` 的约定不同（缩放分支的整棵树都是 `size / uiScale`
-  /// 的坐标系），同一个值在两档缩放下量纲不一样。现在统一：两个分支都从
-  /// 「真实逻辑像素」的同一来源取 padding，只在缩放分支换算一次。
+  /// 与已退役的缩放坐标系（`scaledMediaQuery` 的 `size / uiScale`）不同：
+  /// `MediaQuery.size` 就是**硬件逻辑尺寸**，`uiScale` 不再进入任何布局约束。
+  /// 界面缩放改由内容层（`ContentScaleScope` + `ContentScaler`）表达，
+  /// 所以这里只覆盖全局 `textScaler` 与系统栏 `padding`。
+  @visibleForTesting
+  static MediaQueryData contentMediaQuery(
+    MediaQueryData base, {
+    EdgeInsets? barPadding,
+    TextScaler? textScaler,
+  }) {
+    return base.copyWith(
+      textScaler: textScaler,
+      padding: barPadding ?? base.padding,
+      viewPadding: barPadding ?? base.viewPadding,
+    );
+  }
+
+  /// 历史缩放坐标系下的 MediaQuery 变换（F3-08），**已不在生产路径上**。
+  ///
+  /// 方案 A 之后 `_builder` 只用 [contentMediaQuery]；本函数保留是因为
+  /// 多个测试夹具仍用它模拟「硬件宽 ÷ uiScale」的旧像素口径。删它要连同
+  /// 那些夹具一起改，属后续批次。
   @visibleForTesting
   static MediaQueryData scaledMediaQuery(
     MediaQueryData base,

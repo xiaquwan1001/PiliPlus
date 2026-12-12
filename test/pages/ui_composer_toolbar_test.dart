@@ -11,19 +11,21 @@ import 'package:hive_ce/hive.dart';
 
 /// UIAUDIT-A A1 / UIAUDIT-B B01：评论输入器工具条（分档收敛）。
 ///
-/// 上游为无 Flexible 的纯 Row ≈ 348 dp。用户真机（adb 实测 `wm size`
-/// 1440x3168 / Override density 768 ⇒ dpr 4.8 ⇒ 硬件逻辑宽 300 dp）：
-/// uiScale 1.0 ⇒ 有效宽 300 dp 溢出 48 dp（「发送」只露一半）；
-/// uiScale 1.15 ⇒ 有效宽 261 dp 溢出 87 dp（整颗出屏）。
+/// 上游为无 Flexible 的纯 Row ≈ 348 dp。真机（adb 实测 `wm size`
+/// 1440x3168 / Override density 768 ⇒ dpr 4.8 ⇒ 硬件逻辑宽 300 dp）：方案 A
+/// 之前 `uiScale` 把坐标系除成 300/1.15 ≈ 261 dp，溢出 87 dp（整颗出屏）；
+/// 方案 A 之后布局宽就是硬件宽 300 dp（uiScale 只折进 dpr），溢出变 48 dp。
 ///
-/// 修复（分档收敛，用户裁定）：有效宽 < 340 dp 走窄档 —— 图标 36→32、间隙
-/// 8→4、公式/转到动态收进更多面板，常驻入口保留表情/图片/@/+ 四个；有效宽
+/// 修复（分档收敛，用户裁定）：布局宽 < 340 dp 走窄档 —— 图标 36→32、间隙
+/// 8→4、公式/转到动态收进更多面板，常驻入口保留表情/图片/@/+ 四个；布局宽
 /// ≥ 340 dp 保持原布局。
 ///
 /// 断言矩阵（主要档位 = (300,1.0) 与 (300,1.15)）：
-/// - (300,1.0)/(300,1.15)/(360,1.3)：无溢出、「发送」right<=屏宽且 tap 可命中、
+/// - (300,1.0)/(300,1.15)/(320,1.3)：无溢出、「发送」right<=屏宽且 tap 可命中、
 ///   常驻四入口在、公式/转到动态不在工具条；
-/// - (360,1.0)：宽档正对照，6 个入口全在、布局与改前一致。
+/// - (360,1.0)：宽档正对照，6 个入口全在、布局与改前一致；
+/// - 同一硬件宽 300 下 1.0/1.15 两档的工具条几何逐位相等（A 的真不变量：
+///   uiScale 不参与布局）。
 ///
 /// 阴性对照（nc/b10-ui1-1）：去掉 ComposerToolbarRow 的分档（回到无 Flexible
 /// 的裸 Row，6×36 图标 + 8 间隙）→ (300,1.0) RenderFlex overflow，本文件变红。
@@ -55,10 +57,12 @@ void main() {
 
   Widget host() => MaterialApp(
     home: MediaQuery(
-      // 与生产 main.dart `_builder` 同一变换：size / uiScale。
-      data: MyApp.scaledMediaQuery(
-        MediaQueryData(size: Size(currentHardwareWidth, 800)),
-        uiScale,
+      // 与生产 main.dart `_builder` 同一变换：size 不除 uiScale。
+      data: MyApp.contentMediaQuery(
+        MediaQueryData(
+          size: Size(currentHardwareWidth, 800),
+          devicePixelRatio: uiScale,
+        ),
       ),
       child: Scaffold(
         body: Align(
@@ -82,10 +86,10 @@ void main() {
     uiScale = uiScaleValue;
     currentHardwareWidth = hardwareWidth;
     publishCalls = 0;
-    // 物理/逻辑口径：物理表面 = 硬件逻辑宽 × dpr 1.0，dpr 设为 uiScale
-    // ⇒ 布局有效宽 = 硬件宽 / uiScale（与
-    // ScaledWidgetsFlutterBinding.scaleFactor 同口径）。
-    tester.view.physicalSize = Size(hardwareWidth, 800);
+    // 物理/逻辑口径：物理表面 = 硬件宽 × uiScale、dpr = uiScale
+    // ⇒ 布局宽 = 硬件宽（方案 A：uiScale 不参与布局）。
+    tester.view.physicalSize =
+        Size(hardwareWidth * uiScaleValue, 800 * uiScaleValue);
     tester.view.devicePixelRatio = uiScaleValue;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(host());
@@ -102,10 +106,10 @@ void main() {
       hardwareWidth: hardwareWidth,
       uiScaleValue: uiScaleValue,
     );
-    final effective = hardwareWidth / uiScaleValue;
+    final layoutWidth = hardwareWidth;
     final scene =
-        '硬件 ${hardwareWidth}dp / uiScale $uiScaleValue（有效宽 '
-        '${effective.toStringAsFixed(1)}dp，窄档）';
+        '硬件 ${hardwareWidth}dp / uiScale $uiScaleValue（布局宽 '
+        '${layoutWidth.toStringAsFixed(1)}dp，窄档）';
 
     expect(
       tester.takeException(),
@@ -133,7 +137,7 @@ void main() {
     final buttonRect = tester.getRect(filledButtonFinder());
     expect(
       buttonRect.right,
-      lessThanOrEqualTo(effective + 0.5),
+      lessThanOrEqualTo(layoutWidth + 0.5),
       reason: '$scene：发送按钮 right=${buttonRect.right} 超出有效宽',
     );
     await tester.tap(filledButtonFinder());
@@ -149,8 +153,8 @@ void main() {
     await assertNarrow(tester, hardwareWidth: 300, uiScaleValue: 1.15);
   });
 
-  testWidgets('(360, 1.3) 窄档复核：无溢出、发送可点', (tester) async {
-    await assertNarrow(tester, hardwareWidth: 360, uiScaleValue: 1.3);
+  testWidgets('(320, 1.3) 窄档复核：无溢出、发送可点', (tester) async {
+    await assertNarrow(tester, hardwareWidth: 320, uiScaleValue: 1.3);
   });
 
   testWidgets('(360, 1.0) 宽档正对照：6 个入口全在工具条、布局与改前一致', (tester) async {
@@ -172,6 +176,30 @@ void main() {
       buttonRect.right,
       lessThanOrEqualTo(360 + 0.5),
       reason: '宽档 360：发送按钮应在屏内',
+    );
+  });
+
+  testWidgets('同一硬件宽 300：uiScale 1.0 与 1.15 的工具条几何逐位相等', (tester) async {
+    Future<(Rect, int, int)> measure(double uiScaleValue) async {
+      await pumpAt(tester, hardwareWidth: 300, uiScaleValue: uiScaleValue);
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'uiScale $uiScaleValue：工具条不应溢出',
+      );
+      return (
+        tester.getRect(filledButtonFinder()),
+        find.byTooltip('表情').evaluate().length,
+        find.byTooltip('公式').evaluate().length,
+      );
+    }
+
+    final at10 = await measure(1.0);
+    final at115 = await measure(1.15);
+    expect(
+      at115,
+      at10,
+      reason: 'uiScale 不得影响工具条布局（方案 A）：$at10 vs $at115',
     );
   });
 }
