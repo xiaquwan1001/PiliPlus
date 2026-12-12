@@ -79,7 +79,7 @@ void main() {
     });
 
     test('恶样本均被判定为非法', () {
-      for (final bad in ['[', '(?<x', r'\', '(|)x', '(?i', '(']) {
+      for (final bad in ['[', '(?<x', r'\', 'x)', '(?i', '(']) {
         expect(isFilterPatternValid(bad), isFalse, reason: '模式: $bad');
       }
     });
