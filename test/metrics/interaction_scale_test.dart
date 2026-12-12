@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:piliplusplus/common/style/app_metrics.dart';
 import 'package:piliplusplus/common/widgets/button/toolbar_icon_button.dart';
 import 'package:piliplusplus/main.dart';
+import 'package:piliplusplus/utils/storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
 
 /// Batch11 M1 —— 交互层与缩放解耦的门禁基线。
 ///
@@ -19,26 +21,36 @@ import 'package:flutter_test/flutter_test.dart';
 /// - nc/b11-m1-2：`AppMetrics` 读 `Pref.uiScale` 参与计算 → 源码层断言变红，
 ///   且三档尺寸可能不再逐位相等。
 void main() {
-  testWidgets(
-    'ToolbarIconButton 尺寸在 (300,1.0)/(300,1.15)/(300,1.5) 三档逐位相等',
-    (tester) async {
-      final widths = <double>[];
-      for (final uiScale in <double>[1.0, 1.15, 1.5]) {
-        await tester.pumpAtScale(
-          hardwareWidth: 300,
-          uiScale: uiScale,
-          child: ToolbarIconButton(
-            onPressed: () {},
-            selected: false,
-            icon: const Icon(Icons.play_arrow),
-          ),
-        );
-        widths.add(tester.getSize(find.byType(ToolbarIconButton)).width);
-      }
-      expect(widths[0] == widths[1] && widths[1] == widths[2], isTrue,
-          reason: '交互控件不随 uiScale 变化，实测 $widths');
-    },
-  );
+  setUpAll(() {
+    // Batch11 M2：AppMetrics.isCompactLayout 复用 compact_layout（先读
+    // Pref.compactMode）；Pref 静态箱首次访问时从 GStorage 取值，必须先注入。
+    GStorage.setting = FakeBox<dynamic>('setting');
+    GStorage.video = FakeBox<dynamic>('video');
+    GStorage.localCache = FakeBox<dynamic>('localCache');
+  });
+
+  testWidgets('ToolbarIconButton 尺寸在 (300,1.0)/(300,1.15)/(300,1.5) 三档逐位相等', (
+    tester,
+  ) async {
+    final widths = <double>[];
+    for (final uiScale in <double>[1.0, 1.15, 1.5]) {
+      await tester.pumpAtScale(
+        hardwareWidth: 300,
+        uiScale: uiScale,
+        child: ToolbarIconButton(
+          onPressed: () {},
+          selected: false,
+          icon: const Icon(Icons.play_arrow),
+        ),
+      );
+      widths.add(tester.getSize(find.byType(ToolbarIconButton)).width);
+    }
+    expect(
+      widths[0] == widths[1] && widths[1] == widths[2],
+      isTrue,
+      reason: '交互控件不随 uiScale 变化，实测 $widths',
+    );
+  });
 
   testWidgets('触控靶 ≥ 48（compact 与 normal 两档）', (tester) async {
     for (final entry in <(double, double)>[(300, 1.15), (360, 1.0)]) {
@@ -54,15 +66,22 @@ void main() {
       final size = tester.getSize(find.byType(ToolbarIconButton));
       // 竖向触控靶恒为 48；横向取 token（36/32）——一行 6 图标在 300 dp 屏上
       // 不可能每个都占 48 宽（实测会让工具条 +60 px 溢出）。
-      expect(size.height, greaterThanOrEqualTo(AppMetrics.targetMin),
-          reason: '($entry) 可点区域高度 ${size.height} < targetMin');
-      expect(size.width, AppMetrics.iconButton(tester.element(find.byType(ToolbarIconButton))),
-          reason: '($entry) 横向占位应等于 token 宽（不撑到 48）');
+      expect(
+        size.height,
+        greaterThanOrEqualTo(AppMetrics.targetMin),
+        reason: '($entry) 可点区域高度 ${size.height} < targetMin',
+      );
+      expect(
+        size.width,
+        AppMetrics.iconButton(tester.element(find.byType(ToolbarIconButton))),
+        reason: '($entry) 横向占位应等于 token 宽（不撑到 48）',
+      );
     }
   });
 
-  testWidgets('紧凑档确实更紧：(300,1.15) iconButton==32，(360,1.0)==36',
-      (tester) async {
+  testWidgets('紧凑档确实更紧：(300,1.15) iconButton==32，(360,1.0)==36', (
+    tester,
+  ) async {
     double? compactValue;
     await tester.pumpAtScale(
       hardwareWidth: 300,
@@ -109,18 +128,54 @@ void main() {
 
   test('源码层断言：app_metrics.dart 不读 uiScale（交互层与缩放解耦）', () {
     final src = File('lib/common/style/app_metrics.dart').readAsStringSync();
-    expect(src.contains('uiScale'), isFalse,
-        reason: 'AppMetrics 不得读取 Pref.uiScale（用户裁定：交互控件不随缩放变化）');
+    expect(
+      src.contains('uiScale'),
+      isFalse,
+      reason: 'AppMetrics 不得读取 Pref.uiScale（用户裁定：交互控件不随缩放变化）',
+    );
     expect(src.contains('Pref'), isFalse);
   });
 
   test('源码层断言：toolbar_icon_button.dart 不再写死字面量 36', () {
-    final src =
-        File('lib/common/widgets/button/toolbar_icon_button.dart')
-            .readAsStringSync();
-    expect(RegExp(r'\b36\b').hasMatch(src), isFalse,
-        reason: '图标按钮尺寸应读 AppMetrics.iconButton，不得保留字面量 36');
+    final src = File('lib/common/widgets/button/toolbar_icon_button.dart')
+        .readAsStringSync();
+    expect(
+      RegExp(r'\b36\b').hasMatch(src),
+      isFalse,
+      reason: '图标按钮尺寸应读 AppMetrics.iconButton，不得保留字面量 36',
+    );
   });
+}
+
+/// 只实现读路径用到的 `Box` API；其余成员直接炸。
+class FakeBox<T> implements Box<T> {
+  FakeBox(this.name);
+
+  @override
+  final String name;
+
+  final Map<dynamic, T> data = {};
+
+  @override
+  bool containsKey(dynamic key) => data.containsKey(key);
+
+  @override
+  T? get(dynamic key, {T? defaultValue}) =>
+      data.containsKey(key) ? data[key] : defaultValue;
+
+  @override
+  Future<void> put(dynamic key, T value) async {
+    data[key] = value;
+  }
+
+  @override
+  Future<void> delete(dynamic key) async {
+    data.remove(key);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('FakeBox.${invocation.memberName} 未实现');
 }
 
 extension _PumpAtScale on WidgetTester {
@@ -137,10 +192,7 @@ extension _PumpAtScale on WidgetTester {
     view.devicePixelRatio = 1.0;
     addTearDown(view.reset);
     final scaled = MyApp.scaledMediaQuery(
-      MediaQueryData(
-        size: Size(hardwareWidth, 600),
-        devicePixelRatio: 1.0,
-      ),
+      MediaQueryData(size: Size(hardwareWidth, 600), devicePixelRatio: 1.0),
       uiScale,
     );
     await pumpWidget(
@@ -148,10 +200,7 @@ extension _PumpAtScale on WidgetTester {
         home: MediaQuery(
           data: scaled,
           child: Scaffold(
-            body: Align(
-              alignment: Alignment.topLeft,
-              child: child,
-            ),
+            body: Align(alignment: Alignment.topLeft, child: child),
           ),
         ),
       ),

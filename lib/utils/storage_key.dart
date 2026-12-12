@@ -242,6 +242,7 @@ abstract final class SettingBoxKey {
       displayMode = 'displayMode',
       smallCardWidth = 'smallCardWidth',
       recommendCardWidth = 'recommendCardWidth',
+      compactMode = 'compactMode',
       dynamicsWaterfallFlow = 'dynamicsWaterfallFlow',
       upPanelPosition = 'upPanelPosition',
       dynamicsShowAllFollowedUp = 'dynamicsShowAllFollowedUp',
@@ -338,10 +339,7 @@ abstract final class WatchProgressStore {
     required int mid,
     required int cid,
     required int progress,
-  }) => box.put(
-    AccountScopedKey.watchProgress(mid: mid, cid: cid),
-    progress,
-  );
+  }) => box.put(AccountScopedKey.watchProgress(mid: mid, cid: cid), progress);
 
   static Future<void> delete(
     Box<int> box, {
