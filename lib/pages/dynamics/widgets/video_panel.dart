@@ -62,8 +62,8 @@ Widget videoSeasonWidget(
               if (video.badge?.text case final badge?)
                 PBadge(
                   text: badge,
-                  top: 8.0,
-                  right: 10.0,
+                  top: AppMetrics.spaceS(context),
+                  right: AppMetrics.spaceS(context),
                   bottom: null,
                   left: null,
                   type: switch (badge) {
@@ -78,7 +78,12 @@ Widget videoSeasonWidget(
                 child: Container(
                   height: 70,
                   alignment: Alignment.bottomLeft,
-                  padding: const EdgeInsets.fromLTRB(10, 0, 8, 8),
+                  padding: EdgeInsets.fromLTRB(
+                    AppMetrics.spaceS(context),
+                    0,
+                    AppMetrics.spaceS(context),
+                    AppMetrics.spaceS(context),
+                  ),
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,

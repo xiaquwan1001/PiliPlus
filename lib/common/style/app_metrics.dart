@@ -26,6 +26,9 @@ abstract final class AppMetrics {
   static double spaceL(BuildContext context) => isCompactLayout(context) ? 12 : 16;
 
   // ---- 图标（compact / normal）----
+  /// 行内小图标（动态卡操作按钮里的 16 dp 图标；compact 14 / normal 16）。
+  static double iconXs(BuildContext context) =>
+      isCompactLayout(context) ? 14 : 16;
   static double iconS(BuildContext context) => 20;
   static double iconM(BuildContext context) => isCompactLayout(context) ? 20 : 22;
   static double iconL(BuildContext context) => isCompactLayout(context) ? 22 : 24;

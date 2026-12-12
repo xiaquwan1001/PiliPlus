@@ -55,7 +55,7 @@ class ActionPanel extends StatelessWidget {
                 ),
                 icon: Icon(
                   FontAwesomeIcons.shareFromSquare,
-                  size: 16,
+                  size: AppMetrics.iconXs(context),
                   color: outline,
                   semanticLabel: "转发",
                 ),
@@ -80,7 +80,7 @@ class ActionPanel extends StatelessWidget {
             ),
             icon: Icon(
               FontAwesomeIcons.comment,
-              size: 16,
+              size: AppMetrics.iconXs(context),
               color: outline,
               semanticLabel: "评论",
             ),
@@ -109,7 +109,7 @@ class ActionPanel extends StatelessWidget {
               }
               final likeIcon = Icon(
                 icon,
-                size: 16,
+                size: AppMetrics.iconXs(context),
                 color: color,
                 semanticLabel: label,
               );
