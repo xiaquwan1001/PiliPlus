@@ -184,6 +184,27 @@ void main() {
       );
     });
 
+    test('arm32 设备仍按 armeabi-v7a 选包，不会误取 arm64/x64 包', () {
+      final assets = [
+        {
+          'name': 'PiliPlus_android_1.2.3_arm64-v8a.apk',
+          'browser_download_url': 'https://example.invalid/arm64.apk',
+        },
+        {
+          'name': 'PiliPlus_android_1.2.3_armeabi-v7a.apk',
+          'browser_download_url': 'https://example.invalid/arm32.apk',
+        },
+      ];
+      expect(
+        Update.findAssetUrl(
+          assets,
+          osKeyword: 'android',
+          archKeywords: const ['armeabi-v7a'],
+        ),
+        'https://example.invalid/arm32.apk',
+      );
+    });
+
     test('Android 用 OS 关键词 android，不拿 ABI 当 OS 关键词', () {
       final osKeyword = Update.osKeywordFor(
         isAndroid: true,

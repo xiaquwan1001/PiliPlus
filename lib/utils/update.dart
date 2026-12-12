@@ -134,11 +134,13 @@ abstract final class Update {
 
   /// 当前运行架构在 release 资产名中的常见写法。
   /// 参照 .github/workflows 的产物命名: linux 用 arm64/amd64, windows 用 x64,
-  /// android 用 arm64-v8a/x86_64。
+  /// android 用 arm64-v8a/armeabi-v7a/x86_64。
   static const List<String> _arm64Keywords = ['arm64', 'aarch64'];
+  static const List<String> _arm32Keywords = ['armeabi-v7a'];
   static const List<String> _x64Keywords = ['x64', 'amd64', 'x86_64'];
   static const List<String> _allArchKeywords = [
     ..._arm64Keywords,
+    ..._arm32Keywords,
     ..._x64Keywords,
   ];
 
@@ -148,12 +150,13 @@ abstract final class Update {
     Abi.linuxArm64 ||
     Abi.macosArm64 ||
     Abi.windowsArm64 => _arm64Keywords,
+    Abi.androidArm => _arm32Keywords,
     Abi.androidX64 ||
     Abi.iosX64 ||
     Abi.linuxX64 ||
     Abi.macosX64 ||
     Abi.windowsX64 => _x64Keywords,
-    // 其余架构(arm/ia32/riscv)上游暂无对应资产, 只按 OS 匹配
+    // 其余架构(ia32/riscv)上游暂无对应资产, 只按 OS 匹配
     _ => const [],
   };
 
