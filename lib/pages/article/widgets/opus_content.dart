@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:piliplusplus/common/assets.dart';
 import 'package:piliplusplus/common/widgets/badge.dart';
+import 'package:piliplusplus/common/widgets/content_scaler.dart';
 import 'package:piliplusplus/common/widgets/emote_tooltip.dart';
 import 'package:piliplusplus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:piliplusplus/common/widgets/image/cached_network_svg_image.dart';
@@ -384,14 +385,18 @@ class OpusContent extends StatelessWidget {
                   );
                 }
                 final images = this.images();
-                return GestureDetector(
-                  onTap: () => PageUtils.imageView(
-                    imgList: images,
-                    initialPage: images.indexWhere((e) => e.url == pic.url),
-                    quality: 60,
-                    tag: hashCode.toString(),
+                // 正文单图是内容面：自然尺寸 < 列宽时随界面缩放放大（正文多图
+                // 的 `ImageGridView` 是瓦片，按 DESIGN-A-IMPL §3 不接）。
+                return ScaledContent(
+                  child: GestureDetector(
+                    onTap: () => PageUtils.imageView(
+                      imgList: images,
+                      initialPage: images.indexWhere((e) => e.url == pic.url),
+                      quality: 60,
+                      tag: hashCode.toString(),
+                    ),
+                    child: child,
                   ),
-                  child: child,
                 );
               } else {
                 return ImageGridView(

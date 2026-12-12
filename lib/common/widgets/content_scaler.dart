@@ -14,8 +14,8 @@ final ValueNotifier<double> contentScale = ValueNotifier<double>(1.0);
 
 /// 把 [contentScale] 下发给内容层。
 ///
-/// 消费方是 [ContentScaler]（或直接读 [ContentScaleScope.of] 做非绘制类
-/// 换算，例如播放器画面高度）。网格瓦片**不得**读取它（DESIGN-A-IMPL §3）。
+/// 消费方是 [ScaledContent] / [ContentScaler]（或直接读 [ContentScaleScope.of]
+/// 做非绘制类换算）。网格瓦片**不得**读取它（DESIGN-A-IMPL §3）。
 class ContentScaleScope extends InheritedWidget {
   const ContentScaleScope({
     super.key,
@@ -32,6 +32,28 @@ class ContentScaleScope extends InheritedWidget {
   @override
   bool updateShouldNotify(ContentScaleScope oldWidget) =>
       scale != oldWidget.scale;
+}
+
+/// 内容面包装：读取 [ContentScaleScope] 的当前缩放，交给 [ContentScaler]。
+///
+/// 这是 `lib/` 里**唯一**把界面缩放落到具体内容面的入口，接线点必须满足：
+/// - 内容是「自然尺寸」的（图片等），没有网格/瀑布流算出的 `mainAxisExtent`；
+/// - 不在网格瓦片里（DESIGN-A-IMPL §3：瓦片内容尺寸由列宽单独控制）。
+///
+/// 布局语义：子级可用空间 = 父级约束 / scale，占位 = 子级尺寸 × scale ⇒
+/// 横向不可能比父级给的宽度更宽（`RenderContentScaler.performLayout` 的除法保证）。
+/// 在**紧宽**约束下（如 `SliverToBoxAdapter` 直接包）宽度会被父级夹回，
+/// 此时的放大体现在绘制尺寸与高度上（`RenderBox.localToGlobal` 会算进缩放）。
+class ScaledContent extends StatelessWidget {
+  const ScaledContent({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ContentScaler(
+    scale: ContentScaleScope.of(context),
+    child: child,
+  );
 }
 
 /// 内容缩放容器：子级按 [scale] 放大，且**父级看到放大后的尺寸**。

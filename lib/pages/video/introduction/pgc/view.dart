@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:piliplusplus/common/style.dart';
 import 'package:piliplusplus/common/widgets/badge.dart';
+import 'package:piliplusplus/common/widgets/content_scaler.dart';
 import 'package:piliplusplus/common/widgets/button/icon_button.dart';
 import 'package:piliplusplus/common/widgets/custom_icon.dart';
 import 'package:piliplusplus/common/widgets/dialog/dialog.dart';
@@ -165,16 +166,21 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        GestureDetector(
-          onTap: () => PageUtils.imageView(
-            imgList: [SourceModel(url: item.cover!)],
-          ),
-          child: fromHero(
-            tag: item.cover!,
-            child: NetworkImgLayer(
-              width: 115,
-              height: 153,
-              src: item.cover!,
+        // 简介页封面是内容面：固定 115×153 的自然尺寸，父级是 Row 里的非弹性
+        // 子项（主横轴无界）⇒ [ContentScaler] 的占位直接就是 115×153×缩放，
+        // 不进入任何网格/瓦片，也不与播放器画面（FittedBox/videoFit）叠加。
+        ScaledContent(
+          child: GestureDetector(
+            onTap: () => PageUtils.imageView(
+              imgList: [SourceModel(url: item.cover!)],
+            ),
+            child: fromHero(
+              tag: item.cover!,
+              child: NetworkImgLayer(
+                width: 115,
+                height: 153,
+                src: item.cover!,
+              ),
             ),
           ),
         ),

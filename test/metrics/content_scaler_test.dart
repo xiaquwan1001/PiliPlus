@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -20,9 +22,15 @@ import 'package:piliplusplus/utils/storage.dart';
 /// `WidgetsFlutterBinding` 的 `physicalConstraints / devicePixelRatio` 同一条
 /// 算式。这样三档 uiScale 是**真实变量**，而不是把被测逻辑写进夹具。
 ///
-/// 阴性对照（nc/b13-scaleA）：让 `MyApp.contentMediaQuery` 仍除 `size`
+/// 阴性对照上一轮（nc/b13-scaleA）：让 `MyApp.contentMediaQuery` 仍除 `size`
 /// （= 方案 A 之前 `scaledMediaQuery` 的行为）⇒「同一硬件宽三档布局宽一致」
 /// 与「网格瓦片宽逐位相等」变红。
+///
+/// 内容面门禁（本 lane 续接）：`ScaledContent` 是 `lib/` 里读
+/// `ContentScaleScope` 的唯一入口，两个接线点（正文单图 / 番剧简介封面）
+/// 必须经它缩放，且放大后仍被父级约束吸收（不横向溢出、不进网格瓦片）。
+/// 阴性对照建议（本 lane 未实跑）：把 `ScaledContent.build` 的 scale 写成
+/// `1.0` ⇒「图片面逐位按比例放大」与「正文单图接线」用例变红。
 void main() {
   setUpAll(() {
     // Pref 静态箱首次访问时从 GStorage 取值（Grid.smallCardWidth 读 Pref）。
@@ -230,6 +238,146 @@ void main() {
       seen.last,
       (1.15, 300.0),
       reason: '改 uiScale 必须重建内容层，且不改变 MediaQuery.size',
+    );
+  });
+
+  testWidgets('图片面（ScaledContent）在 contentScale 1.0/1.15 下逐位按比例变化', (
+    tester,
+  ) async {
+    const faceKey = Key('image-face');
+    addTearDown(() => contentScale.value = 1.0);
+
+    Future<(Size, Size)> pumpFace(double scale) async {
+      contentScale.value = scale;
+      await tester.pumpWidget(
+        const MaterialApp(
+          builder: MyApp.buildContent,
+          home: Scaffold(
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ScaledContent(
+                  child: SizedBox(
+                    key: faceKey,
+                    width: 200,
+                    height: 100,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      // 占位尺寸（父级看到的）+ 绘制尺寸（getRect 会算进 ContentScaler 的
+      // applyPaintTransform），两者都必须按缩放逐位变化。
+      return (
+        tester.getSize(find.byType(ScaledContent)),
+        tester.getRect(find.byKey(faceKey)).size,
+      );
+    }
+
+    final (layout10, paint10) = await pumpFace(1.0);
+    expect(layout10, const Size(200, 100), reason: '缩放 1.0 是逐位恒等');
+    expect(paint10, const Size(200, 100));
+
+    final (layout115, paint115) = await pumpFace(1.15);
+    expect(
+      layout115,
+      const Size(200 * 1.15, 100 * 1.15),
+      reason: '布局占位必须按 contentScale 逐位放大，实测 $layout115',
+    );
+    expect(
+      paint115,
+      const Size(200 * 1.15, 100 * 1.15),
+      reason: '绘制尺寸同样逐位放大（applyPaintTransform 生效），实测 $paint115',
+    );
+  });
+
+  testWidgets('满宽图片面放大后被父级约束吸收：300 dp 下 1.0/1.15 不横向溢出', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(300, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    Future<Size> pumpFullWidthFace(double scale) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(300, 600)),
+            child: ContentScaleScope(
+              scale: scale,
+              child: const Scaffold(
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 铺满列宽的正文图片：自然宽度 = 列宽。
+                    ScaledContent(
+                      child: SizedBox(
+                        width: 300,
+                        height: 100,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '缩放 $scale 出现溢出/异常');
+      return tester.getSize(find.byType(ScaledContent));
+    }
+
+    final full10 = await pumpFullWidthFace(1.0);
+    expect(full10, const Size(300, 100));
+    final full115 = await pumpFullWidthFace(1.15);
+    expect(
+      full115.width,
+      closeTo(300, 1e-6),
+      reason: '子级约束 = 父级约束 / 1.15，占位宽度不得超出 300 dp（否则横向溢出），实测 $full115',
+    );
+    expect(
+      full115.height,
+      100 * 1.15,
+      reason: '高度逐位放大（100 × 1.15），实测 $full115',
+    );
+  });
+
+  test('两个内容面接线点只经 ScaledContent 缩放（不得直接写死 ContentScaler 的字面量）', () {
+    const wired = [
+      'lib/pages/article/widgets/opus_content.dart',
+      'lib/pages/video/introduction/pgc/view.dart',
+    ];
+    for (final path in wired) {
+      final src = File(path).readAsStringSync();
+      expect(
+        src.contains('ScaledContent('),
+        isTrue,
+        reason: '$path 是已论证的内容面接线点，不得回退成无缩放',
+      );
+      expect(
+        src.contains('ContentScaler('),
+        isFalse,
+        reason: '$path 必须读 ContentScaleScope（ScaledContent），不要自己造缩放值',
+      );
+    }
+
+    final directUsers = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .where((f) => f.path != 'lib/common/widgets/content_scaler.dart')
+        .where((f) => f.readAsStringSync().contains('ContentScaler('))
+        .map((f) => f.path)
+        .toList();
+    expect(
+      directUsers,
+      isEmpty,
+      reason:
+          '内容缩放只能由 ScaledContent 读 ContentScaleScope 下发；直接构造 ContentScaler 会绕过 scope，实测 $directUsers',
     );
   });
 }
