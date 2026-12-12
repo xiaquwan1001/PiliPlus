@@ -52,8 +52,10 @@ class Request {
     }
 
     return activateCookies(
-      refresh: () async => Accounts.refresh(),
-      setWebCookie: () async => LoginUtils.setWebCookie(),
+      refresh: Accounts.refresh,
+      setWebCookie: () async {
+        await LoginUtils.setWebCookie();
+      },
     );
   }
 
