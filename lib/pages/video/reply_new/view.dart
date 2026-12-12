@@ -514,13 +514,13 @@ class _ReplyPageState extends CommonRichTextPubPageState<ReplyPage> {
 /// 上游为无 Flexible 的纯 Row：24 padding + 6×36(ToolbarIconButton) 图标 +
 /// 5×8 间隙 + FilledButton(≈68) ≈ 348 dp；360 dp 屏余量仅 12 dp，用户真机
 /// （`wm size` 1440x3168 / Override density 768 ⇒ dpr 4.8 ⇒ 硬件逻辑宽
-/// 300 dp）在 uiScale 1.0 ⇒ 有效宽 300 dp 溢出 48 dp、uiScale 1.15 ⇒ 有效宽
-/// 261 dp 溢出 87 dp，「发送」整颗（或半颗）被顶出屏外不可点。
+/// 300 dp）在任意界面缩放下布局宽都是 300 dp（方案 A 起不再除以 uiScale），
+/// 溢出 48 dp，「发送」整颗（或半颗）被顶出屏外不可点。
 ///
 /// 选型（分档收敛，用户裁定）：有效宽 < 340 dp 走窄档 —— 图标 36→32、间隙
 /// 8→4，`extraIcons`（公式 Σ / 转到动态 ⇄）收进 `moreBtn` 的更多面板
 /// （`buildMorePanel` 同步收，见 lane 文档 B01 落点），常驻入口保留
-/// 表情/图片/@/+ 四个，窄档固定内容 ≈ 232 dp，261/300 dp 均放得下；有效宽
+/// 表情/图片/@/+ 四个，窄档固定内容 ≈ 232 dp，300 dp 硬件宽下也放得下；有效宽
 /// ≥ 340 dp 保持原布局（正对照）。横向滚动方案弃用：把图标藏进滑动＝
 /// 功能退化，用户明确否决。
 class ComposerToolbarRow extends StatelessWidget {

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:piliplusplus/common/style/app_metrics.dart';
 import 'package:piliplusplus/main.dart';
 import 'package:piliplusplus/pages/dynamics_create/view.dart';
 import 'package:piliplusplus/pages/episode_panel/view.dart';
@@ -13,9 +14,10 @@ import 'package:hive_ce/hive.dart';
 /// Batch12 L-ui4：四条排版缺陷（A3 / B10 / B11 / B12）的收敛回归。
 ///
 /// 用户真机（adb 实测 `wm size` 1440x3168 / Override density 768 ⇒ dpr 4.8
-/// ⇒ 硬件逻辑宽 300 dp）在界面缩放 1.15 下有效宽只有 261 dp；上游按 360 dp
-/// 设计的固定宽 Row 在这些档位溢出。矩阵取 `uiScale ∈ {1.0, 1.15}` × 硬件宽
-/// {300,360}，主档 (300,1.0)/(300,1.15)。
+/// ⇒ 硬件逻辑宽 300 dp）。方案 A 起 uiScale 不再进布局：任意界面缩放下
+/// 布局宽就是硬件宽（300 dp 仍是 300 dp），上游按 360 dp 设计的固定宽 Row
+/// 在 300 dp 档溢出。矩阵取 `uiScale ∈ {1.0, 1.15}` × 硬件宽 {300,360}，
+/// 主档 (300,1.0)/(300,1.15)（后者验「同一布局宽、不同物理密度逐位一致」）。
 ///
 /// 断言口径：`tester.takeException()` 判空（RenderFlex overflow 会以异常
 /// 形式出现在这里）+ 目标行右边界不越过有效宽 + 被压缩的入口仍可见/可从
@@ -42,8 +44,11 @@ void main() {
 
   /// 在「硬件宽 × 界面缩放」档下泵 [child]。
   ///
-  /// 布局有效宽 = 硬件宽 ÷ uiScale（`ScaledWidgetsFlutterBinding.scaleFactor`
-  /// 同口径），MediaQuery 走生产同一变换 [MyApp.scaledMediaQuery]。
+  /// 方案 A 口径（与 `content_scaler_test.pumpAtHardware`、`interaction_scale_test`
+  /// 一致）：`physicalSize = 硬件宽 × uiScale`、`dpr = uiScale` ⇒ 逻辑约束 =
+  /// 硬件宽；MediaQuery 走生产同一函数 [MyApp.contentMediaQuery]（不改 `size`）。
+  /// 因此**布局有效宽 = 硬件宽**，uiScale 只改变物理表面密度。不要再改用
+  /// `MyApp.scaledMediaQuery`（已退役的「size ÷ uiScale」坐标系）。
   Future<void> pumpAtScale(
     WidgetTester tester,
     Widget child, {
@@ -52,19 +57,17 @@ void main() {
     double height = 640,
     TextScaler? textScaler,
   }) async {
-    final effectiveWidth = hardwareWidth / uiScale;
-    tester.view.physicalSize = Size(effectiveWidth, height);
-    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = Size(hardwareWidth * uiScale, height * uiScale);
+    tester.view.devicePixelRatio = uiScale;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         home: MediaQuery(
-          data: MyApp.scaledMediaQuery(
+          data: MyApp.contentMediaQuery(
             MediaQueryData(
               size: Size(hardwareWidth, height),
-              devicePixelRatio: 1.0,
+              devicePixelRatio: uiScale,
             ),
-            uiScale,
             textScaler: textScaler,
           ),
           child: Scaffold(
@@ -115,9 +118,9 @@ void main() {
         hardwareWidth: hardwareWidth,
         uiScale: uiScale,
       );
-      final effectiveWidth = hardwareWidth / uiScale;
+      final effectiveWidth = hardwareWidth;
       final scene =
-          'A3 (硬件 ${hardwareWidth}dp / uiScale $uiScale，有效宽 '
+          'A3 (硬件 ${hardwareWidth}dp / uiScale $uiScale，布局宽 '
           '${effectiveWidth.toStringAsFixed(1)}dp)';
 
       expect(
@@ -210,9 +213,9 @@ void main() {
         hardwareWidth: hardwareWidth,
         uiScale: uiScale,
       );
-      final effectiveWidth = hardwareWidth / uiScale;
+      final effectiveWidth = hardwareWidth;
       final scene =
-          'B10 (硬件 ${hardwareWidth}dp / uiScale $uiScale，有效宽 '
+          'B10 (硬件 ${hardwareWidth}dp / uiScale $uiScale，布局宽 '
           '${effectiveWidth.toStringAsFixed(1)}dp)';
       expect(
         tester.takeException(),
@@ -239,7 +242,7 @@ void main() {
       expect(find.text('切换主题'), findsOneWidget);
     });
 
-    testWidgets('(300, 1.15) 主要档（用户真机态）：不溢出、仍可从「更多」进入全部入口', (
+    testWidgets('(300, 1.15) 主要档（用户真机态）：直出 3 项、其余仍可从「更多」进入', (
       tester,
     ) async {
       await expectNoOverflow(
@@ -250,12 +253,14 @@ void main() {
       expect(find.byTooltip('更多'), findsOneWidget);
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
-      // 261 dp 下直出的只有前两个（搜索/评论记录），其余应全部可从菜单进入。
-      for (final tooltip in ['进入无痕模式', '切换账号', '切换主题', '设置']) {
+      // 方案 A 口径：300 dp 硬件宽在 uiScale 1.15 下仍是 300 dp 布局宽（紧凑档 32/12）：
+      // tail 4 + 5 槽位 × 32 + 4 × 12 = 212 ≤ avail 248；6 槽位 = 256 > 248
+      // ⇒ 直出前 3 个（搜索/评论记录/进入无痕模式），末 3 个从「更多」进入。
+      for (final tooltip in ['切换账号', '切换主题', '设置']) {
         expect(
           find.text(tooltip),
           findsOneWidget,
-          reason: '261 dp 下「$tooltip」应可从「更多」进入',
+          reason: '300 dp 下「$tooltip」应可从「更多」进入',
         );
       }
     });
@@ -277,6 +282,12 @@ void main() {
       for (final tooltip in actions().map((e) => e.tooltip)) {
         expect(find.byTooltip(tooltip), findsOneWidget, reason: '$tooltip 应直出');
       }
+      // 与下面「强制紧凑 @ (360,1.0)」的 32 dp 断言成对：常规档占位宽 36。
+      expect(
+        tester.getSize(find.byTooltip('搜索')).width,
+        36.0,
+        reason: '360 dp 常规档应走 36 dp 占位宽（紧凑档 32）',
+      );
 
       // 直出顺序（常驻 + 6 入口）内，相邻可点中心距必须 ≥44 dp。
       final centers = <double>[
@@ -297,9 +308,22 @@ void main() {
 
     // Batch13 复核 P1-1：M2 引入的强制档轴必须进排版回归矩阵，否则
     // 「强制紧凑/常规 × 窄宽」的交互无人覆盖（合批时 16 例就是这样红的）。
-    testWidgets('强制紧凑 @ (360, 1.0)：紧凑 token 路径下 6 入口全直出、不溢出', (tester) async {
+    testWidgets('强制紧凑 @ (360, 1.0)：紧凑 token 32 生效、6 入口全直出、不溢出', (tester) async {
       settingBox.data[SettingBoxKey.compactMode] = true;
       await expectNoOverflow(tester, hardwareWidth: 360, uiScale: 1.0);
+      // P1-1：360 dp 自动档本就是常规档（36/8），所以「6 入口全直出、无更多」
+      // 在 `isCompactLayout` 忽略 override 时同样绿。必须直接断言紧凑占位宽
+      // 32（常规 36），该用例才真正检验「强制紧凑」。
+      expect(
+        tester.getSize(find.byTooltip('搜索')).width,
+        32.0,
+        reason: '强制紧凑档必须走 32 dp 占位宽（常规档 36）',
+      );
+      expect(
+        AppMetrics.iconButton(tester.element(find.byTooltip('搜索'))),
+        32.0,
+        reason: 'AppMetrics 反查档位应为紧凑 token',
+      );
       // 紧凑档 iconButton=32 / gap=12（两者之和恒为 44）、tail=4：360 dp 下 6 入口全直出。
       for (final tooltip in ['搜索', '评论记录', '进入无痕模式', '切换账号', '切换主题', '设置']) {
         expect(find.byTooltip(tooltip), findsOneWidget, reason: '$tooltip 应直出');
@@ -307,21 +331,31 @@ void main() {
       expect(find.byTooltip('更多'), findsNothing);
     });
 
-    testWidgets('强制常规 @ (300, 1.15)：直出个数按强制档放宽、不溢出', (tester) async {
+    testWidgets('强制常规 @ (300, 1.15)：常规 token 36 生效、直出 3 项、其余收「更多」', (
+      tester,
+    ) async {
       settingBox.data[SettingBoxKey.compactMode] = false;
       await expectNoOverflow(
         tester,
         hardwareWidth: 300,
         uiScale: 1.15,
       );
-      // 直出 2 项：只有前两个 tooltip 在树里。
+      // 自动档在 300 dp 是紧凑 32；强制常规必须翻成 36/8。
+      expect(
+        tester.getSize(find.byTooltip('搜索')).width,
+        36.0,
+        reason: '强制常规档必须走 36 dp 占位宽（自动档 300 dp 是 32）',
+      );
+      // 300 dp 常规档预算：tail 4 + 5 槽位 × 36 + 4 × 8 = 216 ≤ avail 248，
+      // 6 槽位 = 260 > 248 ⇒ 直出前 3 个。
       expect(find.byTooltip('搜索'), findsOneWidget);
       expect(find.byTooltip('评论记录'), findsOneWidget);
-      for (final tooltip in ['进入无痕模式', '切换账号', '切换主题', '设置']) {
+      expect(find.byTooltip('进入无痕模式'), findsOneWidget);
+      for (final tooltip in ['切换账号', '切换主题', '设置']) {
         expect(
           find.byTooltip(tooltip),
           findsNothing,
-          reason: '强制常规档 261 dp 下「$tooltip」应收进「更多」',
+          reason: '强制常规档 300 dp 下「$tooltip」应收进「更多」',
         );
       }
       expect(find.byTooltip('更多'), findsOneWidget);
@@ -449,7 +483,7 @@ void main() {
         hardwareWidth: 300,
         uiScale: 1.15,
       );
-      expect(tester.takeException(), isNull, reason: '261 dp 全屏工具栏不应溢出');
+      expect(tester.takeException(), isNull, reason: '300 dp 全屏工具栏不应溢出');
       expect(find.text('选集'), findsOneWidget, reason: '标题应仍在（可 ellipsis）');
       expect(find.byTooltip('关闭'), findsOneWidget, reason: '关闭入口必须常驻');
       final title = tester.widget<Text>(find.text('选集'));

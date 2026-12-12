@@ -178,6 +178,94 @@ void main() {
     );
   });
 
+  testWidgets('ContentScaler 的 intrinsic 与 dry layout 按 scale 折算（与 performLayout 同口径）', (
+    tester,
+  ) async {
+    Future<(RenderContentScaler, RenderBox)> pumpScaler(double scale) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Align(
+            alignment: Alignment.topLeft,
+            child: ContentScaler(
+              scale: scale,
+              child: const SizedBox(key: Key('inner'), width: 100, height: 50),
+            ),
+          ),
+        ),
+      );
+      return (
+        tester.renderObject<RenderContentScaler>(find.byType(ContentScaler)),
+        tester.renderObject<RenderBox>(find.byKey(const Key('inner'))),
+      );
+    }
+
+    // scale=1：四个 intrinsic 与 dry layout 必须与 child 逐位相等。
+    final (at1, child1) = await pumpScaler(1.0);
+    expect(at1.getMinIntrinsicWidth(0), child1.getMinIntrinsicWidth(0));
+    expect(at1.getMaxIntrinsicWidth(0), child1.getMaxIntrinsicWidth(0));
+    expect(at1.getMinIntrinsicHeight(0), child1.getMinIntrinsicHeight(0));
+    expect(at1.getMaxIntrinsicHeight(0), child1.getMaxIntrinsicHeight(0));
+    expect(at1.getDryLayout(const BoxConstraints()), const Size(100, 50));
+
+    // scale=1.5：全部按 scale 放大（不覆写时 `RenderProxyBoxMixin` 会透传
+    // 未折算值，这里会少 33%）。
+    final (at15, child15) = await pumpScaler(1.5);
+    expect(
+      at15.getMinIntrinsicWidth(0),
+      child15.getMinIntrinsicWidth(0) * 1.5,
+      reason: 'minIntrinsicWidth 必须 ×scale，实测 ${at15.getMinIntrinsicWidth(0)}',
+    );
+    expect(
+      at15.getMaxIntrinsicWidth(0),
+      child15.getMaxIntrinsicWidth(0) * 1.5,
+      reason: 'maxIntrinsicWidth 必须 ×scale，实测 ${at15.getMaxIntrinsicWidth(0)}',
+    );
+    expect(
+      at15.getMinIntrinsicHeight(0),
+      child15.getMinIntrinsicHeight(0) * 1.5,
+      reason: 'minIntrinsicHeight 必须 ×scale，实测 ${at15.getMinIntrinsicHeight(0)}',
+    );
+    expect(
+      at15.getMaxIntrinsicHeight(0),
+      child15.getMaxIntrinsicHeight(0) * 1.5,
+      reason: 'maxIntrinsicHeight 必须 ×scale，实测 ${at15.getMaxIntrinsicHeight(0)}',
+    );
+    expect(
+      at15.getDryLayout(const BoxConstraints()),
+      const Size(150, 75),
+      reason:
+          'dry layout 必须约束折算后再 ×scale，实测 ${at15.getDryLayout(const BoxConstraints())}',
+    );
+  });
+
+  testWidgets('dry layout 与 performLayout 在父级约束下逐位一致', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 300,
+            height: 200,
+            child: ContentScaler(
+              scale: 1.5,
+              child: SizedBox(key: Key('inner'), width: 1000, height: 1000),
+            ),
+          ),
+        ),
+      ),
+    );
+    final scaler = tester.renderObject<RenderContentScaler>(
+      find.byType(ContentScaler),
+    );
+    expect(tester.getSize(find.byType(ContentScaler)), const Size(300, 200));
+    expect(
+      scaler.getDryLayout(scaler.constraints),
+      const Size(300, 200),
+      reason:
+          'dry layout 必须先 constraints.loosen()/scale 再 ×scale，'
+          '否则父级预查尺寸与真实布局不一致',
+    );
+  });
+
   testWidgets('ContentScaler 点击命中换算回子级坐标（InkWell 不漂移）', (tester) async {
     var taps = 0;
     await tester.pumpWidget(

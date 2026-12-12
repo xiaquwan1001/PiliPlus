@@ -594,14 +594,14 @@ class _DownloadPanelState extends State<DownloadPanel> {
 
 /// 缓存面板头部「画质 / 音质」选择行（`B02`）。
 ///
-/// 有效宽 = 硬件宽 / 界面缩放，真机可低至 261 dp（300 dp / 1.15）：默认
+/// 有效宽 = 硬件逻辑宽（方案 A 起不再除以 uiScale），真机可低至 300 dp：默认
 /// 1080P 高码率 + Hi-Res 时两个完整 desc 共需 285 dp > 内层可用 268 dp
 /// （360 dp 屏）⇒ 两个 `PopupMenuButton` 必须在 `Expanded` 内可压缩，否则
 /// 下拉箭头被右侧图标覆盖。降级分两档：
 /// - 有效宽 ≤360 dp：画质只显示 [VideoQuality.shortDesc]（[AudioQuality]
 ///   没有短名，靠单行 ellipsis）；
 /// - 有效宽 ≤320 dp：连「画质 / 音质」标签一起收起，名称改由 tooltip 提供，
-///   否则 261 dp 下两个选择器只剩 ~21 dp 文字区。
+///   否则 300 dp 真机下两个选择器文字区被压到几乎为零。
 @visibleForTesting
 class CacheQualitySelector extends StatelessWidget {
   const CacheQualitySelector({

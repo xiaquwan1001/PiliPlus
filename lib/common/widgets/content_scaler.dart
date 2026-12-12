@@ -140,6 +140,51 @@ class RenderContentScaler extends RenderProxyBox {
     );
   }
 
+  /// 与 [performLayout] 同一条算式，供只查 dry layout 的父级（如
+  /// `IntrinsicWidth`/`Wrap`）使用。
+  ///
+  /// `RenderProxyBoxMixin` 默认把 `getDryLayout` 原样透传给 child，会漏掉
+  /// 缩放：scale 1.5 时父级拿到未折算的子级尺寸。
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final child = this.child;
+    if (child == null) return constraints.smallest;
+    final childSize = child.getDryLayout(constraints.loosen() / _scale);
+    return constraints.constrain(
+      Size(childSize.width * _scale, childSize.height * _scale),
+    );
+  }
+
+  // 四个 intrinsic 与 performLayout 同口径：把查询尺寸折算回子级坐标系，
+  // 再把子级返回值放大。不覆写时 `RenderProxyBoxMixin` 会透传未缩放值。
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    final child = this.child;
+    if (child == null) return 0.0;
+    return child.getMinIntrinsicWidth(height / _scale) * _scale;
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    final child = this.child;
+    if (child == null) return 0.0;
+    return child.getMaxIntrinsicWidth(height / _scale) * _scale;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) {
+    final child = this.child;
+    if (child == null) return 0.0;
+    return child.getMinIntrinsicHeight(width / _scale) * _scale;
+  }
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    final child = this.child;
+    if (child == null) return 0.0;
+    return child.getMaxIntrinsicHeight(width / _scale) * _scale;
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final child = this.child;
