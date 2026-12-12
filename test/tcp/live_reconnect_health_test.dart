@@ -26,6 +26,20 @@ class _FakeLiveServer {
   final List<Timer> _killTimers = [];
   int connections = 0;
 
+  /// 静默发帧：客户端与本端的 `add` 会并发。客户端 `close()`（用例 tearDown
+  /// 里的 `stream.close()`、或重连 teardown）之后仍在途的心跳帧会走到下面
+  /// 的 socket 回调，此刻本端 socket 已关，裸 `add` 抛
+  /// `Bad state: StreamSink is closed`；该异常在 stream 回调里逸出会被
+  /// flutter_test 直接记成用例失败，**尽管断言早已全部通过**
+  /// （`audit/b9-f2` 两次红的 run `48786618418`、`48793667674` 末尾都是这一条，
+  /// 栈顶为 `_FakeLiveServer.start.<fn>.<fn>` 的 `add` 行）。
+  /// 对端先关不是用例失败条件，所以假服务端一律经此发帧。
+  static void _send(WebSocket socket, Uint8List frame) {
+    try {
+      socket.add(frame);
+    } catch (_) {}
+  }
+
   Future<void> start() async {
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     _server.listen((request) async {
@@ -38,10 +52,10 @@ class _FakeLiveServer {
         if (bytes.length < 0x10) return;
         final op = ByteData.sublistView(bytes).getUint32(8, Endian.big);
         if (op == 7) {
-          socket.add(_frame(8, {'code': 0, 'message': 'ok'}));
+          _send(socket, _frame(8, {'code': 0, 'message': 'ok'}));
         } else {
           // 心跳回包：让「存活 ≥ 心跳间隔」的连接表现出真实服务端的帧流
-          socket.add(_frame(3, null));
+          _send(socket, _frame(3, null));
         }
       });
       if (lifetimeOf(index) case final lifetime?) {
@@ -265,6 +279,34 @@ void main() {
         reason: '第 2 条连接活过一个心跳间隔后必须清零，否则会白白累积到放弃',
       );
       expect(server.connections, 2, reason: '健康连接不需要再重连');
+    });
+  });
+
+  group('假服务端自身不判假（上面的真 Timer flake 根因回归）', () {
+    test('「sink 已关」窗口里发帧不抛：裸 add 抛，_send 不抛', () async {
+      final server = _FakeLiveServer(lifetimeOf: (_) => null);
+      await server.start();
+      addTearDown(server.stop);
+
+      final client = await WebSocket.connect(server.url);
+      addTearDown(client.close);
+      await pumpUntil(() => server.sockets.isNotEmpty, reason: '握手完成');
+      final socket = server.sockets.single;
+
+      // 复刻真实 flake 的那个窗口：本端 `close()` 已经关掉 sink，到对端的
+      // 关闭握手还没走完（`readyState` 尚未到 closed），此时仍在途的心跳帧
+      // 走到 socket 回调里 `add` 就抛 `Bad state: StreamSink is closed`。
+      socket.close();
+      expect(
+        () => socket.add(_FakeLiveServer._frame(3, null)),
+        throwsStateError,
+        reason: '若不是这个窗口，下面的静默发送就证明不了东西',
+      );
+      expect(
+        () => _FakeLiveServer._send(socket, _FakeLiveServer._frame(3, null)),
+        returnsNormally,
+        reason: '假服务端不得因连接正在关而把用例判假',
+      );
     });
   });
 
